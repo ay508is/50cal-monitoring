@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <!-- Позволяет собирать net8.0-windows проекты на Linux/macOS (CI, облако). Запуск всё равно только на Windows. -->
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Company>50cal</Company>
+    <Product>50cal monitoring</Product>
+    <Version>0.1.0</Version>
+  </PropertyGroup>
+</Project>

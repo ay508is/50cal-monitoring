@@ -1,0 +1,17 @@
+{
+  "profiles": {
+    "FiftyCal.Agent": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development"
+      }
+    },
+    "FiftyCal.Agent (Fake sensors)": {
+      "commandName": "Project",
+      "environmentVariables": {
+        "DOTNET_ENVIRONMENT": "Development",
+        "Monitoring__SensorSource": "Fake"
+      }
+    }
+  }
+}

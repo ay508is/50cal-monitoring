@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <!-- Фоновая служба: опрашивает сенсоры и пишет логи. Запускается как консоль (для разработки) или как Windows Service. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <RootNamespace>FiftyCal.Agent</RootNamespace>
+    <AssemblyName>FiftyCal.Agent</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <UserSecretsId>fiftycal-agent</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FiftyCal.Core\FiftyCal.Core.csproj" />
+    <ProjectReference Include="..\FiftyCal.Sensors\FiftyCal.Sensors.csproj" />
+  </ItemGroup>
+</Project>
