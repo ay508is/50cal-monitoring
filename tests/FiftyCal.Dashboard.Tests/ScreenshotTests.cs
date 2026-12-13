@@ -1,0 +1,110 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Controls.Shapes;
+using Avalonia.Headless;
+using Avalonia.Headless.XUnit;
+using Avalonia.Media;
+using Avalonia.Threading;
+using FiftyCal.Dashboard.Controls;
+using FiftyCal.Dashboard.Views;
+
+namespace FiftyCal.Dashboard.Tests;
+
+/// <summary>
+/// Окно рисуется целиком на демо-данных: ловит ошибки XAML/привязок, а при заданной переменной
+/// BULLET_SCREENSHOTS сохраняет PNG каждой страницы (для PR и ручной проверки вида).
+/// </summary>
+public sealed class ScreenshotTests : IDisposable
+{
+    private readonly string _reports = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "bullet-tests-" + Guid.NewGuid().ToString("N"));
+    private static string? OutDir => Environment.GetEnvironmentVariable("BULLET_SCREENSHOTS");
+
+    [AvaloniaTheory]
+    [InlineData("dashboard", 1440, 940)]
+    [InlineData("dashboard", 1440, 1460)]
+    [InlineData("cpu", 1440, 940)]
+    [InlineData("gpu", 1440, 940)]
+    [InlineData("memory", 1440, 940)]
+    [InlineData("network", 1440, 940)]
+    [InlineData("reports", 1440, 940)]
+    [InlineData("settings", 1440, 940)]
+    public void Renders_page(string page, int width, int height)
+    {
+        var vm = DemoData.CreateViewModel(_reports);
+        vm.Page = page;
+        var window = new MainWindow(vm) { Width = width, Height = height };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+
+        var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        Assert.Equal(width, frame!.PixelSize.Width);
+
+        if (OutDir is { } dir)
+        {
+            Directory.CreateDirectory(dir);
+            frame.Save(System.IO.Path.Combine(dir, $"{page}-{width}x{height}.png"));
+        }
+        window.Close();
+    }
+
+    /// <summary>Иконка приложения: рисуется тем же кодом, что логотип в окне. Сохраняется только по запросу.</summary>
+    [AvaloniaFact]
+    public void Renders_app_icon()
+    {
+        var dir = Environment.GetEnvironmentVariable("BULLET_ICON_DIR");
+        foreach (var size in new[] { 256, 128, 64, 48, 32, 16 })
+        {
+            var pad = size * 0.1;
+            var content = new Border
+            {
+                Width = size,
+                Height = size,
+                CornerRadius = new CornerRadius(size * 0.22),
+                ClipToBounds = true,
+                Background = new LinearGradientBrush
+                {
+                    StartPoint = new RelativePoint(0, 0, RelativeUnit.Relative),
+                    EndPoint = new RelativePoint(1, 1, RelativeUnit.Relative),
+                    GradientStops = { new GradientStop(Color.Parse("#23262D"), 0), new GradientStop(Color.Parse("#0E0F12"), 1) },
+                },
+                BorderBrush = size >= 48 ? new SolidColorBrush(Color.Parse("#40FF6A1A")) : null,
+                BorderThickness = new Thickness(size >= 48 ? Math.Max(1, size / 64.0) : 0),
+                Child = new Panel
+                {
+                    Children =
+                    {
+                        new Ellipse
+                        {
+                            Width = size * 0.9, Height = size * 0.55, Opacity = 0.55,
+                            Fill = new RadialGradientBrush
+                            {
+                                GradientStops = { new GradientStop(Color.Parse("#AAFF6A1A"), 0), new GradientStop(Color.Parse("#00FF6A1A"), 1) },
+                            },
+                            RenderTransform = new RotateTransform(-22),
+                        },
+                        new BulletLogo { Colored = true, Margin = new Thickness(pad) },
+                    },
+                },
+            };
+            var window = new Window { Width = size, Height = size, Content = content, Background = Brushes.Transparent, TransparencyLevelHint = [WindowTransparencyLevel.Transparent] };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            var frame = window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            if (dir is not null)
+            {
+                Directory.CreateDirectory(dir);
+                frame!.Save(System.IO.Path.Combine(dir, $"icon-{size}.png"));
+            }
+            window.Close();
+        }
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_reports, true); } catch (IOException) { }
+    }
+}

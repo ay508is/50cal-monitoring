@@ -1,0 +1,66 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FiftyCal.Dashboard.Controls"
+             xmlns:v="using:FiftyCal.Dashboard.Views"
+             xmlns:local="using:FiftyCal.Dashboard"
+             xmlns:vm="using:FiftyCal.Dashboard.ViewModels"
+             x:Class="FiftyCal.Dashboard.Views.ReportsPage">
+  <StackPanel Spacing="16">
+    <Border Classes="card">
+      <DockPanel>
+        <c:StrokeIcon DockPanel.Dock="Left" Data="{StaticResource Icon.Shield}" Width="28" Height="28" Foreground="{StaticResource AccentBrush}" Margin="0,0,14,0" VerticalAlignment="Center" />
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="16,0,0,0">
+          <Button Classes="secondary" Command="{Binding OpenReportsFolderCommand}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:StrokeIcon Data="{StaticResource Icon.Folder}" Width="16" Height="16" Foreground="{StaticResource TextBrush}" />
+              <TextBlock Text="Папка с отчётами" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <TextBlock Classes="cardTitle" Text="Отчёты чёрного ящика" />
+          <TextBlock Classes="dim" TextWrapping="Wrap"
+                     Text="После синего экрана, зависания, внезапного выключения или сброса драйвера служба пишет отчёт: что случилось, факты из журналов Windows и показания датчиков перед сбоем. Нажмите «Скопировать для ИИ» и вставьте текст в чат с ИИ: отчёт написан так, чтобы ИИ сразу понял причину." />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Border Classes="card" IsVisible="{Binding HasNoReports}" Padding="24">
+      <StackPanel Spacing="8" HorizontalAlignment="Center">
+        <c:StrokeIcon Data="{StaticResource Icon.Check}" Width="36" Height="36" Foreground="{StaticResource OkBrush}" HorizontalAlignment="Center" />
+        <TextBlock Text="Сбоев не найдено" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+        <TextBlock Classes="dim" Text="{Binding ReportsFolder, StringFormat='Отчёты появятся здесь и в папке {0}'}" HorizontalAlignment="Center" />
+      </StackPanel>
+    </Border>
+
+    <ItemsControl ItemsSource="{Binding Reports}">
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Border Classes="card" Margin="0,0,0,12" Padding="0" ClipToBounds="True">
+            <DockPanel>
+              <Border DockPanel.Dock="Left" Width="4" Background="{Binding LevelBrush}" />
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" Margin="0,0,16,0" VerticalAlignment="Center">
+                <Button Classes="primary" Command="{Binding $parent[ItemsControl].DataContext.CopyReportCommand}"
+                        CommandParameter="{Binding Info}">Скопировать для ИИ</Button>
+                <Button Classes="secondary" Command="{Binding $parent[ItemsControl].DataContext.OpenReportCommand}"
+                        CommandParameter="{Binding Info}">Открыть</Button>
+                <Button Classes="ghost" Command="{Binding $parent[ItemsControl].DataContext.RevealReportCommand}"
+                        CommandParameter="{Binding Info}" ToolTip.Tip="Показать в папке">
+                  <c:StrokeIcon Data="{StaticResource Icon.Folder}" Width="16" Height="16" />
+                </Button>
+              </StackPanel>
+              <StackPanel Margin="16,14" Spacing="6">
+                <StackPanel Orientation="Horizontal" Spacing="12">
+                  <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" />
+                  <TextBlock Classes="dim" Text="{Binding TimeText}" VerticalAlignment="Center" />
+                </StackPanel>
+                <TextBlock Text="{Binding Summary}" FontSize="13" TextWrapping="Wrap" Foreground="#D5D9DE" MaxHeight="58" TextTrimming="CharacterEllipsis" />
+                <TextBlock Classes="dim" Text="{Binding Counts}" />
+              </StackPanel>
+            </DockPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

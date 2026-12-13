@@ -22,6 +22,7 @@ public sealed record LiveSnapshot
     public int? Stutters { get; init; }
 
     // CPU
+    public string? CpuName { get; init; }
     public float? CpuLoad { get; init; }
     public float? CpuTemp { get; init; }
     public float? CpuPowerW { get; init; }
@@ -45,4 +46,37 @@ public sealed record LiveSnapshot
     public float? BatteryPercent { get; init; }
     /// <summary>Мощность разряда, Вт (положительная = от батареи). null на зарядке или без батареи.</summary>
     public float? BatteryDischargeW { get; init; }
+    /// <summary>Мощность заряда, Вт. null, если не заряжается или датчика нет.</summary>
+    public float? BatteryChargeW { get; init; }
+
+    // Поля ниже добавлены для главного окна (Bullet Monitor); оверлей их не использует.
+    // Добавление полей совместимо: старые клиенты их пропускают, поэтому версия протокола не меняется.
+
+    /// <summary>Частота видеопамяти, МГц.</summary>
+    public float? GpuMemClockMhz { get; init; }
+    /// <summary>Самое горячее ядро CPU, °C (если датчик есть отдельно от общего).</summary>
+    public float? CpuCoreMaxTemp { get; init; }
+    /// <summary>Накопители: температура, заполненность, активность.</summary>
+    public IReadOnlyList<DiskSnapshot>? Disks { get; init; }
+    /// <summary>Вентиляторы, которые видит LibreHardwareMonitor (на ноутбуках часто пусто).</summary>
+    public IReadOnlyList<FanSnapshot>? Fans { get; init; }
+}
+
+/// <summary>Один накопитель. Любое поле может быть null.</summary>
+public sealed record DiskSnapshot
+{
+    public string Name { get; init; } = "";
+    public float? TempC { get; init; }
+    /// <summary>Заполненность, %.</summary>
+    public float? UsedPercent { get; init; }
+    /// <summary>Активность (доля времени, когда диск занят), %.</summary>
+    public float? ActivityPercent { get; init; }
+    /// <summary>Износ/остаток ресурса SSD, % (100 = новый), если диск сообщает.</summary>
+    public float? LifePercent { get; init; }
+}
+
+public sealed record FanSnapshot
+{
+    public string Name { get; init; } = "";
+    public float? Rpm { get; init; }
 }

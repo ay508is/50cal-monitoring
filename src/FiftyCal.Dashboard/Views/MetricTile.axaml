@@ -1,0 +1,23 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FiftyCal.Dashboard.Controls"
+             xmlns:v="using:FiftyCal.Dashboard.Views"
+             xmlns:local="using:FiftyCal.Dashboard"
+             x:Class="FiftyCal.Dashboard.Views.MetricTile">
+  <!-- Плитка показателя: иконка и название, число с единицей, полоса, пояснение. DataContext = MetricViewModel. -->
+  <Border Classes="card" Padding="16,13">
+    <Grid RowDefinitions="Auto,Auto,Auto,Auto">
+      <Grid ColumnDefinitions="Auto,*,Auto">
+        <c:StrokeIcon Data="{Binding IconKey, Converter={x:Static local:Converters.Icon}}" Width="16" Height="16" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="12.5" Foreground="{StaticResource TextDimBrush}" Margin="8,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <Ellipse Grid.Column="2" Classes="dot" Fill="{Binding LevelBrush}" />
+      </Grid>
+      <StackPanel Grid.Row="1" Orientation="Horizontal" Margin="0,8,0,6">
+        <TextBlock Classes="big" Text="{Binding Text}" Foreground="{Binding ValueBrush}" />
+        <TextBlock Classes="unit" Text="{Binding Unit}" />
+      </StackPanel>
+      <ProgressBar Grid.Row="2" Classes="thin" Minimum="0" Maximum="100" Value="{Binding Percent}" />
+      <TextBlock Grid.Row="3" Classes="dim" Margin="0,7,0,0" Text="{Binding Sub}" TextTrimming="CharacterEllipsis" MinHeight="15" />
+    </Grid>
+  </Border>
+</UserControl>

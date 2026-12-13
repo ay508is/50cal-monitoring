@@ -3,7 +3,7 @@
   Собирает установщик FiftyCal-Setup-<версия>.exe.
 
 .DESCRIPTION
-  1. Публикует службу (и оверлей, если проект есть) как self-contained win-x64: .NET на машине пользователя не нужен.
+  1. Публикует службу (а также оверлей и главное окно Bullet Monitor, если проекты есть) как self-contained win-x64: .NET на машине пользователя не нужен.
   2. Скачивает официальный установщик драйвера PawnIO и проверяет его цифровую подпись.
   3. Компилирует installer/FiftyCal.iss через Inno Setup 6 (ISCC.exe).
 
@@ -45,6 +45,14 @@ if (Test-Path $overlay) {
     Publish-App $overlay (Join-Path $out "Overlay")
 } else {
     Write-Host "Проекта оверлея нет, установщик соберётся без него"
+}
+
+# Главное окно Bullet Monitor (Avalonia): Skia и HarfBuzz для Windows попадают в публикацию сами.
+$dashboard = Join-Path $root "src/FiftyCal.Dashboard/FiftyCal.Dashboard.csproj"
+if (Test-Path $dashboard) {
+    Publish-App $dashboard (Join-Path $out "Dashboard")
+} else {
+    Write-Host "Проекта главного окна нет, установщик соберётся без него"
 }
 
 # PawnIO: автор разрешает распространять установщик без изменений. Берём последнюю версию и проверяем подпись.

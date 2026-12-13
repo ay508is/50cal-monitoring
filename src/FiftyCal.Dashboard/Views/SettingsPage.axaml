@@ -1,0 +1,94 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FiftyCal.Dashboard.Controls"
+             xmlns:v="using:FiftyCal.Dashboard.Views"
+             xmlns:local="using:FiftyCal.Dashboard"
+             x:Class="FiftyCal.Dashboard.Views.SettingsPage">
+  <Grid ColumnDefinitions="*,*">
+    <StackPanel Spacing="16" Margin="0,0,12,0">
+      <Border Classes="card">
+        <StackPanel Spacing="14">
+          <TextBlock Classes="cardTitle" Text="Пороги предупреждений" />
+          <TextBlock Classes="dim" TextWrapping="Wrap" Text="Когда показатель доходит до порога, точка и число становятся жёлтыми или красными, а в «Событиях» появляется запись. Для батареи пороги снизу." />
+          <Grid ColumnDefinitions="*,120,120,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+            <TextBlock Grid.Column="1" Classes="dim" Text="Внимание" />
+            <TextBlock Grid.Column="2" Classes="dim" Text="Критично" />
+          <TextBlock Grid.Row="1" Text="Температура CPU" VerticalAlignment="Center" FontSize="13" />
+          <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding Settings.CpuTempWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+          <NumericUpDown Grid.Row="1" Grid.Column="2" Value="{Binding Settings.CpuTempCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+          <TextBlock Grid.Row="1" Grid.Column="3" Classes="dim" Text="°C" VerticalAlignment="Center" />
+          <TextBlock Grid.Row="2" Text="Температура GPU" VerticalAlignment="Center" FontSize="13" />
+          <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding Settings.GpuTempWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+          <NumericUpDown Grid.Row="2" Grid.Column="2" Value="{Binding Settings.GpuTempCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+          <TextBlock Grid.Row="2" Grid.Column="3" Classes="dim" Text="°C" VerticalAlignment="Center" />
+          <TextBlock Grid.Row="3" Text="Hot spot GPU" VerticalAlignment="Center" FontSize="13" />
+          <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding Settings.GpuHotSpotWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+          <NumericUpDown Grid.Row="3" Grid.Column="2" Value="{Binding Settings.GpuHotSpotCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+          <TextBlock Grid.Row="3" Grid.Column="3" Classes="dim" Text="°C" VerticalAlignment="Center" />
+          <TextBlock Grid.Row="4" Text="Оперативная память" VerticalAlignment="Center" FontSize="13" />
+          <NumericUpDown Grid.Row="4" Grid.Column="1" Value="{Binding Settings.RamWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+          <NumericUpDown Grid.Row="4" Grid.Column="2" Value="{Binding Settings.RamCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+          <TextBlock Grid.Row="4" Grid.Column="3" Classes="dim" Text="%" VerticalAlignment="Center" />
+          <TextBlock Grid.Row="5" Text="Видеопамять" VerticalAlignment="Center" FontSize="13" />
+          <NumericUpDown Grid.Row="5" Grid.Column="1" Value="{Binding Settings.VramWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+          <NumericUpDown Grid.Row="5" Grid.Column="2" Value="{Binding Settings.VramCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+          <TextBlock Grid.Row="5" Grid.Column="3" Classes="dim" Text="%" VerticalAlignment="Center" />
+          <TextBlock Grid.Row="6" Text="Температура дисков" VerticalAlignment="Center" FontSize="13" />
+          <NumericUpDown Grid.Row="6" Grid.Column="1" Value="{Binding Settings.DiskTempWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+          <NumericUpDown Grid.Row="6" Grid.Column="2" Value="{Binding Settings.DiskTempCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+          <TextBlock Grid.Row="6" Grid.Column="3" Classes="dim" Text="°C" VerticalAlignment="Center" />
+          <TextBlock Grid.Row="7" Text="Заряд батареи (ниже)" VerticalAlignment="Center" FontSize="13" />
+          <NumericUpDown Grid.Row="7" Grid.Column="1" Value="{Binding Settings.BatteryWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+          <NumericUpDown Grid.Row="7" Grid.Column="2" Value="{Binding Settings.BatteryCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+          <TextBlock Grid.Row="7" Grid.Column="3" Classes="dim" Text="%" VerticalAlignment="Center" />
+          </Grid>
+          <Button Classes="primary" HorizontalAlignment="Left" Command="{Binding SaveSettingsCommand}">Сохранить</Button>
+        </StackPanel>
+      </Border>
+    </StackPanel>
+    <StackPanel Grid.Column="1" Spacing="16">
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="cardTitle" Text="Окно" />
+          <ToggleSwitch IsChecked="{Binding AlwaysOnTop}" OnContent="Поверх всех окон" OffContent="Поверх всех окон" />
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="Период графиков" VerticalAlignment="Center" FontSize="13" />
+            <ComboBox ItemsSource="{Binding RangeOptions}" SelectedIndex="{Binding RangeIndex}" MinWidth="180" />
+          </StackPanel>
+        </StackPanel>
+      </Border>
+      <Border Classes="card">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="cardTitle" Text="Инструменты" />
+          <WrapPanel>
+            <Button Classes="secondary" Command="{Binding StartOverlayCommand}" Margin="0,0,8,8">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <c:StrokeIcon Data="{StaticResource Icon.Gamepad}" Width="16" Height="16" Foreground="{StaticResource TextBrush}" />
+                <TextBlock Text="Запустить оверлей (Ctrl+Shift+O)" />
+              </StackPanel>
+            </Button>
+            <Button Classes="ghost" Command="{Binding OpenDataFolderCommand}" Margin="0,0,8,8">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <c:StrokeIcon Data="{StaticResource Icon.Folder}" Width="16" Height="16" />
+                <TextBlock Text="Папка логов и отчётов" />
+              </StackPanel>
+            </Button>
+          </WrapPanel>
+        </StackPanel>
+      </Border>
+      <Border Classes="card">
+        <StackPanel Spacing="6">
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <c:BulletLogo Width="54" Height="34" Colored="True" />
+            <StackPanel VerticalAlignment="Center">
+              <TextBlock Text="Bullet Monitor" FontSize="15" FontWeight="Bold" />
+              <TextBlock Classes="dim" Text="{Binding Version}" />
+            </StackPanel>
+          </StackPanel>
+          <TextBlock Classes="dim" TextWrapping="Wrap" Margin="0,6,0,0"
+                     Text="Окно только показывает данные: датчики опрашивает служба «FiftyCal Monitor», она же ведёт логи и чёрный ящик. Окно можно закрыть, мониторинг продолжится." />
+        </StackPanel>
+      </Border>
+    </StackPanel>
+  </Grid>
+</UserControl>

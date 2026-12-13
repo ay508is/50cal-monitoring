@@ -36,6 +36,40 @@ public class LiveSnapshotBuilderTests
     ]);
 
     [Fact]
+    public void Collects_disks_fans_and_dashboard_extras()
+    {
+        var sample = new MetricSample(T0,
+        [
+            R("Cpu", "AMD Ryzen 9 8940HX", "Temperature", "Core Max", 92),
+            R("GpuNvidia", "RTX", "Clock", "GPU Memory", 7001),
+            R("Storage", "Samsung SSD 990 PRO 1TB", "Temperature", "Temperature", 48),
+            R("Storage", "Samsung SSD 990 PRO 1TB", "Load", "Used Space", 71.5f),
+            R("Storage", "Samsung SSD 990 PRO 1TB", "Load", "Total Activity", 12),
+            R("Storage", "Samsung SSD 990 PRO 1TB", "Level", "Percentage Used", 3),
+            R("Storage", "WD Blue", "Temperature", "Temperature 2", 39),
+            R("Motherboard", "Board", "Fan", "Fan #1", 2400),
+            R("Battery", "Battery", "Power", "Charge Rate", 45),
+        ]);
+
+        var s = LiveSnapshotBuilder.Build(sample, null);
+
+        Assert.Equal("AMD Ryzen 9 8940HX", s.CpuName);
+        Assert.Equal(92, s.CpuCoreMaxTemp);
+        Assert.Equal(7001, s.GpuMemClockMhz);
+        Assert.Equal(45, s.BatteryChargeW);
+        Assert.NotNull(s.Disks);
+        Assert.Equal(2, s.Disks!.Count);
+        Assert.Equal(new DiskSnapshot { Name = "Samsung SSD 990 PRO 1TB", TempC = 48, UsedPercent = 71.5f, ActivityPercent = 12, LifePercent = 97 }, s.Disks[0]);
+        Assert.Equal(39, s.Disks[1].TempC);
+        Assert.Equal(2400, Assert.Single(s.Fans!).Rpm);
+
+        // Новые поля проходят через протокол и не ломают разбор.
+        var back = LiveFeedProtocol.Parse(System.Text.Encoding.UTF8.GetString(LiveFeedProtocol.Serialize(s)));
+        Assert.Equal(2, back!.Disks!.Count);
+        Assert.Equal("WD Blue", back.Disks[1].Name);
+    }
+
+    [Fact]
     public void Picks_discrete_gpu_and_main_sensors()
     {
         var s = LiveSnapshotBuilder.Build(Laptop(), null);

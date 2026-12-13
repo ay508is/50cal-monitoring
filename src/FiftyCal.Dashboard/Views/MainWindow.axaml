@@ -1,0 +1,127 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:c="using:FiftyCal.Dashboard.Controls"
+        xmlns:v="using:FiftyCal.Dashboard.Views"
+        xmlns:local="using:FiftyCal.Dashboard"
+        x:Class="FiftyCal.Dashboard.Views.MainWindow"
+        Title="Bullet Monitor"
+        Icon="avares://FiftyCal.Dashboard/Assets/bullet.ico"
+        Width="1440" Height="940" MinWidth="1120" MinHeight="680"
+        WindowStartupLocation="CenterScreen"
+        ExtendClientAreaToDecorationsHint="True"
+        ExtendClientAreaChromeHints="PreferSystemChrome"
+        ExtendClientAreaTitleBarHeightHint="52"
+        Topmost="{Binding AlwaysOnTop}">
+  <Grid RowDefinitions="52,*">
+
+    <!-- Заголовок окна: логотип, название, огненный след как в ките -->
+    <Panel Grid.Row="0" Name="TitleBar" Background="#0B0C0F">
+      <Rectangle IsHitTestVisible="False" HorizontalAlignment="Stretch">
+        <Rectangle.Fill>
+          <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+            <GradientStop Color="#00FF6A1A" Offset="0.08" />
+            <GradientStop Color="#33FF6A1A" Offset="0.22" />
+            <GradientStop Color="#14FF6A1A" Offset="0.45" />
+            <GradientStop Color="#00FF6A1A" Offset="0.7" />
+          </LinearGradientBrush>
+        </Rectangle.Fill>
+      </Rectangle>
+      <Rectangle IsHitTestVisible="False" Height="2" VerticalAlignment="Bottom">
+        <Rectangle.Fill>
+          <LinearGradientBrush StartPoint="0%,0%" EndPoint="100%,0%">
+            <GradientStop Color="#00FF6A1A" Offset="0" />
+            <GradientStop Color="#FFFF6A1A" Offset="0.16" />
+            <GradientStop Color="#88C8742E" Offset="0.42" />
+            <GradientStop Color="#00C8742E" Offset="0.75" />
+          </LinearGradientBrush>
+        </Rectangle.Fill>
+      </Rectangle>
+      <StackPanel Orientation="Horizontal" Spacing="12" Margin="18,0" VerticalAlignment="Center" IsHitTestVisible="False">
+        <c:BulletLogo Width="46" Height="30" />
+        <TextBlock Text="Bullet Monitor" FontSize="18" FontWeight="Bold" VerticalAlignment="Center" />
+        <Border Background="#1F2228" CornerRadius="4" Padding="6,2" VerticalAlignment="Center" Margin="4,2,0,0">
+          <TextBlock Text="50cal" FontSize="11" Foreground="{StaticResource TextDimBrush}" />
+        </Border>
+      </StackPanel>
+    </Panel>
+
+    <Grid Grid.Row="1" ColumnDefinitions="224,*">
+      <!-- Боковое меню -->
+      <Border Grid.Column="0" Background="#0C0D10" BorderBrush="{StaticResource LineBrush}" BorderThickness="0,0,1,0">
+        <DockPanel Margin="10,16,10,12">
+          <Border DockPanel.Dock="Bottom" Classes="card" Padding="12,10">
+            <StackPanel Spacing="4">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <Ellipse Classes="dot" Fill="{Binding AgentStatusBrush}" />
+                <TextBlock Text="{Binding AgentStatusText}" FontSize="12.5" />
+              </StackPanel>
+              <TextBlock Classes="dim" FontSize="11" Text="{Binding CpuName}" TextTrimming="CharacterEllipsis" />
+              <TextBlock Classes="dim" FontSize="11" Text="{Binding GpuName}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+          </Border>
+          <ListBox Classes="nav" ItemsSource="{Binding Nav}" SelectedItem="{Binding SelectedNav}">
+            <ListBox.Styles>
+              <Style Selector="ListBoxItem">
+                <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                <Setter Property="VerticalContentAlignment" Value="Stretch" />
+              </Style>
+            </ListBox.Styles>
+            <ListBox.ItemTemplate>
+              <DataTemplate>
+                <Grid ColumnDefinitions="3,Auto,*">
+                  <Border Classes="navBar" CornerRadius="2" Margin="0,7" />
+                  <c:StrokeIcon Grid.Column="1" Data="{Binding Icon}" Width="18" Height="18" Margin="14,0,12,0" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Text="{Binding Title}" FontSize="13.5" VerticalAlignment="Center" Foreground="{StaticResource TextDimBrush}" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+        </DockPanel>
+      </Border>
+
+      <!-- Содержимое -->
+      <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*">
+        <Grid Grid.Row="0" ColumnDefinitions="*,Auto,Auto" Margin="28,20,28,12">
+          <StackPanel VerticalAlignment="Center">
+            <TextBlock Classes="h1" Text="{Binding PageTitle}" />
+          </StackPanel>
+          <Border Grid.Column="1" Background="#16181D" BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="6" Padding="10,0,0,0" Margin="0,0,10,0">
+            <StackPanel Orientation="Horizontal" Spacing="2">
+              <c:StrokeIcon Data="{StaticResource Icon.Clock}" Width="16" Height="16" VerticalAlignment="Center" />
+              <ComboBox ItemsSource="{Binding RangeOptions}" SelectedIndex="{Binding RangeIndex}" BorderThickness="0" Background="Transparent" MinWidth="160" />
+            </StackPanel>
+          </Border>
+          <Button Grid.Column="2" Classes="icon" Command="{Binding RescanCommand}" ToolTip.Tip="Обновить список отчётов о сбоях">
+            <c:StrokeIcon Data="{StaticResource Icon.Refresh}" Width="18" Height="18" Foreground="{StaticResource TextBrush}" />
+          </Button>
+        </Grid>
+
+        <Border Grid.Row="1" IsVisible="{Binding ShowAgentHint}" Margin="28,0,28,12" Padding="14,10" CornerRadius="8"
+                Background="#2A1512" BorderBrush="#5A2620" BorderThickness="1">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <c:StrokeIcon Data="{StaticResource Icon.Alert}" Foreground="{StaticResource CritBrush}" Width="18" Height="18" />
+            <TextBlock Text="{Binding AgentHint}" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center" />
+          </StackPanel>
+        </Border>
+
+        <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
+          <Panel Margin="28,0,28,24">
+            <v:DashboardPage IsVisible="{Binding IsDashboardPage}" />
+            <v:CpuPage IsVisible="{Binding IsCpuPage}" />
+            <v:GpuPage IsVisible="{Binding IsGpuPage}" />
+            <v:MemoryPage IsVisible="{Binding IsMemoryPage}" />
+            <v:NetworkPage IsVisible="{Binding IsNetworkPage}" />
+            <v:ReportsPage IsVisible="{Binding IsReportsPage}" />
+            <v:SettingsPage IsVisible="{Binding IsSettingsPage}" />
+          </Panel>
+        </ScrollViewer>
+
+        <Border Grid.Row="2" IsVisible="{Binding Toast, Converter={x:Static local:Converters.NotEmpty}}"
+                HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,28,24" Padding="16,10"
+                CornerRadius="8" Background="#22262D" BorderBrush="{StaticResource AccentBrush}" BorderThickness="1">
+          <TextBlock Text="{Binding Toast}" FontSize="13" />
+        </Border>
+      </Grid>
+    </Grid>
+  </Grid>
+</Window>

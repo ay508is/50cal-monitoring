@@ -1,0 +1,53 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FiftyCal.Dashboard.Controls"
+             xmlns:v="using:FiftyCal.Dashboard.Views"
+             xmlns:local="using:FiftyCal.Dashboard"
+             x:Class="FiftyCal.Dashboard.Views.MemoryPage">
+  <StackPanel Spacing="16">
+    <Grid ColumnDefinitions="300,*">
+      <StackPanel Spacing="12" Margin="0,0,12,0">
+        <v:MetricTile DataContext="{Binding Ram}" />
+        <v:MetricTile DataContext="{Binding Vram}" />
+      </StackPanel>
+      <Border Grid.Column="1" Classes="card" Height="NaN">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="cardTitle" Text="Заполнение памяти, % (RAM и видеопамять)" />
+            <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding Ram.Sub}" />
+          </Grid>
+          <c:LineChart Grid.Row="1" Margin="0,10,0,0" Series="{Binding RamSeries}" Revision="{Binding Revision}"
+                       WindowSeconds="{Binding ChartWindowSeconds}" YMax="100" Height="NaN" YMin="0" />
+        </Grid>
+      </Border>
+    </Grid>
+    <TextBlock Classes="section" Text="НАКОПИТЕЛИ" Margin="2,6,0,-4" />
+    <TextBlock Classes="dim" Text="Служба не прислала данные о дисках" IsVisible="{Binding !HasDisks}" />
+    <ItemsControl ItemsSource="{Binding Disks}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate>
+          <UniformGrid Columns="2" />
+        </ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Border Classes="card" Margin="0,0,12,12">
+            <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto,Auto">
+              <c:StrokeIcon Grid.RowSpan="2" Data="{StaticResource Icon.Disk}" Width="26" Height="26" Margin="0,0,14,0" VerticalAlignment="Top" />
+              <TextBlock Grid.Column="1" Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+              <TextBlock Grid.Column="2" Text="{Binding TempText}" Foreground="{Binding TempBrush}" FontSize="18" FontWeight="Bold" />
+              <Grid Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" Margin="0,10,0,0">
+                <ProgressBar Classes="thin" Maximum="100" Value="{Binding UsedPercent}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="1" Classes="dim" Text="{Binding UsedText}" Margin="10,0,0,0" />
+              </Grid>
+              <StackPanel Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="16" Margin="0,8,0,0">
+                <TextBlock Classes="dim" Text="{Binding ActivityText}" />
+                <TextBlock Classes="dim" Text="{Binding LifeText}" />
+              </StackPanel>
+            </Grid>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+  </StackPanel>
+</UserControl>

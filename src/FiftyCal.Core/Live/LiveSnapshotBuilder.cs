@@ -24,10 +24,14 @@ public static class LiveSnapshotBuilder
         float? cpuTemp = FindFirst(r, "Cpu", "Temperature", CpuTempNames);
         float? cpuPower = FindFirst(r, "Cpu", "Power", CpuPowerNames);
         float? cpuClock = Find(r, "Cpu", "Clock", "Cores (Average)") ?? AverageCoreClock(r);
+        float? cpuCoreMax = Find(r, "Cpu", "Temperature", "Core Max");
+        string? cpuName = null;
+        foreach (var x in r)
+            if (x.HardwareType == "Cpu") { cpuName = x.HardwareName; break; }
 
         // GPU: дискретная NVIDIA, потом AMD, потом Intel. На ноутбуке с iGPU Radeon + RTX берём RTX.
         var gpu = PickGpu(r);
-        float? vramUsed = null, vramTotal = null, gpuLoad = null, gpuTemp = null, gpuHot = null, gpuPower = null, gpuClock = null;
+        float? vramUsed = null, vramTotal = null, gpuMemClock = null, gpuLoad = null, gpuTemp = null, gpuHot = null, gpuPower = null, gpuClock = null;
         if (gpu is not null)
         {
             gpuLoad = Find(r, gpu, "Load", "GPU Core") ?? Find(r, gpu, "Load", "D3D 3D");
@@ -35,6 +39,7 @@ public static class LiveSnapshotBuilder
             gpuHot = Find(r, gpu, "Temperature", "GPU Hot Spot");
             gpuPower = FindFirst(r, gpu, "Power", GpuPowerNames);
             gpuClock = Find(r, gpu, "Clock", "GPU Core");
+            gpuMemClock = Find(r, gpu, "Clock", "GPU Memory");
             vramUsed = Find(r, gpu, "SmallData", "GPU Memory Used") ?? Find(r, gpu, "SmallData", "D3D Dedicated Memory Used");
             vramTotal = Find(r, gpu, "SmallData", "GPU Memory Total") ?? Find(r, gpu, "SmallData", "D3D Dedicated Memory Total");
         }
@@ -46,6 +51,7 @@ public static class LiveSnapshotBuilder
         // Батарея
         var battery = Find(r, "Battery", "Level", "Charge Level");
         var discharge = Find(r, "Battery", "Power", "Discharge Rate");
+        var charge = Find(r, "Battery", "Power", "Charge Rate");
 
         frames = frames is not null && (sample.Timestamp - frames.Timestamp).Duration() <= MaxFrameStatsAge ? frames : null;
 
@@ -58,6 +64,7 @@ public static class LiveSnapshotBuilder
             Low1Fps = frames?.Low1PercentFps,
             Low01Fps = frames?.Low01PercentFps,
             Stutters = frames?.Stutters,
+            CpuName = cpuName,
             CpuLoad = cpuLoad,
             CpuTemp = cpuTemp,
             CpuPowerW = cpuPower,
@@ -74,7 +81,50 @@ public static class LiveSnapshotBuilder
             RamTotalGb = ramUsed is { } u && ramAvail is { } a ? u + a : null,
             BatteryPercent = battery,
             BatteryDischargeW = discharge is > 0.1f ? discharge : null,
+            BatteryChargeW = charge is > 0.1f ? charge : null,
+            GpuMemClockMhz = gpuMemClock,
+            CpuCoreMaxTemp = cpuCoreMax,
+            Disks = BuildDisks(r),
+            Fans = BuildFans(r),
         };
+    }
+
+    /// <summary>
+    /// Накопители LHM (HardwareType "Storage"): "Temperature" (или первая температура), Load "Used Space",
+    /// Load "Total Activity", Level "Remaining Life" / "Percentage Used" (NVMe). Порядок как у LHM.
+    /// </summary>
+    private static List<DiskSnapshot>? BuildDisks(IReadOnlyList<SensorReading> r)
+    {
+        List<DiskSnapshot>? disks = null;
+        var names = new List<string>();
+        foreach (var x in r)
+            if (x.HardwareType == "Storage" && !names.Contains(x.HardwareName))
+                names.Add(x.HardwareName);
+
+        foreach (var name in names)
+        {
+            float? temp = Find(r, name, "Temperature", "Temperature"), used = null, activity = null, life = null;
+            foreach (var x in r)
+            {
+                if (x.HardwareName != name || x.Value is not { } v || !float.IsFinite(v)) continue;
+                if (temp is null && x.SensorType == "Temperature" && v > 0) temp = v;
+                else if (x.SensorType == "Load" && x.SensorName == "Used Space") used = v;
+                else if (x.SensorType == "Load" && x.SensorName == "Total Activity") activity = v;
+                else if (x.SensorType == "Level" && x.SensorName == "Remaining Life") life = v;
+                else if (life is null && x.SensorType == "Level" && x.SensorName == "Percentage Used") life = 100 - v;
+            }
+            (disks ??= []).Add(new DiskSnapshot { Name = name, TempC = temp, UsedPercent = used, ActivityPercent = activity, LifePercent = life });
+        }
+        return disks;
+    }
+
+    private static List<FanSnapshot>? BuildFans(IReadOnlyList<SensorReading> r)
+    {
+        List<FanSnapshot>? fans = null;
+        foreach (var x in r)
+            if (x.SensorType == "Fan" && x.Value is { } v && float.IsFinite(v))
+                (fans ??= []).Add(new FanSnapshot { Name = x.SensorName, Rpm = v });
+        return fans;
     }
 
     private static readonly string[] GpuTypes = ["GpuNvidia", "GpuAmd", "GpuIntel"];

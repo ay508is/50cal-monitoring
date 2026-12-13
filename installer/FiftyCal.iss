@@ -2,6 +2,7 @@
 ; Собирается скриптом installer/build.ps1, который заранее кладёт файлы в installer/out/:
 ;   out/Agent/      self-contained публикация FiftyCal.Agent (служба)
 ;   out/Overlay/    self-contained публикация FiftyCal.Overlay (если проект есть)
+;   out/Dashboard/  self-contained публикация FiftyCal.Dashboard, главное окно Bullet Monitor (если проект есть)
 ;   out/redist/PawnIO_setup.exe   официальный установщик драйвера PawnIO (без изменений)
 ;
 ; Что делает установка:
@@ -10,6 +11,7 @@
 ;   3. Создаёт папку %ProgramData%\FiftyCal с правами: SYSTEM и Администраторы пишут, Пользователи читают.
 ;   4. Регистрирует и запускает службу "FiftyCal Monitor" (автозапуск, перезапуск при падении).
 ;   5. Если есть оверлей: автозапуск при входе в Windows и ярлык в меню «Пуск».
+;   6. Если есть главное окно: ярлык «Bullet Monitor» в меню «Пуск» (и на рабочем столе по желанию).
 ; Удаление останавливает и удаляет службу, оверлей и автозапуск. Логи и отчёты удаляются только по согласию.
 ; PawnIO при удалении не трогаем: им пользуются и другие программы (FanControl, LibreHardwareMonitor и т.п.).
 
@@ -24,9 +26,14 @@
 #define ServiceName "FiftyCal Monitor"
 #define AgentExe "FiftyCal.Agent.exe"
 #define OverlayExe "FiftyCal.Overlay.exe"
+#define DashboardExe "FiftyCal.Dashboard.exe"
+#define DashboardName "Bullet Monitor"
 
 #if FileExists(AddBackslash(SourcePath) + OutDir + "\Overlay\" + OverlayExe)
   #define HasOverlay
+#endif
+#if FileExists(AddBackslash(SourcePath) + OutDir + "\Dashboard\" + DashboardExe)
+  #define HasDashboard
 #endif
 
 [Setup]
@@ -54,7 +61,11 @@ Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName={#AppName}
+#ifdef HasDashboard
+UninstallDisplayIcon={app}\Dashboard\{#DashboardExe}
+#else
 UninstallDisplayIcon={app}\Agent\{#AgentExe}
+#endif
 SetupLogging=yes
 CloseApplications=yes
 RestartApplications=no
@@ -67,15 +78,25 @@ Name: "pawnio"; Description: "Установить драйвер PawnIO (нуж
 #ifdef HasOverlay
 Name: "overlayautostart"; Description: "Запускать оверлей при входе в Windows"
 #endif
+#ifdef HasDashboard
+Name: "desktopicon"; Description: "Значок «{#DashboardName}» на рабочем столе"; Flags: unchecked
+#endif
 
 [Files]
 Source: "{#OutDir}\Agent\*"; DestDir: "{app}\Agent"; Flags: ignoreversion recursesubdirs createallsubdirs
 #ifdef HasOverlay
 Source: "{#OutDir}\Overlay\*"; DestDir: "{app}\Overlay"; Flags: ignoreversion recursesubdirs createallsubdirs
 #endif
+#ifdef HasDashboard
+Source: "{#OutDir}\Dashboard\*"; DestDir: "{app}\Dashboard"; Flags: ignoreversion recursesubdirs createallsubdirs
+#endif
 Source: "{#OutDir}\redist\PawnIO_setup.exe"; DestDir: "{tmp}"; Flags: deleteafterinstall; Tasks: pawnio
 
 [Icons]
+#ifdef HasDashboard
+Name: "{group}\{#DashboardName}"; Filename: "{app}\Dashboard\{#DashboardExe}"; WorkingDir: "{app}\Dashboard"; Comment: "Датчики, графики, FPS и отчёты о сбоях"
+Name: "{autodesktop}\{#DashboardName}"; Filename: "{app}\Dashboard\{#DashboardExe}"; WorkingDir: "{app}\Dashboard"; Tasks: desktopicon
+#endif
 Name: "{group}\Папка с логами и отчётами о сбоях"; Filename: "{commonappdata}\FiftyCal"
 #ifdef HasOverlay
 Name: "{group}\Оверлей 50cal"; Filename: "{app}\Overlay\{#OverlayExe}"; WorkingDir: "{app}\Overlay"
@@ -92,12 +113,16 @@ Root: HKLM; Subkey: "SYSTEM\CurrentControlSet\Services\EventLog\Application\Fift
 Root: HKLM; Subkey: "SYSTEM\CurrentControlSet\Services\EventLog\Application\{#ServiceName}"; Flags: uninsdeletekey dontcreatekey
 
 [Run]
+#ifdef HasDashboard
+Filename: "{app}\Dashboard\{#DashboardExe}"; WorkingDir: "{app}\Dashboard"; Description: "Открыть {#DashboardName}"; Flags: postinstall nowait skipifsilent runasoriginaluser
+#endif
 #ifdef HasOverlay
 Filename: "{app}\Overlay\{#OverlayExe}"; WorkingDir: "{app}\Overlay"; Description: "Запустить оверлей"; Flags: postinstall nowait skipifsilent runasoriginaluser
 #endif
 
 [UninstallRun]
 Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM {#OverlayExe}"; Flags: runhidden; RunOnceId: "KillOverlay"
+Filename: "{sys}\taskkill.exe"; Parameters: "/F /T /IM {#DashboardExe}"; Flags: runhidden; RunOnceId: "KillDashboard"
 Filename: "{sys}\net.exe"; Parameters: "stop ""{#ServiceName}"""; Flags: runhidden; RunOnceId: "StopService"
 Filename: "{sys}\sc.exe"; Parameters: "delete ""{#ServiceName}"""; Flags: runhidden; RunOnceId: "DeleteService"
 
@@ -150,6 +175,7 @@ end;
 procedure StopServiceAndOverlay;
 begin
   RunHidden(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM {#OverlayExe}');
+  RunHidden(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM {#DashboardExe}');
   if ServiceExists then
     // net stop ждёт, пока служба действительно остановится (sc stop возвращается сразу).
     RunHidden(ExpandConstant('{sys}\net.exe'), 'stop "' + ServiceName + '"');

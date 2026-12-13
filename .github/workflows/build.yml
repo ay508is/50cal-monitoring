@@ -57,6 +57,12 @@ jobs:
             if (-not $run) { throw 'Нет автозапуска оверлея' }
             Write-Host "Автозапуск оверлея: $($run.'FiftyCal Overlay')"
           }
+          if (Test-Path src/FiftyCal.Dashboard) {
+            if (-not (Test-Path "${env:ProgramFiles}\FiftyCal\Dashboard\FiftyCal.Dashboard.exe")) { throw 'Главное окно Bullet Monitor не установлено' }
+            $lnk = Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs\50cal monitoring\Bullet Monitor.lnk'
+            if (-not (Test-Path $lnk)) { throw "Нет ярлыка в меню «Пуск»: $lnk" }
+            Write-Host "Ярлык Bullet Monitor: $lnk"
+          }
           if (Test-Path src/FiftyCal.Fps) {
             if (-not (Test-Path "${env:ProgramFiles}\FiftyCal\Agent\tools\PresentMon\PresentMon.exe")) { throw 'PresentMon не установлен' }
           }
@@ -68,6 +74,7 @@ jobs:
           Start-Sleep -Seconds 5
           if (Get-Service 'FiftyCal Monitor' -ErrorAction SilentlyContinue) { throw 'Служба осталась после удаления' }
           if (Test-Path (Join-Path ${env:ProgramFiles} 'FiftyCal\Agent')) { throw 'Файлы программы остались после удаления' }
+          if (Test-Path (Join-Path ${env:ProgramFiles} 'FiftyCal\Dashboard')) { throw 'Главное окно осталось после удаления' }
           if (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'FiftyCal Overlay' -ErrorAction SilentlyContinue) { throw 'Автозапуск оверлея остался после удаления' }
           Write-Host 'Установка и удаление прошли'
 

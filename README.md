@@ -12,6 +12,7 @@
 | `src/FiftyCal.Sensors` | Чтение железа через [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor). Только Windows. |
 | `src/FiftyCal.Agent` | Фоновая служба: консоль для разработки или Windows Service. |
 | `src/FiftyCal.Overlay` | Оверлей поверх игры (FPS, CPU/GPU, RAM/VRAM, батарея). Данные берёт у службы по named pipe. См. [docs/overlay.md](docs/overlay.md). |
+| `src/FiftyCal.Dashboard` | Главное окно **Bullet Monitor**: датчики, графики, FPS, события и отчёты о сбоях. Данные от службы по тому же named pipe. См. [docs/dashboard.md](docs/dashboard.md). |
 | `tests/FiftyCal.Core.Tests` | Тесты xUnit. |
 
 ## Требования
@@ -42,7 +43,8 @@ dotnet run --project src/FiftyCal.Agent --launch-profile "FiftyCal.Agent (Fake s
 - копирует программу в `C:\Program Files\FiftyCal`. .NET ставить не нужно, рантайм уже внутри;
 - создаёт `%ProgramData%\FiftyCal` для логов и отчётов: пишут туда только служба (SYSTEM) и администраторы, обычные пользователи читают;
 - регистрирует и запускает службу `FiftyCal Monitor` (автозапуск, перезапуск при падении);
-- если в сборке есть оверлей, добавляет его в автозагрузку и в меню «Пуск».
+- если в сборке есть оверлей, добавляет его в автозагрузку и в меню «Пуск»;
+- добавляет в меню «Пуск» главное окно «Bullet Monitor».
 
 Удаление через «Приложения» в параметрах Windows: служба и оверлей удаляются, логи и отчёты только по вашему согласию. PawnIO остаётся, потому что им пользуются и другие программы.
 
