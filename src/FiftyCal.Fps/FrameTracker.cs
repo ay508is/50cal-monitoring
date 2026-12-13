@@ -72,6 +72,7 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
             chain.Runtime = frame.Runtime ?? chain.Runtime;
             chain.PresentMode = frame.PresentMode ?? chain.PresentMode;
             chain.LastFrameMs = Math.Max(chain.LastFrameMs, timeMs);
+            chain.LastArrivalMs = _clockMs();
             chain.Frames.Enqueue((timeMs, frame.FrameTimeMs));
             chain.Prune(timeMs - _options.LowsWindow.TotalMilliseconds);
         }
@@ -83,8 +84,10 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
         var now = _clockMs();
         lock (_lock)
         {
-            var statsFrom = now - _options.StatsWindow.TotalMilliseconds;
-            var lowsFrom = now - _options.LowsWindow.TotalMilliseconds;
+            // Windows are anchored at each chain's newest frame, not at "now": ETW delivers PresentMon's events in
+            // batches (per-CPU buffers flushed about once a second), so frames arrive 1-2 s after they happened.
+            // Anchoring at "now" left the 1 s window empty most of the time (FPS 0 in the overlay).
+            // Silence is measured by arrival time instead.
             var stale = _options.StaleAfter.TotalMilliseconds;
             var hold = _options.FreezeHold.TotalMilliseconds;
 
@@ -94,8 +97,8 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
             var perProcess = new Dictionary<int, (Chain Chain, int Count)>();
             foreach (var (key, chain) in _chains.ToList())
             {
-                chain.Prune(lowsFrom);
-                var silentMs = now - chain.LastFrameMs;
+                chain.Prune(chain.LastFrameMs - _options.LowsWindow.TotalMilliseconds);
+                var silentMs = now - chain.LastArrivalMs;
                 if (silentMs > hold || (silentMs > stale && !_isAlive(chain.Pid)))
                 {
                     _chains.Remove(key);
@@ -103,14 +106,15 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
                     continue;
                 }
                 var count = chain.Frames.Count;
-                if (!perProcess.TryGetValue(chain.Pid, out var top) || count > top.Count || (count == top.Count && chain.LastFrameMs > top.Chain.LastFrameMs))
+                if (!perProcess.TryGetValue(chain.Pid, out var top) || count > top.Count || (count == top.Count && chain.LastArrivalMs > top.Chain.LastArrivalMs))
                     perProcess[chain.Pid] = (chain, count);
             }
 
             var result = new List<(ProcessFrameStats Stats, double Score)>();
             foreach (var (chain, _) in perProcess.Values)
             {
-                var silentMs = now - chain.LastFrameMs;
+                var silentMs = now - chain.LastArrivalMs;
+                var statsFrom = chain.LastFrameMs - _options.StatsWindow.TotalMilliseconds;
                 var recent = new List<double>();
                 var lows = new List<double>(chain.Frames.Count);
                 foreach (var (t, ms) in chain.Frames)
@@ -232,6 +236,8 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
         public string? Runtime { get; set; }
         public string? PresentMode { get; set; }
         public double LastFrameMs { get; set; } = double.MinValue;
+        /// <summary>When the newest frame reached us (tracker clock). Frames arrive late and in batches.</summary>
+        public double LastArrivalMs { get; set; } = double.MinValue;
         public Queue<(double TimeMs, double FrameMs)> Frames { get; } = new();
 
         public void Prune(double fromMs)

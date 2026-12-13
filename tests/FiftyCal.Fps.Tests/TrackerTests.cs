@@ -101,7 +101,7 @@ public class TrackerTests
         var t = Tracker();
         Run(t, "Game.exe", 1, 100, 2);
         _alive.Remove(1);
-        _now += 3000;
+        _now += 4000;
         Assert.Empty(t.Snapshot());
     }
 
@@ -171,5 +171,30 @@ public class TrackerTests
         _windows[1] = WindowState.Foreground;
         Run(t, "Game.exe", 1, 100, 1);
         Assert.False(Assert.Single(t.Snapshot()).Frozen);
+    }
+
+    [Fact]
+    public void LateBatchedDeliveryStillGivesSteadyFps()
+    {
+        // Real PresentMon: ETW hands frames over about once a second, each frame 1-2 s old when it arrives.
+        var t = Tracker();
+        double frameTime = _now;
+        var seen = new List<float>();
+        for (var batch = 0; batch < 10; batch++)
+        {
+            _now = frameTime + 1000 + 1800; // the batch of the next second arrives 1.8 s after its last frame
+            for (var i = 0; i < 180; i++)
+            {
+                frameTime += 1000.0 / 180;
+                t.Add(new FrameRecord("Game.exe", 1, "0x1", "DXGI", "Hardware: Independent Flip", frameTime, 1000.0 / 180), frameTime);
+            }
+            // The overlay polls several times between batches.
+            for (var poll = 0; poll < 4; poll++)
+            {
+                seen.Add(t.Current?.Fps ?? -1);
+                _now += 200;
+            }
+        }
+        Assert.True(seen.All(f => f is >= 175 and <= 185), string.Join(' ', seen));
     }
 }
