@@ -23,8 +23,11 @@ public sealed class FpsOptions
     /// <summary>Window for 1% / 0.1% lows. Longer than <see cref="StatsWindow"/>: a 1% low over 1 s is just the worst frame or two.</summary>
     public TimeSpan LowsWindow { get; set; } = TimeSpan.FromSeconds(10);
 
-    /// <summary>A process that has not presented for this long is not "the current game" any more (overlay shows nothing).</summary>
-    public TimeSpan StaleAfter { get; set; } = TimeSpan.FromSeconds(2);
+    /// <summary>
+    /// A process whose frames stopped arriving this long ago is not "the current game" any more (overlay shows nothing).
+    /// Must be well above ETW delivery latency (frames arrive in ~1 s batches).
+    /// </summary>
+    public TimeSpan StaleAfter { get; set; } = TimeSpan.FromSeconds(3);
 
     /// <summary>
     /// While a tracked game is still running but presents no frames, report FPS 0 for this long.
