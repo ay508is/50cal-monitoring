@@ -11,6 +11,8 @@
     <RootNamespace>FiftyCal.Overlay</RootNamespace>
     <AssemblyName>FiftyCal.Overlay</AssemblyName>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- Иконка-пуля из UI-кита Bullet Monitor: и у exe, и в трее. -->
+    <ApplicationIcon>bullet.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
     <!-- Меньше памяти и быстрее старт для маленького фонового процесса. -->
     <ServerGarbageCollection>false</ServerGarbageCollection>
@@ -18,6 +20,9 @@
     <TieredPGO>true</TieredPGO>
     <InvariantGlobalization>true</InvariantGlobalization>
   </PropertyGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="bullet.ico" LogicalName="FiftyCal.Overlay.bullet.ico" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\FiftyCal.Core\FiftyCal.Core.csproj" />
   </ItemGroup>

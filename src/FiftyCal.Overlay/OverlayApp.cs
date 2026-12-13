@@ -72,15 +72,18 @@ internal sealed class OverlayApp : ApplicationContext
         _client = Task.Run(() => client.RunAsync(_form.PostSnapshot, _form.PostConnection, _cts.Token));
     }
 
+    /// <summary>
+    /// Иконка-пуля, вшитая в exe. Раньше был SystemIcons.Application: в трее Windows 11 он выглядит как пустой
+    /// белый квадрат, и значок оверлея было не узнать.
+    /// </summary>
     private static Icon LoadIcon()
     {
-        // Иконка Bullet Monitor, если окно установлено рядом; иначе стандартная.
         try
         {
-            var dash = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Dashboard", "FiftyCal.Dashboard.exe"));
-            if (File.Exists(dash) && Icon.ExtractAssociatedIcon(dash) is { } icon) return icon;
+            using var stream = typeof(OverlayApp).Assembly.GetManifestResourceStream("FiftyCal.Overlay.bullet.ico");
+            if (stream is not null) return new Icon(stream, SystemInformation.SmallIconSize);
         }
-        catch (Exception ex) when (ex is IOException or ArgumentException) { }
+        catch (Exception ex) when (ex is ArgumentException or IOException) { }
         return SystemIcons.Application;
     }
 

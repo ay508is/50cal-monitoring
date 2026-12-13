@@ -40,17 +40,23 @@ dotnet run --project src/FiftyCal.Overlay
 
 ## Настройки
 
-`%LocalAppData%\FiftyCal\overlay.json` (создаётся при первом запуске, после правки перезапустите оверлей):
+Удобнее всего в **Bullet Monitor → Настройки → «Оверлей в игре»** (там же предпросмотр) или в меню значка-пули в трее.
+Всё хранится в `%LocalAppData%\FiftyCal\overlay.json`; оверлей следит за файлом и применяет изменения сразу, без перезапуска.
 
 | Ключ | По умолчанию | Что делает |
 |---|---|---|
-| `Hotkey` | `Ctrl+Shift+O` | Показать/скрыть. Модификаторы Ctrl, Shift, Alt, Win + клавиша (`F10`, `O`, `5`…) |
-| `Corner` | `TopLeft` | `TopLeft`, `TopRight`, `BottomLeft`, `BottomRight` |
+| `Layout` | `Block` | `Block` (строка на группу) или `Line` (всё в одну строку, как у RTSS) |
+| `Position` | `TopLeft` | `TopLeft`, `Top`, `TopRight`, `Left`, `Right`, `BottomLeft`, `Bottom`, `BottomRight` |
+| `StretchLine` | false | Строка во всю ширину экрана (панель вдоль края) |
+| `Metrics` | FPS, CPU, GPU, VRAM, RAM, BAT | Какие метрики и в каком порядке: `fps`, `frametime`, `low1`, `low01`, `stutters`, `cpu.load`, `cpu.temp`, `cpu.power`, `cpu.clock`, `gpu.load`, `gpu.temp`, `gpu.hotspot`, `gpu.power`, `gpu.clock`, `vram`, `ram`, `battery`, `battery.power`, `time` |
+| `ShowLabels` | true | Подписи групп |
+| `Theme` | `Bullet` | `Bullet`, `Classic`, `Mono`, `Neon` или `Custom` (цвета из `CustomColors`, `#RRGGBB`) |
+| `Hotkey` | `Ctrl+Shift+O` | Показать/скрыть |
 | `Margin` | 12 | Отступ от края, px при 100% |
 | `FontSize` | 10 | Размер шрифта, pt |
-| `BackgroundOpacity` | 0.55 | Подложка 0..1 (0 = только текст с тенью) |
+| `BackgroundOpacity` | 0.55 | Подложка 0..1 |
 | `StartVisible` | true | Показывать сразу при запуске |
 | `OnlyWhenGameRunning` | false | Показывать только когда есть FPS игры |
 | `FollowForegroundMonitor` | true | Переезжать на монитор активного окна |
 
-VRAM и батарея требуют типов сенсоров `SmallData` и `Level` в `Monitoring:SensorTypes` агента (уже включены по умолчанию).
+Пропуски FPS (данные ETW опаздывают на 1–2 с) оверлей закрывает последним нормальным значением на 3 с, поэтому строка FPS не мигает и не показывает 0.
