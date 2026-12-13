@@ -4,7 +4,7 @@
              xmlns:v="using:FiftyCal.Dashboard.Views"
              xmlns:local="using:FiftyCal.Dashboard"
              x:Class="FiftyCal.Dashboard.Views.SettingsPage">
-  <Grid ColumnDefinitions="*,*">
+  <Grid ColumnDefinitions="*,*" RowDefinitions="Auto,Auto">
     <StackPanel Spacing="16" Margin="0,0,12,0">
       <Border Classes="card">
         <StackPanel Spacing="14">
@@ -64,7 +64,7 @@
             <Button Classes="secondary" Command="{Binding StartOverlayCommand}" Margin="0,0,8,8">
               <StackPanel Orientation="Horizontal" Spacing="8">
                 <c:StrokeIcon Data="{StaticResource Icon.Gamepad}" Width="16" Height="16" Foreground="{StaticResource TextBrush}" />
-                <TextBlock Text="Запустить оверлей (Ctrl+Shift+O)" />
+                <TextBlock Text="Запустить оверлей" />
               </StackPanel>
             </Button>
             <Button Classes="ghost" Command="{Binding OpenDataFolderCommand}" Margin="0,0,8,8">
@@ -90,5 +90,142 @@
         </StackPanel>
       </Border>
     </StackPanel>
+    <!-- Оверлей: каждое изменение сразу пишется в overlay.json, оверлей в игре перестраивается без перезапуска. -->
+    <Border Grid.Row="1" Grid.ColumnSpan="2" Classes="card" Margin="0,16,0,0" DataContext="{Binding Overlay}">
+      <StackPanel Spacing="14">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <c:StrokeIcon Data="{StaticResource Icon.Gamepad}" Width="18" Height="18" Foreground="{StaticResource AccentBrush}" />
+          <TextBlock Classes="cardTitle" Text="Оверлей в игре" VerticalAlignment="Center" />
+        </StackPanel>
+        <TextBlock Classes="dim" TextWrapping="Wrap"
+                   Text="Изменения применяются сразу, прямо поверх игры. То же самое есть в меню значка оверлея в трее." />
+
+        <!-- Предпросмотр -->
+        <Border Background="#1B1F25" CornerRadius="8" Padding="14" MinHeight="64">
+          <Panel>
+            <Border IsVisible="{Binding !IsLine}" Background="{Binding PreviewBackground}" CornerRadius="6" Padding="8,6" HorizontalAlignment="Left">
+              <ItemsControl ItemsSource="{Binding Preview}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="10">
+                      <TextBlock Text="{Binding Label}" MinWidth="40" FontWeight="Bold"
+                                 IsVisible="{Binding $parent[UserControl].DataContext.Overlay.ShowLabels}"
+                                 Foreground="{Binding $parent[UserControl].DataContext.Overlay.PreviewLabelBrush}"
+                                 FontSize="{Binding $parent[UserControl].DataContext.Overlay.PreviewFontSize}" />
+                      <ItemsControl ItemsSource="{Binding Cells}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="10" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <TextBlock Text="{Binding Text}" Foreground="{Binding Brush}" FontWeight="SemiBold"
+                                       FontSize="{Binding $parent[UserControl].DataContext.Overlay.PreviewFontSize}" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+            <Border IsVisible="{Binding IsLine}" Background="{Binding PreviewBackground}" CornerRadius="4" Padding="6,4"
+                    HorizontalAlignment="{Binding StretchLine, Converter={x:Static local:Converters.StretchToAlignment}}">
+              <ItemsControl ItemsSource="{Binding Preview}">
+                <ItemsControl.ItemsPanel><ItemsPanelTemplate><WrapPanel Orientation="Horizontal" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <StackPanel Orientation="Horizontal" Spacing="6" Margin="0,0,14,0">
+                      <TextBlock Text="{Binding Label}" FontWeight="Bold"
+                                 IsVisible="{Binding $parent[UserControl].DataContext.Overlay.ShowLabels}"
+                                 Foreground="{Binding $parent[UserControl].DataContext.Overlay.PreviewLabelBrush}"
+                                 FontSize="{Binding $parent[UserControl].DataContext.Overlay.PreviewFontSize}" />
+                      <ItemsControl ItemsSource="{Binding Cells}">
+                        <ItemsControl.ItemsPanel><ItemsPanelTemplate><StackPanel Orientation="Horizontal" Spacing="6" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+                        <ItemsControl.ItemTemplate>
+                          <DataTemplate>
+                            <TextBlock Text="{Binding Text}" Foreground="{Binding Brush}" FontWeight="SemiBold"
+                                       FontSize="{Binding $parent[UserControl].DataContext.Overlay.PreviewFontSize}" />
+                          </DataTemplate>
+                        </ItemsControl.ItemTemplate>
+                      </ItemsControl>
+                    </StackPanel>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+          </Panel>
+        </Border>
+
+        <Grid ColumnDefinitions="*,24,*">
+          <!-- Вид и положение -->
+          <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+            <TextBlock Text="Вид" VerticalAlignment="Center" FontSize="13" />
+            <ComboBox Grid.Column="1" ItemsSource="{Binding Layouts}" SelectedIndex="{Binding LayoutIndex}" MinWidth="200" Margin="0,4" />
+            <TextBlock Grid.Row="1" Text="Положение" VerticalAlignment="Center" FontSize="13" />
+            <ComboBox Grid.Row="1" Grid.Column="1" ItemsSource="{Binding Positions}" SelectedIndex="{Binding PositionIndex}" MinWidth="200" Margin="0,4" />
+            <ToggleSwitch Grid.Row="2" Grid.Column="1" IsChecked="{Binding StretchLine}" IsEnabled="{Binding IsLine}"
+                          OnContent="Строка во всю ширину экрана" OffContent="Строка во всю ширину экрана" />
+            <ToggleSwitch Grid.Row="3" Grid.Column="1" IsChecked="{Binding ShowLabels}" OnContent="Подписи групп (FPS, CPU, GPU…)" OffContent="Подписи групп (FPS, CPU, GPU…)" />
+            <TextBlock Grid.Row="4" Text="Тема" VerticalAlignment="Center" FontSize="13" />
+            <ComboBox Grid.Row="4" Grid.Column="1" ItemsSource="{Binding Themes}" SelectedIndex="{Binding ThemeIndex}" MinWidth="200" Margin="0,4" />
+            <TextBlock Grid.Row="5" Text="Цвета (#RRGGBB)" VerticalAlignment="Center" FontSize="13" />
+            <WrapPanel Grid.Row="5" Grid.Column="1" Margin="0,4">
+              <StackPanel Margin="0,0,8,4"><TextBlock Classes="dim" Text="Подписи" /><TextBox Text="{Binding LabelColor}" Width="92" /></StackPanel>
+              <StackPanel Margin="0,0,8,4"><TextBlock Classes="dim" Text="Значения" /><TextBox Text="{Binding ValueColor}" Width="92" /></StackPanel>
+              <StackPanel Margin="0,0,8,4"><TextBlock Classes="dim" Text="Второстепенное" /><TextBox Text="{Binding DimColor}" Width="92" /></StackPanel>
+              <StackPanel Margin="0,0,8,4"><TextBlock Classes="dim" Text="Подложка" /><TextBox Text="{Binding BackgroundColor}" Width="92" /></StackPanel>
+            </WrapPanel>
+            <TextBlock Grid.Row="6" Text="Прозрачность подложки" VerticalAlignment="Center" FontSize="13" />
+            <StackPanel Grid.Row="6" Grid.Column="1" Orientation="Horizontal" Spacing="10">
+              <Slider Minimum="0" Maximum="100" Value="{Binding OpacityPercent}" Width="200" />
+              <TextBlock Classes="dim" VerticalAlignment="Center" Text="{Binding OpacityPercent, StringFormat={}{0:0}%}" />
+            </StackPanel>
+            <TextBlock Grid.Row="7" Text="Шрифт и отступ" VerticalAlignment="Center" FontSize="13" />
+            <StackPanel Grid.Row="7" Grid.Column="1" Orientation="Horizontal" Spacing="8" Margin="0,4">
+              <NumericUpDown Value="{Binding FontSize}" Minimum="6" Maximum="40" Increment="1" FormatString="0" Width="110" />
+              <TextBlock Classes="dim" Text="pt" VerticalAlignment="Center" />
+              <NumericUpDown Value="{Binding Margin}" Minimum="0" Maximum="400" Increment="2" FormatString="0" Width="110" Margin="12,0,0,0" />
+              <TextBlock Classes="dim" Text="px от края" VerticalAlignment="Center" />
+            </StackPanel>
+            <TextBlock Grid.Row="8" Text="Горячая клавиша" VerticalAlignment="Center" FontSize="13" />
+            <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding Hotkey}" Width="200" HorizontalAlignment="Left" Margin="0,4" />
+          </Grid>
+
+          <!-- Метрики и порядок -->
+          <StackPanel Grid.Column="2" Spacing="6">
+            <TextBlock Text="Метрики и порядок" FontSize="13" />
+            <TextBlock Classes="dim" TextWrapping="Wrap" Text="Галочка показывает метрику, стрелки двигают её. Соседние метрики одной группы встают в одну строку." />
+            <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="1" CornerRadius="8" Padding="4">
+              <ItemsControl ItemsSource="{Binding Metrics}">
+                
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid ColumnDefinitions="*,Auto,Auto" Margin="4,0">
+                      <CheckBox IsChecked="{Binding IsEnabled}">
+                        <StackPanel Orientation="Horizontal" Spacing="6">
+                          <TextBlock Text="{Binding Group}" Classes="dim" MinWidth="38" VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Title}" FontSize="13" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </CheckBox>
+                      <Button Grid.Column="1" Classes="ghost" Padding="6,2" Content="▲" ToolTip.Tip="Выше"
+                              Command="{Binding $parent[UserControl].DataContext.Overlay.MoveUpCommand}" CommandParameter="{Binding}" />
+                      <Button Grid.Column="2" Classes="ghost" Padding="6,2" Content="▼" ToolTip.Tip="Ниже"
+                              Command="{Binding $parent[UserControl].DataContext.Overlay.MoveDownCommand}" CommandParameter="{Binding}" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </Border>
+            <WrapPanel Margin="0,6,0,0">
+              <ToggleSwitch IsChecked="{Binding StartVisible}" OnContent="Показывать при запуске" OffContent="Показывать при запуске" Margin="0,0,16,0" />
+              <ToggleSwitch IsChecked="{Binding OnlyWhenGameRunning}" OnContent="Только когда идёт игра" OffContent="Только когда идёт игра" Margin="0,0,16,0" />
+              <ToggleSwitch IsChecked="{Binding FollowForegroundMonitor}" OnContent="На мониторе с игрой" OffContent="На мониторе с игрой" />
+            </WrapPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="0,4,0,0">
+              <Button Classes="secondary" Command="{Binding $parent[UserControl].DataContext.StartOverlayCommand}" Content="Запустить оверлей" />
+              <Button Classes="ghost" Command="{Binding ResetCommand}" Content="Сбросить оверлей" />
+            </StackPanel>
+          </StackPanel>
+        </Grid>
+      </StackPanel>
+    </Border>
   </Grid>
 </UserControl>

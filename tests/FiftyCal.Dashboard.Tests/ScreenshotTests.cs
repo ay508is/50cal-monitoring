@@ -28,6 +28,7 @@ public sealed class ScreenshotTests : IDisposable
     [InlineData("network", 1440, 940)]
     [InlineData("reports", 1440, 940)]
     [InlineData("settings", 1440, 940)]
+    [InlineData("settings", 1440, 1900)]
     public void Renders_page(string page, int width, int height)
     {
         var vm = DemoData.CreateViewModel(_reports);
@@ -45,6 +46,28 @@ public sealed class ScreenshotTests : IDisposable
         {
             Directory.CreateDirectory(dir);
             frame.Save(System.IO.Path.Combine(dir, $"{page}-{width}x{height}.png"));
+        }
+        window.Close();
+    }
+
+    /// <summary>Настройки оверлея в режиме «одна строка во всю ширину» (предпросмотр строкой).</summary>
+    [AvaloniaFact]
+    public void Renders_overlay_line_settings()
+    {
+        var vm = DemoData.CreateViewModel(_reports);
+        vm.Page = "settings";
+        vm.Overlay.LayoutIndex = 1;
+        vm.Overlay.StretchLine = true;
+        var window = new MainWindow(vm) { Width = 1440, Height = 1900 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        if (OutDir is { } dir)
+        {
+            Directory.CreateDirectory(dir);
+            frame!.Save(System.IO.Path.Combine(dir, "settings-overlay-line.png"));
         }
         window.Close();
     }

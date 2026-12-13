@@ -8,8 +8,8 @@ namespace FiftyCal.Core.Live;
 /// </summary>
 public static class LiveSnapshotBuilder
 {
-    /// <summary>Статистика кадров старше этого считается устаревшей (игра закрыта или свернута).</summary>
-    public static readonly TimeSpan MaxFrameStatsAge = TimeSpan.FromSeconds(3);
+    /// <summary>Статистика кадров старше этого считается устаревшей. FrameTracker сам отдаёт null через 3 с без кадров, а ETW запаздывает на 1–2 с, поэтому запас.</summary>
+    public static readonly TimeSpan MaxFrameStatsAge = TimeSpan.FromSeconds(5);
 
     private static readonly string[] CpuTempNames = ["Core (Tctl/Tdie)", "CPU Package", "Core (Tctl)", "Core (Tdie)", "Package", "Core Max", "Core Average"];
     private static readonly string[] CpuPowerNames = ["Package", "CPU Package"];

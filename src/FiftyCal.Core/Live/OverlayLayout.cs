@@ -10,64 +10,69 @@ public sealed record OverlayRow(string Label, IReadOnlyList<OverlayCell> Cells);
 
 /// <summary>
 /// Что и каким цветом показать в оверлее. Отдельно от отрисовки, чтобы проверять тестами без Windows.
-/// Пороги: температура CPU/GPU ≥85 °C жёлтая, ≥95 °C красная; хотспот GPU на 10 °C выше; FPS &lt;30 красный, &lt;60 жёлтый.
+/// Метрики идут в порядке из настроек; соседние метрики одной группы (CPU, GPU…) собираются в одну строку блока
+/// или в один сегмент строки вдоль края.
+/// Пороги: температура CPU/GPU ≥85 °C жёлтая, ≥95 °C красная; хотспот на 10 °C выше; FPS &lt;30 красный, &lt;60 жёлтый.
 /// </summary>
 public static class OverlayLayout
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+    private static readonly Dictionary<string, string> GroupOf =
+        OverlayConfig.Catalog.ToDictionary(m => m.Id, m => m.Group, StringComparer.OrdinalIgnoreCase);
 
-    public static IReadOnlyList<OverlayRow> Build(LiveSnapshot? s, bool connected, bool stale)
+    public static IReadOnlyList<OverlayRow> Build(LiveSnapshot? s, bool connected, bool stale) =>
+        Build(s, connected, stale, OverlayConfig.DefaultMetrics);
+
+    public static IReadOnlyList<OverlayRow> Build(LiveSnapshot? s, bool connected, bool stale, IReadOnlyList<string> metrics, DateTime? localNow = null)
     {
         if (!connected)
             return [new("50cal", [new("служба мониторинга не запущена", OverlaySeverity.Warn)])];
         if (s is null || stale)
             return [new("50cal", [new("нет данных от службы", OverlaySeverity.Warn)])];
 
-        var rows = new List<OverlayRow>(6);
-
-        if (s.Fps is { } fps)
+        var rows = new List<OverlayRow>(8);
+        string? group = null;
+        List<OverlayCell>? cells = null;
+        foreach (var id in metrics)
         {
-            var cells = new List<OverlayCell> { new(F0(fps), FpsSeverity(fps)) };
-            if (s.FrameTimeMs is { } ft) cells.Add(new($"{F1(ft)} ms", OverlaySeverity.Dim));
-            if (s.Low1Fps is { } low) cells.Add(new($"1% {F0(low)}", FpsSeverity(low)));
-            if (s.Stutters is > 0) cells.Add(new($"фризы {s.Stutters}", OverlaySeverity.Warn));
-            rows.Add(new("FPS", cells));
+            if (!GroupOf.TryGetValue(id, out var g)) continue;
+            var cell = Cell(id, s, localNow ?? DateTime.Now);
+            if (cell is null) continue;
+            if (g != group || cells is null)
+            {
+                if (cells is { Count: > 0 }) rows.Add(new(group!, cells));
+                group = g;
+                cells = [];
+            }
+            cells.Add(cell);
         }
-
-        {
-            var cells = new List<OverlayCell>();
-            if (s.CpuLoad is { } l) cells.Add(new($"{F0(l)}%", LoadSeverity(l)));
-            if (s.CpuTemp is { } t) cells.Add(new($"{F0(t)}°C", TempSeverity(t, 0)));
-            if (s.CpuPowerW is { } p) cells.Add(new($"{F0(p)} W", OverlaySeverity.Dim));
-            if (s.CpuClockMhz is { } c) cells.Add(new(Ghz(c), OverlaySeverity.Dim));
-            if (cells.Count > 0) rows.Add(new("CPU", cells));
-        }
-
-        {
-            var cells = new List<OverlayCell>();
-            if (s.GpuLoad is { } l) cells.Add(new($"{F0(l)}%", LoadSeverity(l)));
-            if (s.GpuTemp is { } t) cells.Add(new($"{F0(t)}°C", TempSeverity(t, 0)));
-            if (s.GpuHotSpot is { } h && TempSeverity(h, 10) > OverlaySeverity.Normal) cells.Add(new($"hot {F0(h)}°C", TempSeverity(h, 10)));
-            if (s.GpuPowerW is { } p) cells.Add(new($"{F0(p)} W", OverlaySeverity.Dim));
-            if (s.GpuClockMhz is { } c) cells.Add(new(Ghz(c), OverlaySeverity.Dim));
-            if (cells.Count > 0) rows.Add(new("GPU", cells));
-        }
-
-        if (s.VramUsedMb is { } vu)
-            rows.Add(new("VRAM", [UsedOf(vu / 1024f, s.VramTotalMb / 1024f)]));
-
-        if (s.RamUsedGb is { } ru)
-            rows.Add(new("RAM", [UsedOf(ru, s.RamTotalGb)]));
-
-        if (s.BatteryPercent is { } b)
-        {
-            var cells = new List<OverlayCell> { new($"{F0(b)}%", b < 15 ? OverlaySeverity.Critical : b < 30 ? OverlaySeverity.Warn : OverlaySeverity.Normal) };
-            if (s.BatteryDischargeW is { } w) cells.Add(new($"−{F0(w)} W", OverlaySeverity.Warn));
-            rows.Add(new("BAT", cells));
-        }
-
+        if (cells is { Count: > 0 }) rows.Add(new(group!, cells));
         return rows;
     }
+
+    private static OverlayCell? Cell(string id, LiveSnapshot s, DateTime now) => id switch
+    {
+        "fps" => s.Fps is { } f ? new(F0(f), FpsSeverity(f)) : null,
+        "frametime" => s.FrameTimeMs is { } ft ? new($"{F1(ft)} ms", OverlaySeverity.Dim) : null,
+        "low1" => s.Low1Fps is { } l ? new($"1% {F0(l)}", FpsSeverity(l)) : null,
+        "low01" => s.Low01Fps is { } l ? new($"0.1% {F0(l)}", FpsSeverity(l)) : null,
+        "stutters" => s.Stutters is > 0 ? new($"фризы {s.Stutters}", OverlaySeverity.Warn) : null,
+        "cpu.load" => s.CpuLoad is { } l ? new($"{F0(l)}%", LoadSeverity(l)) : null,
+        "cpu.temp" => s.CpuTemp is { } t ? new($"{F0(t)}°C", TempSeverity(t, 0)) : null,
+        "cpu.power" => s.CpuPowerW is { } p ? new($"{F0(p)} W", OverlaySeverity.Dim) : null,
+        "cpu.clock" => s.CpuClockMhz is { } c ? new(Ghz(c), OverlaySeverity.Dim) : null,
+        "gpu.load" => s.GpuLoad is { } l ? new($"{F0(l)}%", LoadSeverity(l)) : null,
+        "gpu.temp" => s.GpuTemp is { } t ? new($"{F0(t)}°C", TempSeverity(t, 0)) : null,
+        "gpu.hotspot" => s.GpuHotSpot is { } h ? new($"hot {F0(h)}°C", TempSeverity(h, 10)) : null,
+        "gpu.power" => s.GpuPowerW is { } p ? new($"{F0(p)} W", OverlaySeverity.Dim) : null,
+        "gpu.clock" => s.GpuClockMhz is { } c ? new(Ghz(c), OverlaySeverity.Dim) : null,
+        "vram" => s.VramUsedMb is { } vu ? UsedOf(vu / 1024f, s.VramTotalMb / 1024f) : null,
+        "ram" => s.RamUsedGb is { } ru ? UsedOf(ru, s.RamTotalGb) : null,
+        "battery" => s.BatteryPercent is { } b ? new($"{F0(b)}%", b < 15 ? OverlaySeverity.Critical : b < 30 ? OverlaySeverity.Warn : OverlaySeverity.Normal) : null,
+        "battery.power" => s.BatteryDischargeW is { } w ? new($"−{F0(w)} W", OverlaySeverity.Warn) : null,
+        "time" => new(now.ToString("HH:mm", Inv), OverlaySeverity.Dim),
+        _ => null,
+    };
 
     private static OverlayCell UsedOf(float used, float? total)
     {

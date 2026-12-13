@@ -128,6 +128,9 @@ public sealed class MainViewModel : ObservableObject
     }
 
     public DashboardSettings Settings { get; }
+
+    /// <summary>Раздел «Оверлей» в настройках: пишет overlay.json, оверлей применяет сразу.</summary>
+    public OverlaySettingsViewModel Overlay { get; set; } = new();
     public ReportScanner Scanner => _scanner;
     public string Version => "версия " + (typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "?");
     public IReadOnlyList<NavItem> Nav { get; }
@@ -379,6 +382,7 @@ public sealed class MainViewModel : ObservableObject
 
     public void Apply(LiveSnapshot s)
     {
+        if (IsSettingsPage) Overlay.ApplyLive(s);
         var t = s.T;
         var st = Settings;
         if (!IsConnected) SetConnected(true, t);

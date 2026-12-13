@@ -57,7 +57,11 @@ internal static class DemoData
     public static MainViewModel CreateViewModel(string reportsDir, int seconds = 600)
     {
         WriteReports(reportsDir);
-        var vm = new MainViewModel(new DashboardSettings { ChartMinutes = 5 }, new ReportScanner([reportsDir]));
+        var vm = new MainViewModel(new DashboardSettings { ChartMinutes = 5 }, new ReportScanner([reportsDir]))
+        {
+            // Настройки оверлея во временной папке теста, а не в %LocalAppData% пользователя.
+            Overlay = new OverlaySettingsViewModel(Path.Combine(reportsDir, "overlay.json")),
+        };
         var rnd = new Random(50);
         var start = Now - TimeSpan.FromSeconds(seconds);
         for (var i = 0; i < seconds; i++)

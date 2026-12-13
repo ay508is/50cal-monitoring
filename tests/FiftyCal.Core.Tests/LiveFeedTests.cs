@@ -154,22 +154,131 @@ public class OverlayLayoutTests
             CpuLoad = 50, CpuTemp = 96,
             GpuLoad = 99, GpuTemp = 70, GpuHotSpot = 100,
             VramUsedMb = 7900, VramTotalMb = 8192,
-        }, connected: true, stale: false);
+        }, connected: true, stale: false, [.. OverlayConfig.DefaultMetrics, "gpu.hotspot"]);
 
-        Assert.Equal(["FPS", "CPU", "GPU", "VRAM"], rows.Select(r => r.Label));
+        Assert.Equal(["FPS", "CPU", "GPU", "VRAM", "GPU"], rows.Select(r => r.Label));
         Assert.Equal(OverlaySeverity.Warn, rows[0].Cells[0].Severity);        // 45 FPS
         Assert.Equal(OverlaySeverity.Critical, rows[0].Cells[2].Severity);    // 1% low 25
         Assert.Contains(rows[1].Cells, c => c.Text == "96°C" && c.Severity == OverlaySeverity.Critical);
-        Assert.Contains(rows[2].Cells, c => c.Text == "hot 100°C" && c.Severity == OverlaySeverity.Warn);
+        Assert.Contains(rows[4].Cells, c => c.Text == "hot 100°C" && c.Severity == OverlaySeverity.Warn);
         Assert.Equal(OverlaySeverity.Critical, rows[3].Cells[0].Severity);    // VRAM 96%
         Assert.Equal("7.7 / 8 GB", rows[3].Cells[0].Text);
     }
 
     [Fact]
-    public void Normal_hotspot_is_hidden()
+    public void Hotspot_is_opt_in()
     {
         var rows = OverlayLayout.Build(new LiveSnapshot { GpuTemp = 70, GpuHotSpot = 80 }, true, false);
         Assert.DoesNotContain(rows[0].Cells, c => c.Text.StartsWith("hot"));
+    }
+
+    [Fact]
+    public void Follows_metric_order_and_groups_neighbours()
+    {
+        var s = new LiveSnapshot { Fps = 120, CpuLoad = 40, CpuTemp = 70, GpuLoad = 90 };
+        var rows = OverlayLayout.Build(s, true, false, ["gpu.load", "cpu.temp", "fps", "cpu.load", "nonsense"]);
+        Assert.Equal(["GPU", "CPU", "FPS", "CPU"], rows.Select(r => r.Label));
+        Assert.Equal(["70°C"], rows[1].Cells.Select(c => c.Text));
+
+        rows = OverlayLayout.Build(s, true, false, ["cpu.load", "cpu.temp", "fps"]);
+        Assert.Equal(["CPU", "FPS"], rows.Select(r => r.Label));
+        Assert.Equal(["40%", "70°C"], rows[0].Cells.Select(c => c.Text));
+    }
+
+    [Fact]
+    public void Missing_values_drop_the_row_and_time_uses_local_clock()
+    {
+        var rows = OverlayLayout.Build(new LiveSnapshot { CpuLoad = 10 }, true, false, ["fps", "cpu.load", "time"], new DateTime(2026, 12, 13, 23, 5, 0));
+        Assert.Equal(["CPU", "TIME"], rows.Select(r => r.Label));
+        Assert.Equal("23:05", rows[1].Cells[0].Text);
+    }
+}
+
+public class FpsHoldTests
+{
+    private static readonly DateTime T = new(2026, 12, 13, 23, 0, 0, DateTimeKind.Utc);
+
+    [Fact]
+    public void Keeps_last_good_fps_through_short_gaps_and_zeros()
+    {
+        var hold = new FpsHold();
+        Assert.Equal(92, hold.Apply(new LiveSnapshot { Fps = 92, Low1Fps = 80, CpuLoad = 1 }, T).Fps);
+
+        var gap = hold.Apply(new LiveSnapshot { CpuLoad = 2 }, T.AddSeconds(1));
+        Assert.Equal(92, gap.Fps);
+        Assert.Equal(80, gap.Low1Fps);
+        Assert.Equal(2, gap.CpuLoad); // остальное свежее
+
+        Assert.Equal(92, hold.Apply(new LiveSnapshot { Fps = 0, FrameTimeMs = 0 }, T.AddSeconds(2)).Fps);
+        Assert.Equal(95, hold.Apply(new LiveSnapshot { Fps = 95 }, T.AddSeconds(3)).Fps);
+    }
+
+    [Fact]
+    public void Lets_fps_go_after_hold_and_never_shows_bare_zero()
+    {
+        var hold = new FpsHold();
+        hold.Apply(new LiveSnapshot { Fps = 92 }, T);
+        Assert.Null(hold.Apply(new LiveSnapshot(), T.AddSeconds(5)).Fps);
+        Assert.Null(hold.Apply(new LiveSnapshot { Fps = 0, FrameTimeMs = 0 }, T.AddSeconds(6)).Fps);
+    }
+}
+
+public class OverlayConfigTests
+{
+    [Fact]
+    public void Round_trips_through_file_with_string_enums()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "fiftycal-overlay-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            var cfg = new OverlayConfig
+            {
+                Layout = OverlayLayoutMode.Line, Position = OverlayPosition.TopRight, StretchLine = true,
+                Metrics = ["fps", "low1", "cpu.load"], Theme = OverlayConfig.CustomTheme,
+                CustomColors = OverlayConfig.Themes["Neon"] with { Label = "#123456" },
+            };
+            Assert.True(cfg.Save(path));
+            var text = File.ReadAllText(path);
+            Assert.Contains("\"Line\"", text);
+            Assert.Contains("\"TopRight\"", text);
+
+            var back = OverlayConfig.Load(path);
+            Assert.Equal(OverlayLayoutMode.Line, back.Layout);
+            Assert.Equal(OverlayPosition.TopRight, back.Position);
+            Assert.True(back.StretchLine);
+            Assert.Equal(["fps", "low1", "cpu.load"], back.EffectiveMetrics);
+            Assert.Equal("#123456", back.Colors.Label);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Broken_file_and_unknown_metrics_fall_back_to_defaults()
+    {
+        var path = Path.Combine(Path.GetTempPath(), "fiftycal-overlay-" + Guid.NewGuid().ToString("N") + ".json");
+        try
+        {
+            File.WriteAllText(path, "{ broken");
+            Assert.Equal(OverlayConfig.DefaultMetrics, OverlayConfig.Load(path).EffectiveMetrics);
+            File.WriteAllText(path, "{ \"Metrics\": [\"nope\"], \"Theme\": \"Unknown\" }");
+            var cfg = OverlayConfig.Load(path);
+            Assert.Equal(OverlayConfig.DefaultMetrics, cfg.EffectiveMetrics);
+            Assert.Equal(OverlayConfig.Themes["Bullet"], cfg.Colors);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Parses_hex_colors()
+    {
+        Assert.Equal(((byte)255, (byte)106, (byte)26), OverlayConfig.ParseColor("#FF6A1A"));
+        Assert.Null(OverlayConfig.ParseColor("orange"));
     }
 }
 

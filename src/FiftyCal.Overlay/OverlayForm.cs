@@ -12,28 +12,33 @@ internal sealed class OverlayForm : Form
     /// <summary>Если снимков нет дольше, показываем «нет данных» (служба зависла или остановлена).</summary>
     private static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(5);
 
-    private readonly OverlaySettings _settings;
+    private OverlayConfig _cfg;
     private readonly OverlayRenderer _renderer = new();
+    private readonly FpsHold _fpsHold = new();
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 1000 };
 
     private LiveSnapshot? _snapshot;
     private DateTime _lastSnapshotUtc;
     private bool _connected;
     private bool _wanted;
+    private bool _hotkeyRegistered;
     private Size _bitmapSize;
+    private Point _shownAt;
 
     public event Action<string>? Notice;
 
-    public OverlayForm(OverlaySettings settings)
+    public OverlayForm(OverlayConfig cfg)
     {
-        _settings = settings;
-        _wanted = settings.StartVisible;
+        _cfg = cfg;
+        _wanted = cfg.StartVisible;
         FormBorderStyle = FormBorderStyle.None;
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.Manual;
         Text = "50cal overlay";
         _tick.Tick += (_, _) => OnTick();
     }
+
+    public OverlayConfig Config => _cfg;
 
     protected override CreateParams CreateParams
     {
@@ -59,13 +64,28 @@ internal sealed class OverlayForm : Form
 
     private void RegisterHotkey()
     {
-        if (!OverlaySettings.TryParseHotkey(_settings.Hotkey, out var mods, out var key))
+        if (_hotkeyRegistered)
         {
-            Notice?.Invoke($"Не понял горячую клавишу \"{_settings.Hotkey}\" в {OverlaySettings.FilePath}");
+            Native.UnregisterHotKey(Handle, HotkeyId);
+            _hotkeyRegistered = false;
+        }
+        if (!Hotkey.TryParse(_cfg.Hotkey, out var mods, out var key))
+        {
+            Notice?.Invoke($"Не понял горячую клавишу \"{_cfg.Hotkey}\". Поменяйте её в Bullet Monitor → Настройки → Оверлей.");
             return;
         }
-        if (!Native.RegisterHotKey(Handle, HotkeyId, mods | Native.MOD_NOREPEAT, (uint)key))
-            Notice?.Invoke($"Горячая клавиша {_settings.Hotkey} занята другой программой. Поменяйте её в {OverlaySettings.FilePath}");
+        _hotkeyRegistered = Native.RegisterHotKey(Handle, HotkeyId, mods | Native.MOD_NOREPEAT, (uint)key);
+        if (!_hotkeyRegistered)
+            Notice?.Invoke($"Горячая клавиша {_cfg.Hotkey} занята другой программой. Поменяйте её в Bullet Monitor → Настройки → Оверлей.");
+    }
+
+    /// <summary>Применить новые настройки (из файла или из меню трея) сразу, без перезапуска.</summary>
+    public void ApplyConfig(OverlayConfig cfg)
+    {
+        var hotkeyChanged = !string.Equals(cfg.Hotkey, _cfg.Hotkey, StringComparison.OrdinalIgnoreCase);
+        _cfg = cfg;
+        if (hotkeyChanged && IsHandleCreated) RegisterHotkey();
+        Redraw();
     }
 
     protected override void WndProc(ref Message m)
@@ -84,21 +104,14 @@ internal sealed class OverlayForm : Form
         Redraw();
     }
 
-    public void SetCorner(OverlayCorner corner)
-    {
-        _settings.Corner = corner;
-        _settings.Save();
-        Redraw();
-    }
-
     /// <summary>Вызывается из фонового потока клиента.</summary>
     public void PostSnapshot(LiveSnapshot s)
     {
         if (!IsHandleCreated) return;
         BeginInvoke(() =>
         {
-            _snapshot = s;
             _lastSnapshotUtc = DateTime.UtcNow;
+            _snapshot = _fpsHold.Apply(s, _lastSnapshotUtc);
             Redraw();
         });
     }
@@ -120,45 +133,61 @@ internal sealed class OverlayForm : Form
     {
         // Перерисовка нужна, только чтобы заметить «нет данных» и переехать на монитор игры.
         if (_connected && IsStale) Redraw();
+        else if (Visible && MovedToAnotherScreen()) Redraw();
         else if (Visible) ReassertTopmost();
     }
 
     private void Redraw()
     {
-        var show = _wanted && (!_settings.OnlyWhenGameRunning || (_snapshot?.Fps is not null && !IsStale));
+        var show = _wanted && (!_cfg.OnlyWhenGameRunning || (_snapshot?.Fps is not null && !IsStale));
         if (!show)
         {
             if (Visible) Hide();
             return;
         }
 
-        var rows = OverlayLayout.Build(_snapshot, _connected, IsStale);
+        var rows = OverlayLayout.Build(_snapshot, _connected, IsStale, _cfg.EffectiveMetrics);
         var scale = DeviceDpi / 96f;
-        using var bmp = _renderer.Render(rows, _settings, scale);
+        var screen = TargetScreen();
+        var stretch = _cfg.Layout == OverlayLayoutMode.Line && _cfg.StretchLine ? screen.Bounds.Width : 0;
+        using var bmp = _renderer.Render(rows, _cfg, scale, stretch);
         _bitmapSize = bmp.Size;
-        var pos = ComputePosition(bmp.Size, scale);
+        var pos = ComputePosition(bmp.Size, scale, screen);
         if (!Visible) Show();
         Present(bmp, pos);
+        _shownAt = pos;
         ReassertTopmost();
     }
 
-    private Point ComputePosition(Size size, float scale)
+    private Screen TargetScreen()
     {
-        Screen screen = Screen.PrimaryScreen ?? Screen.AllScreens[0];
-        if (_settings.FollowForegroundMonitor)
+        if (_cfg.FollowForegroundMonitor)
         {
             var fg = Native.GetForegroundWindow();
-            if (fg != IntPtr.Zero) screen = Screen.FromHandle(fg);
+            if (fg != IntPtr.Zero) return Screen.FromHandle(fg);
         }
+        return Screen.PrimaryScreen ?? Screen.AllScreens[0];
+    }
+
+    private Point ComputePosition(Size size, float scale, Screen screen)
+    {
         // Безрамочные игры занимают весь экран, поэтому берём Bounds, а не WorkingArea (без панели задач).
-        var area = screen.Bounds;
-        var m = (int)MathF.Round(_settings.Margin * scale);
-        return _settings.Corner switch
+        var a = screen.Bounds;
+        // Строка во всю ширину прижимается к краю вплотную.
+        var full = size.Width >= a.Width;
+        var m = full ? 0 : (int)MathF.Round(Math.Max(0, _cfg.Margin) * scale);
+        int left = a.Left + m, right = a.Right - size.Width - m, cx = a.Left + (a.Width - size.Width) / 2;
+        int top = a.Top + m, bottom = a.Bottom - size.Height - m, cy = a.Top + (a.Height - size.Height) / 2;
+        return _cfg.Position switch
         {
-            OverlayCorner.TopRight => new(area.Right - size.Width - m, area.Top + m),
-            OverlayCorner.BottomLeft => new(area.Left + m, area.Bottom - size.Height - m),
-            OverlayCorner.BottomRight => new(area.Right - size.Width - m, area.Bottom - size.Height - m),
-            _ => new(area.Left + m, area.Top + m),
+            OverlayPosition.Top => new(cx, top),
+            OverlayPosition.TopRight => new(right, top),
+            OverlayPosition.Left => new(left, cy),
+            OverlayPosition.Right => new(right, cy),
+            OverlayPosition.BottomLeft => new(left, bottom),
+            OverlayPosition.Bottom => new(cx, bottom),
+            OverlayPosition.BottomRight => new(right, bottom),
+            _ => new(left, top),
         };
     }
 
@@ -196,22 +225,19 @@ internal sealed class OverlayForm : Form
     }
 
     /// <summary>Игра в безрамочном окне может встать поверх: раз в секунду возвращаем себя наверх, не трогая фокус.</summary>
-    private void ReassertTopmost()
-    {
+    private void ReassertTopmost() =>
         Native.SetWindowPos(Handle, Native.HWND_TOPMOST, 0, 0, 0, 0,
             Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
-        if (_settings.FollowForegroundMonitor && _bitmapSize != Size.Empty)
-        {
-            var pos = ComputePosition(_bitmapSize, DeviceDpi / 96f);
-            if (pos != Location) Native.SetWindowPos(Handle, IntPtr.Zero, pos.X, pos.Y, 0, 0,
-                Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER | 0x4 /* SWP_NOZORDER */);
-        }
-    }
+
+    /// <summary>Активное окно (игра) на другом мониторе: надо перерисовать там (ширина растянутой строки зависит от экрана).</summary>
+    private bool MovedToAnotherScreen() =>
+        _cfg.FollowForegroundMonitor && _bitmapSize != Size.Empty
+        && ComputePosition(_bitmapSize, DeviceDpi / 96f, TargetScreen()) != _shownAt;
 
     protected override void OnFormClosed(FormClosedEventArgs e)
     {
         _tick.Dispose();
-        if (IsHandleCreated) Native.UnregisterHotKey(Handle, HotkeyId);
+        if (IsHandleCreated && _hotkeyRegistered) Native.UnregisterHotKey(Handle, HotkeyId);
         _renderer.Dispose();
         base.OnFormClosed(e);
     }

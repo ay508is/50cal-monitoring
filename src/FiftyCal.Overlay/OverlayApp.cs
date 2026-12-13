@@ -3,27 +3,67 @@ using FiftyCal.Core.Live;
 
 namespace FiftyCal.Overlay;
 
-/// <summary>Окно оверлея + значок в трее + подключение к агенту.</summary>
+/// <summary>Окно оверлея + значок в трее + подключение к агенту + слежение за файлом настроек.</summary>
 internal sealed class OverlayApp : ApplicationContext
 {
-    private readonly OverlaySettings _settings = OverlaySettings.Load();
+    private static readonly (OverlayPosition Pos, string Title)[] Positions =
+    [
+        (OverlayPosition.TopLeft, "Слева сверху"), (OverlayPosition.Top, "Сверху по центру"), (OverlayPosition.TopRight, "Справа сверху"),
+        (OverlayPosition.Left, "Слева по центру"), (OverlayPosition.Right, "Справа по центру"),
+        (OverlayPosition.BottomLeft, "Слева снизу"), (OverlayPosition.Bottom, "Снизу по центру"), (OverlayPosition.BottomRight, "Справа снизу"),
+    ];
+
     private readonly OverlayForm _form;
     private readonly NotifyIcon _tray;
     private readonly CancellationTokenSource _cts = new();
     private readonly Task _client;
+    private readonly FileSystemWatcher? _watcher;
+    private readonly System.Windows.Forms.Timer _reloadDebounce = new() { Interval = 300 };
 
     public OverlayApp()
     {
-        _form = new OverlayForm(_settings);
+        var cfg = OverlayConfig.Load();
+        if (!File.Exists(OverlayConfig.DefaultFilePath)) cfg.Save();
+
+        _form = new OverlayForm(cfg);
         _tray = new NotifyIcon
         {
-            Icon = SystemIcons.Application,
-            Text = $"50cal overlay ({_settings.Hotkey})",
+            Icon = LoadIcon(),
+            Text = $"50cal overlay ({cfg.Hotkey})",
             Visible = true,
-            ContextMenuStrip = BuildMenu(),
+            ContextMenuStrip = new ContextMenuStrip(),
         };
+        _tray.ContextMenuStrip.Opening += (_, _) => RebuildMenu(_tray.ContextMenuStrip);
+        RebuildMenu(_tray.ContextMenuStrip);
         _tray.DoubleClick += (_, _) => _form.Toggle();
         _form.Notice += msg => _tray.ShowBalloonTip(5000, "50cal overlay", msg, ToolTipIcon.Warning);
+
+        // Bullet Monitor пишет overlay.json: подхватываем изменения сразу.
+        _reloadDebounce.Tick += (_, _) =>
+        {
+            _reloadDebounce.Stop();
+            var fresh = OverlayConfig.Load();
+            _form.ApplyConfig(fresh);
+            _tray.Text = $"50cal overlay ({fresh.Hotkey})";
+        };
+        try
+        {
+            var dir = Path.GetDirectoryName(OverlayConfig.DefaultFilePath)!;
+            Directory.CreateDirectory(dir);
+            _watcher = new FileSystemWatcher(dir, Path.GetFileName(OverlayConfig.DefaultFilePath))
+            {
+                NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
+            };
+            FileSystemEventHandler onChange = (_, _) => _form.BeginInvoke(() => { _reloadDebounce.Stop(); _reloadDebounce.Start(); });
+            _watcher.Changed += onChange;
+            _watcher.Created += onChange;
+            _watcher.Renamed += (s, e) => onChange(s, e);
+            _watcher.EnableRaisingEvents = true;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            _watcher = null; // без слежения настройки применятся из меню трея или после перезапуска
+        }
 
         // Создаём handle сразу (горячая клавиша и BeginInvoke), окно покажется с первым снимком.
         _ = _form.Handle;
@@ -32,42 +72,118 @@ internal sealed class OverlayApp : ApplicationContext
         _client = Task.Run(() => client.RunAsync(_form.PostSnapshot, _form.PostConnection, _cts.Token));
     }
 
-    private ContextMenuStrip BuildMenu()
+    private static Icon LoadIcon()
     {
-        var menu = new ContextMenuStrip();
-        menu.Items.Add($"Показать / скрыть ({_settings.Hotkey})", null, (_, _) => _form.Toggle());
-
-        var corner = new ToolStripMenuItem("Угол экрана");
-        foreach (var (c, title) in new[]
-                 {
-                     (OverlayCorner.TopLeft, "Слева сверху"), (OverlayCorner.TopRight, "Справа сверху"),
-                     (OverlayCorner.BottomLeft, "Слева снизу"), (OverlayCorner.BottomRight, "Справа снизу"),
-                 })
+        // Иконка Bullet Monitor, если окно установлено рядом; иначе стандартная.
+        try
         {
-            var item = new ToolStripMenuItem(title) { Checked = _settings.Corner == c };
-            item.Click += (_, _) =>
-            {
-                _form.SetCorner(c);
-                foreach (ToolStripMenuItem i in corner.DropDownItems) i.Checked = i == item;
-            };
-            corner.DropDownItems.Add(item);
+            var dash = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Dashboard", "FiftyCal.Dashboard.exe"));
+            if (File.Exists(dash) && Icon.ExtractAssociatedIcon(dash) is { } icon) return icon;
         }
-        menu.Items.Add(corner);
+        catch (Exception ex) when (ex is IOException or ArgumentException) { }
+        return SystemIcons.Application;
+    }
 
-        menu.Items.Add("Открыть настройки (нужен перезапуск)", null, (_, _) =>
-        {
-            _settings.Save();
-            Process.Start(new ProcessStartInfo(OverlaySettings.FilePath) { UseShellExecute = true });
-        });
+    /// <summary>Изменение из меню: сохраняем в файл (его же читает Bullet Monitor) и применяем сразу.</summary>
+    private void Change(Action<OverlayConfig> edit)
+    {
+        var cfg = _form.Config.Clone();
+        edit(cfg);
+        cfg.Save();
+        _form.ApplyConfig(cfg);
+    }
+
+    private void RebuildMenu(ContextMenuStrip menu)
+    {
+        var cfg = _form.Config;
+        menu.Items.Clear();
+        menu.Items.Add($"Показать / скрыть ({cfg.Hotkey})", null, (_, _) => _form.Toggle());
         menu.Items.Add(new ToolStripSeparator());
+
+        var layout = new ToolStripMenuItem("Вид");
+        layout.DropDownItems.Add(Check("Блок", cfg.Layout == OverlayLayoutMode.Block, () => Change(c => c.Layout = OverlayLayoutMode.Block)));
+        layout.DropDownItems.Add(Check("Одна строка", cfg.Layout == OverlayLayoutMode.Line, () => Change(c => c.Layout = OverlayLayoutMode.Line)));
+        layout.DropDownItems.Add(new ToolStripSeparator());
+        layout.DropDownItems.Add(Check("Строка во всю ширину", cfg.StretchLine, () => Change(c => c.StretchLine = !c.StretchLine)));
+        layout.DropDownItems.Add(Check("Подписи групп", cfg.ShowLabels, () => Change(c => c.ShowLabels = !c.ShowLabels)));
+        menu.Items.Add(layout);
+
+        var pos = new ToolStripMenuItem("Положение");
+        foreach (var (p, title) in Positions)
+            pos.DropDownItems.Add(Check(title, cfg.Position == p, () => Change(c => c.Position = p)));
+        menu.Items.Add(pos);
+
+        var metrics = new ToolStripMenuItem("Метрики");
+        var enabled = cfg.EffectiveMetrics;
+        foreach (var m in OverlayConfig.Catalog)
+        {
+            var on = enabled.Contains(m.Id);
+            var item = Check(m.Title, on, () => Change(c =>
+            {
+                var list = c.EffectiveMetrics.ToList();
+                if (on) list.Remove(m.Id);
+                else
+                {
+                    // Новую метрику ставим по порядку каталога, рядом со своей группой.
+                    var order = OverlayConfig.Catalog.Select(x => x.Id).ToList();
+                    var idx = list.FindIndex(x => order.IndexOf(x) > order.IndexOf(m.Id));
+                    list.Insert(idx < 0 ? list.Count : idx, m.Id);
+                }
+                c.Metrics = list;
+            }));
+            metrics.DropDownItems.Add(item);
+        }
+        menu.Items.Add(metrics);
+
+        var theme = new ToolStripMenuItem("Тема");
+        foreach (var name in OverlayConfig.Themes.Keys.Append(OverlayConfig.CustomTheme))
+            theme.DropDownItems.Add(Check(name == OverlayConfig.CustomTheme ? "Свои цвета" : name, cfg.Theme == name, () => Change(c => c.Theme = name)));
+        menu.Items.Add(theme);
+
+        var size = new ToolStripMenuItem("Размер шрифта");
+        foreach (var pt in new[] { 8f, 9f, 10f, 11f, 12f, 14f, 16f, 18f })
+            size.DropDownItems.Add(Check($"{pt:0} pt", Math.Abs(cfg.FontSize - pt) < 0.1f, () => Change(c => c.FontSize = pt)));
+        menu.Items.Add(size);
+
+        var bg = new ToolStripMenuItem("Подложка");
+        foreach (var (op, title) in new[] { (0f, "Нет"), (0.3f, "30%"), (0.55f, "55%"), (0.8f, "80%"), (1f, "Сплошная") })
+            bg.DropDownItems.Add(Check(title, Math.Abs(cfg.BackgroundOpacity - op) < 0.02f, () => Change(c => c.BackgroundOpacity = op)));
+        menu.Items.Add(bg);
+
+        menu.Items.Add(new ToolStripSeparator());
+        menu.Items.Add("Все настройки в Bullet Monitor…", null, (_, _) => OpenDashboard());
         menu.Items.Add("Выход", null, (_, _) => ExitThread());
-        return menu;
+    }
+
+    private static ToolStripMenuItem Check(string title, bool on, Action click)
+    {
+        var item = new ToolStripMenuItem(title) { Checked = on };
+        item.Click += (_, _) => click();
+        return item;
+    }
+
+    private void OpenDashboard()
+    {
+        var dash = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Dashboard", "FiftyCal.Dashboard.exe"));
+        try
+        {
+            if (File.Exists(dash))
+                Process.Start(new ProcessStartInfo(dash, "--page settings") { UseShellExecute = true });
+            else
+                Process.Start(new ProcessStartInfo(OverlayConfig.DefaultFilePath) { UseShellExecute = true });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
+        {
+            _tray.ShowBalloonTip(5000, "50cal overlay", "Не удалось открыть настройки: " + ex.Message, ToolTipIcon.Warning);
+        }
     }
 
     protected override void ExitThreadCore()
     {
         _cts.Cancel();
         try { _client.Wait(TimeSpan.FromSeconds(1)); } catch { /* выходим всё равно */ }
+        _watcher?.Dispose();
+        _reloadDebounce.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
         _form.Close();

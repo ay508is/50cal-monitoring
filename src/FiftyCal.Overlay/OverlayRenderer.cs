@@ -4,21 +4,26 @@ using FiftyCal.Core.Live;
 
 namespace FiftyCal.Overlay;
 
-/// <summary>Рисует строки оверлея в 32-битную картинку с альфа-каналом. Одна отрисовка на тик (раз в секунду).</summary>
+/// <summary>
+/// Рисует оверлей в 32-битную картинку с альфа-каналом. Одна отрисовка на тик (раз в секунду).
+/// Блок: строка на группу (FPS, CPU, GPU…). Строка: все группы в ряд через тонкий разделитель, как у RTSS.
+/// </summary>
 internal sealed class OverlayRenderer : IDisposable
 {
-    private static readonly Color LabelColor = Color.FromArgb(120, 185, 255);
     private Font? _font;
     private Font? _labelFont;
     private float _fontPx;
 
-    private static Color ColorOf(OverlaySeverity s) => s switch
+    private static Color Parse(string hex, Color fallback) =>
+        OverlayConfig.ParseColor(hex) is { } c ? Color.FromArgb(c.R, c.G, c.B) : fallback;
+
+    private static Color ColorOf(OverlaySeverity s, OverlayColors c) => s switch
     {
-        OverlaySeverity.Dim => Color.FromArgb(175, 175, 175),
-        OverlaySeverity.Good => Color.FromArgb(125, 225, 125),
-        OverlaySeverity.Warn => Color.FromArgb(255, 200, 60),
-        OverlaySeverity.Critical => Color.FromArgb(255, 90, 90),
-        _ => Color.FromArgb(240, 240, 240),
+        OverlaySeverity.Dim => Parse(c.Dim, Color.Silver),
+        OverlaySeverity.Good => Parse(c.Good, Color.LightGreen),
+        OverlaySeverity.Warn => Parse(c.Warn, Color.Gold),
+        OverlaySeverity.Critical => Parse(c.Critical, Color.Red),
+        _ => Parse(c.Value, Color.White),
     };
 
     private void EnsureFonts(float px)
@@ -32,14 +37,19 @@ internal sealed class OverlayRenderer : IDisposable
     }
 
     /// <param name="scale">DPI-масштаб (1.0 = 96 dpi).</param>
-    public Bitmap Render(IReadOnlyList<OverlayRow> rows, OverlaySettings settings, float scale)
+    /// <param name="stretchWidth">Ширина подложки для строки во всю ширину края; 0 = по содержимому.</param>
+    public Bitmap Render(IReadOnlyList<OverlayRow> rows, OverlayConfig cfg, float scale, int stretchWidth = 0)
     {
-        EnsureFonts(settings.FontSize * 96f / 72f * scale);
+        EnsureFonts(Math.Clamp(cfg.FontSize, 6f, 40f) * 96f / 72f * scale);
         var font = _font!;
         var labelFont = _labelFont!;
+        var colors = cfg.Colors;
+        var line = cfg.Layout == OverlayLayoutMode.Line;
+        var labels = cfg.ShowLabels;
 
-        var pad = (int)MathF.Round(8 * scale);
-        var gap = MathF.Round(10 * scale);
+        var pad = MathF.Round((line ? 5 : 8) * scale);
+        var gap = MathF.Round((line ? 6 : 10) * scale);
+        var groupGap = MathF.Round(14 * scale);
         var lineH = MathF.Ceiling(font.GetHeight() * 1.05f);
 
         using var probe = new Bitmap(1, 1);
@@ -48,22 +58,37 @@ internal sealed class OverlayRenderer : IDisposable
         var fmt = StringFormat.GenericTypographic;
         fmt.FormatFlags |= StringFormatFlags.MeasureTrailingSpaces;
 
-        float labelW = 0;
-        foreach (var r in rows)
-            labelW = Math.Max(labelW, pg.MeasureString(r.Label, labelFont, PointF.Empty, fmt).Width);
+        float Measure(string t, Font f) => pg.MeasureString(t, f, PointF.Empty, fmt).Width;
 
-        // Цифры у Segoe UI одинаковой ширины, поэтому значения не «прыгают» при смене чисел.
-        var widths = new float[rows.Count][];
-        float contentW = 0;
+        var labelW = new float[rows.Count];
+        var cellW = new float[rows.Count][];
+        float maxLabel = 0;
         for (var i = 0; i < rows.Count; i++)
         {
-            widths[i] = rows[i].Cells.Select(c => pg.MeasureString(c.Text, font, PointF.Empty, fmt).Width).ToArray();
-            var w = labelW + gap + widths[i].Sum() + gap * Math.Max(0, widths[i].Length - 1);
-            contentW = Math.Max(contentW, w);
+            labelW[i] = labels ? Measure(rows[i].Label, labelFont) : 0;
+            maxLabel = Math.Max(maxLabel, labelW[i]);
+            cellW[i] = rows[i].Cells.Select(c => Measure(c.Text, font)).ToArray();
         }
 
-        var width = (int)MathF.Ceiling(contentW) + pad * 2;
-        var height = (int)MathF.Ceiling(lineH * rows.Count) + pad * 2;
+        float RowWidth(int i, float label) =>
+            (labels ? label + gap : 0) + cellW[i].Sum() + gap * Math.Max(0, cellW[i].Length - 1);
+
+        float contentW, contentH;
+        if (line)
+        {
+            contentW = 0;
+            for (var i = 0; i < rows.Count; i++) contentW += RowWidth(i, labelW[i]) + (i > 0 ? groupGap : 0);
+            contentH = lineH;
+        }
+        else
+        {
+            contentW = 0;
+            for (var i = 0; i < rows.Count; i++) contentW = Math.Max(contentW, RowWidth(i, maxLabel));
+            contentH = lineH * rows.Count;
+        }
+
+        var width = Math.Max((int)MathF.Ceiling(contentW + pad * 2), line ? stretchWidth : 0);
+        var height = (int)MathF.Ceiling(contentH + pad * 2);
         var bmp = new Bitmap(Math.Max(width, 1), Math.Max(height, 1), System.Drawing.Imaging.PixelFormat.Format32bppArgb);
 
         using var g = Graphics.FromImage(bmp);
@@ -72,29 +97,43 @@ internal sealed class OverlayRenderer : IDisposable
         // ClearType на прозрачном фоне даёт цветную кайму, поэтому обычное сглаживание.
         g.TextRenderingHint = TextRenderingHint.AntiAlias;
 
-        var alpha = (int)(Math.Clamp(settings.BackgroundOpacity, 0f, 1f) * 255);
+        var alpha = (int)(Math.Clamp(cfg.BackgroundOpacity, 0f, 1f) * 255);
         if (alpha > 0)
         {
-            using var bg = new SolidBrush(Color.FromArgb(alpha, 12, 14, 18));
-            using var path = RoundedRect(new RectangleF(0, 0, bmp.Width - 1, bmp.Height - 1), 6 * scale);
+            using var bg = new SolidBrush(Color.FromArgb(alpha, Parse(colors.Background, Color.Black)));
+            var radius = stretchWidth > 0 && line ? 0 : (line ? 4 : 6) * scale;
+            using var path = RoundedRect(new RectangleF(0, 0, bmp.Width - 1, bmp.Height - 1), radius);
             g.FillPath(bg, path);
         }
 
         using var shadow = new SolidBrush(Color.FromArgb(200, 0, 0, 0));
-        var y = (float)pad;
+        var labelColor = Parse(colors.Label, Color.DeepSkyBlue);
         var labelDy = (font.GetHeight() - labelFont.GetHeight()) / 2;
+        var x = pad;
+        var y = pad;
+        using var sep = new Pen(Color.FromArgb(110, Parse(colors.Dim, Color.Gray)), MathF.Max(1, scale));
         for (var i = 0; i < rows.Count; i++)
         {
             var row = rows[i];
-            DrawText(g, row.Label, labelFont, LabelColor, shadow, pad, y + labelDy, fmt, scale);
-            var x = pad + labelW + gap;
+            if (line && i > 0)
+            {
+                var sx = x + groupGap / 2 - groupGap;
+                g.DrawLine(sep, sx, y + lineH * 0.2f, sx, y + lineH * 0.85f);
+            }
+            if (!line) x = pad;
+            if (labels)
+            {
+                DrawText(g, row.Label, labelFont, labelColor, shadow, x, y + labelDy, fmt, scale);
+                x += (line ? labelW[i] : maxLabel) + gap;
+            }
             for (var c = 0; c < row.Cells.Count; c++)
             {
                 var cell = row.Cells[c];
-                DrawText(g, cell.Text, font, ColorOf(cell.Severity), shadow, x, y, fmt, scale);
-                x += widths[i][c] + gap;
+                DrawText(g, cell.Text, font, ColorOf(cell.Severity, colors), shadow, x, y, fmt, scale);
+                x += cellW[i][c] + (c < row.Cells.Count - 1 ? gap : 0);
             }
-            y += lineH;
+            if (line) x += groupGap;
+            else y += lineH;
         }
         return bmp;
     }
@@ -110,8 +149,13 @@ internal sealed class OverlayRenderer : IDisposable
 
     private static GraphicsPath RoundedRect(RectangleF r, float radius)
     {
-        var d = radius * 2;
         var p = new GraphicsPath();
+        if (radius <= 0)
+        {
+            p.AddRectangle(r);
+            return p;
+        }
+        var d = radius * 2;
         p.AddArc(r.X, r.Y, d, d, 180, 90);
         p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
         p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
