@@ -85,9 +85,9 @@ public sealed class RecorderTests : IDisposable
         var files = await r.DumpAsync("manual");
         Assert.StartsWith(Fallback, files.Directory);
 
-        // Folder disappears and becomes unwritable while running: Stop and Dispose must not throw.
-        Directory.Delete(Fallback, true);
-        File.WriteAllText(Fallback, "not a folder");
+        // The marker becomes unwritable while running: a folder where the temp file goes makes the write fail
+        // on every OS (the journal stays open, so the folder itself cannot be removed on Windows).
+        Directory.CreateDirectory(Path.Combine(Fallback, "session.json.tmp"));
         r.Stop();
         r.Dispose();
         r.Dispose();
