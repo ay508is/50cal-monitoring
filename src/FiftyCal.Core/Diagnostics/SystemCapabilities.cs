@@ -25,6 +25,7 @@ public sealed record SystemCapabilities(bool? IsElevated, bool? PawnIoInstalled)
             gaps.Add($"PawnIO driver is not installed: LibreHardwareMonitor cannot read CPU temperature, CPU clocks and some motherboard sensors. Install it from {PawnIoUrl} and restart the monitor.");
         if (IsElevated == false)
             gaps.Add("The monitor is not running as administrator: CPU temperature, voltages, SMART and crash dumps in C:\\Windows\\Minidump may be unavailable.");
+        gaps.AddRange(DataGaps.Snapshot());
         return gaps;
     }
 
