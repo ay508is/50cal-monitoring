@@ -104,7 +104,6 @@ Filename: "{sys}\sc.exe"; Parameters: "delete ""{#ServiceName}"""; Flags: runhid
 [Code]
 const
   ServiceName = '{#ServiceName}';
-  FILE_ATTRIBUTE_REPARSE_POINT = $400;
   // Well-known SID: не зависят от языка Windows (на русской системе группа называется «Пользователи»).
   SidSystem = '*S-1-5-18';
   SidAdmins = '*S-1-5-32-544';
