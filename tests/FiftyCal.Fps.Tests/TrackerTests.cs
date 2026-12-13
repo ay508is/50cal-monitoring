@@ -8,8 +8,11 @@ public class TrackerTests
     private double _now = 100_000;
     private readonly HashSet<int> _alive = new() { 1, 2, 3 };
 
+    private readonly Dictionary<int, WindowState> _windows = new();
+
     private FrameTracker Tracker(FpsOptions? o = null) =>
-        new(o ?? new FpsOptions(), () => _now, pid => _alive.Contains(pid), () => new DateTimeOffset(2026, 12, 13, 22, 0, 0, TimeSpan.Zero));
+        new(o ?? new FpsOptions(), () => _now, pid => _alive.Contains(pid), () => new DateTimeOffset(2026, 12, 13, 22, 0, 0, TimeSpan.Zero),
+            windowState: pid => _windows.GetValueOrDefault(pid, WindowState.Unknown));
 
     /// <summary>Feeds frames for <paramref name="seconds"/> at <paramref name="fps"/>, advancing the clock.</summary>
     private void Run(FrameTracker t, string app, int pid, double fps, double seconds, string mode = "Hardware: Independent Flip", string swap = "0x1")
@@ -148,5 +151,25 @@ public class TrackerTests
         Run(t, "Notepad++.exe", 3, 60, 2, "Composed: Flip", "0x3");          // windowed, not in a game folder
         Assert.Null(t.Current);
         Assert.Empty(t.Snapshot());
+    }
+
+    [Theory]
+    [InlineData(WindowState.Minimized)]
+    [InlineData(WindowState.Background)]
+    public void MinimizedOrUnfocusedGameIsNeverFrozen(WindowState state)
+    {
+        var t = Tracker();
+        Run(t, "Game.exe", 1, 100, 3);
+        _windows[1] = state;
+        _now += 5000;
+        Assert.Empty(t.Snapshot());
+        var readings = new List<FiftyCal.Core.Models.SensorReading>();
+        t.Contribute(DateTimeOffset.UtcNow, readings);
+        Assert.Empty(readings);
+
+        // Back in focus and presenting again: reported as usual.
+        _windows[1] = WindowState.Foreground;
+        Run(t, "Game.exe", 1, 100, 1);
+        Assert.False(Assert.Single(t.Snapshot()).Frozen);
     }
 }

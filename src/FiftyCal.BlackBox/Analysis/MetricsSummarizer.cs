@@ -204,7 +204,8 @@ public static partial class MetricsSummarizer
                 if (last <= 0)
                 {
                     var zeros = values.AsEnumerable().Reverse().TakeWhile(v => v <= 0).Count();
-                    return $"{game} stopped presenting frames: FPS 0 for the last {zeros} sample(s) while the process was still running (before that ~{typical:0} FPS). The game froze or hung (or was minimized)";
+                    return $"{game} presented no frames for the last {zeros} sample(s) while the process was still running (before that ~{typical:0} FPS). " +
+                           "This alone does not mean a hang: a minimized or alt-tabbed window or a loading screen look the same; treat it as a hang only together with an Application Hang event";
                 }
                 if (typical >= t.FpsDropMinFps && last <= typical * t.FpsDropRatio)
                     return $"{game} FPS fell to {last:0.#} at the end of the window (average {typical:0} FPS before)";
