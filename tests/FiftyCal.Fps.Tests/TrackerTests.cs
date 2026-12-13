@@ -84,9 +84,9 @@ public class TrackerTests
         var t = Tracker();
         Run(t, "Game.exe", 1, 100, 3);
         _now += 3000;
-        Run(t, "chrome.exe", 2, 60, 1, "Composed: Flip", "0x2");
+        Run(t, "Other.exe", 2, 60, 1, "Hardware: Independent Flip", "0x2");
         var snap = t.Snapshot();
-        Assert.Equal("chrome.exe", snap[0].ProcessName);
+        Assert.Equal("Other.exe", snap[0].ProcessName);
         Assert.True(snap[0].IsPrimary);
         Assert.Equal("Game.exe", snap[1].ProcessName);
         Assert.True(snap[1].Frozen);
@@ -127,7 +127,7 @@ public class TrackerTests
     [Fact]
     public void ReadingsLimitedToMaxProcesses()
     {
-        var t = Tracker(new FpsOptions { MaxReportedProcesses = 1 });
+        var t = Tracker(new FpsOptions { MaxReportedProcesses = 1, GamesOnly = false });
         for (var i = 0; i < 100; i++)
         {
             _now += 10;
@@ -138,5 +138,15 @@ public class TrackerTests
         t.Contribute(DateTimeOffset.UtcNow, readings);
         Assert.All(readings, r => Assert.Equal("a.exe", r.HardwareName));
         Assert.Equal(7, readings.Count);
+    }
+
+    [Fact]
+    public void BrowsersAndWindowedAppsGetNoFps()
+    {
+        var t = Tracker();
+        Run(t, "opera.exe", 2, 60, 2, "Hardware: Independent Flip", "0x2"); // excluded even fullscreen
+        Run(t, "Notepad++.exe", 3, 60, 2, "Composed: Flip", "0x3");          // windowed, not in a game folder
+        Assert.Null(t.Current);
+        Assert.Empty(t.Snapshot());
     }
 }
