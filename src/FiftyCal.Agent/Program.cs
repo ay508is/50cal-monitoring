@@ -8,7 +8,13 @@ using FiftyCal.Sensors;
 using Microsoft.Extensions.Options;
 
 // Русские строки в логе: без этого при перенаправлении stdout в файл консоль Windows отдаёт их в OEM 866.
-Console.OutputEncoding = System.Text.Encoding.UTF8;
+// У службы Windows консоли нет, и установка кодировки бросает IOException ("The handle is invalid"),
+// из-за чего служба падала сразу при старте. Поэтому только для консольного запуска и без падения.
+if (!Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindowsService())
+{
+    try { Console.OutputEncoding = System.Text.Encoding.UTF8; }
+    catch (IOException) { }
+}
 
 var builder = Host.CreateApplicationBuilder(args);
 
