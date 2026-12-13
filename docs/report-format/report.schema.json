@@ -1,0 +1,248 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ay508is/50cal-monitoring/docs/report-format/report.schema.json",
+  "title": "50cal-monitoring crash report",
+  "description": "Schema v0.1 (draft). See docs/report-format.md.",
+  "type": "object",
+  "required": ["schema_version", "report_id", "generated_at", "tool", "incident", "suspected_causes", "key_metrics", "timeline", "evidence", "events", "system", "data_gaps"],
+  "additionalProperties": false,
+  "properties": {
+    "schema_version": { "const": "0.1" },
+    "report_id": { "type": "string", "pattern": "^[0-9A-Za-z_-]+$" },
+    "generated_at": { "type": "string", "format": "date-time" },
+    "tool": {
+      "type": "object",
+      "required": ["name", "version"],
+      "properties": {
+        "name": { "const": "50cal-monitoring" },
+        "version": { "type": "string" }
+      }
+    },
+    "incident": {
+      "type": "object",
+      "required": ["type", "title", "t0", "summary"],
+      "properties": {
+        "type": {
+          "enum": ["bsod", "unexpected_shutdown", "system_freeze", "gpu_tdr", "app_crash", "app_hang", "perf_drop", "thermal_throttle", "hw_error", "user_marked"]
+        },
+        "title": { "type": "string", "maxLength": 120 },
+        "t0": { "type": "string", "format": "date-time", "description": "Moment of failure. All t_s values are relative to it." },
+        "duration_s": { "type": ["number", "null"] },
+        "summary": { "type": "string", "maxLength": 800 },
+        "process": {
+          "type": ["object", "null"],
+          "properties": {
+            "name": { "type": "string" },
+            "version": { "type": ["string", "null"] },
+            "session_minutes": { "type": ["number", "null"] }
+          }
+        },
+        "codes": {
+          "type": "object",
+          "description": "Raw failure codes: bugcheck, exception code, faulting module, etc.",
+          "additionalProperties": { "type": ["string", "number", "null"] }
+        }
+      }
+    },
+    "suspected_causes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rank", "cause", "category", "confidence", "evidence_ids"],
+        "properties": {
+          "rank": { "type": "integer", "minimum": 1 },
+          "cause": { "type": "string" },
+          "category": { "enum": ["driver", "thermal", "power", "memory", "storage", "overclock", "software_conflict", "os", "game", "hardware_fault", "unknown"] },
+          "confidence": { "enum": ["high", "medium", "low"] },
+          "evidence_ids": { "type": "array", "items": { "$ref": "#/$defs/evidence_id" } },
+          "checks": { "type": "array", "items": { "type": "string" } },
+          "fixes": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "key_metrics": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["metric", "at_failure", "abnormal"],
+        "properties": {
+          "metric": { "type": "string", "description": "snake_case with unit suffix, e.g. gpu_temp_c" },
+          "at_failure": { "type": ["number", "string", "null"] },
+          "baseline": { "type": ["number", "string", "null"] },
+          "limit": { "type": ["number", "string", "null"] },
+          "abnormal": { "type": "boolean" },
+          "note": { "type": "string" }
+        }
+      }
+    },
+    "timeline": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["t_s", "source", "event"],
+        "properties": {
+          "t_s": { "type": "number" },
+          "source": { "type": "string" },
+          "event": { "type": "string" },
+          "evidence_id": { "$ref": "#/$defs/evidence_id" },
+          "data": { "type": "object" }
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "source", "summary"],
+        "properties": {
+          "id": { "$ref": "#/$defs/evidence_id" },
+          "kind": { "enum": ["event_log", "minidump", "metric", "process", "file", "config", "user_note"] },
+          "source": { "type": "string" },
+          "summary": { "type": "string" },
+          "detail": { "type": ["string", "object", "null"] }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["log", "provider", "event_id", "level", "count"],
+        "properties": {
+          "log": { "type": "string" },
+          "provider": { "type": "string" },
+          "event_id": { "type": "integer" },
+          "level": { "enum": ["critical", "error", "warning", "information"] },
+          "count": { "type": "integer", "minimum": 1 },
+          "first_t_s": { "type": "number" },
+          "last_t_s": { "type": "number" },
+          "message": { "type": "string" }
+        }
+      }
+    },
+    "system": {
+      "type": "object",
+      "required": ["os", "cpu", "gpus", "ram"],
+      "properties": {
+        "device_type": { "enum": ["desktop", "laptop", "unknown"] },
+        "os": {
+          "type": "object",
+          "properties": {
+            "name": { "type": "string" },
+            "build": { "type": "string" },
+            "uptime_h": { "type": ["number", "null"] }
+          }
+        },
+        "cpu": {
+          "type": "object",
+          "properties": {
+            "model": { "type": "string" },
+            "cores": { "type": "integer" },
+            "threads": { "type": "integer" },
+            "microcode": { "type": ["string", "null"] }
+          }
+        },
+        "gpus": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "model": { "type": "string" },
+              "vram_mb": { "type": ["integer", "null"] },
+              "driver": { "type": ["string", "null"] },
+              "driver_date": { "type": ["string", "null"] },
+              "is_primary": { "type": "boolean" }
+            }
+          }
+        },
+        "ram": {
+          "type": "object",
+          "properties": {
+            "total_mb": { "type": "integer" },
+            "modules": { "type": ["integer", "null"] },
+            "speed_mts": { "type": ["integer", "null"] },
+            "xmp_expo": { "type": ["boolean", "null"] }
+          }
+        },
+        "storage": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "model": { "type": "string" },
+              "kind": { "enum": ["nvme", "ssd", "hdd", "unknown"] },
+              "size_gb": { "type": "number" },
+              "free_pct": { "type": ["number", "null"] },
+              "smart_ok": { "type": ["boolean", "null"] },
+              "is_system": { "type": "boolean" }
+            }
+          }
+        },
+        "board": {
+          "type": "object",
+          "properties": {
+            "model": { "type": ["string", "null"] },
+            "bios": { "type": ["string", "null"] },
+            "bios_date": { "type": ["string", "null"] }
+          }
+        },
+        "power": {
+          "type": "object",
+          "properties": {
+            "plan": { "type": ["string", "null"] },
+            "on_battery": { "type": ["boolean", "null"] },
+            "battery_pct": { "type": ["number", "null"] },
+            "psu_w": { "type": ["integer", "null"], "description": "Only if the user entered it." }
+          }
+        },
+        "tuning_tools": { "type": "array", "items": { "type": "string" }, "description": "MSI Afterburner, Ryzen Master, ThrottleStop, etc." },
+        "overlays_injectors": { "type": "array", "items": { "type": "string" } },
+        "display": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "recent_changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["days_ago", "kind", "description"],
+        "properties": {
+          "days_ago": { "type": "number" },
+          "kind": { "enum": ["driver", "windows_update", "bios", "app_install", "app_update", "tuning", "hardware", "other"] },
+          "description": { "type": "string" }
+        }
+      }
+    },
+    "history": {
+      "type": "object",
+      "properties": {
+        "same_type_30d": { "type": "integer" },
+        "same_process_30d": { "type": "integer" },
+        "same_cause_30d": { "type": "integer" },
+        "last_similar_days_ago": { "type": ["number", "null"] }
+      }
+    },
+    "data_gaps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["what", "reason"],
+        "properties": {
+          "what": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "metrics_window": {
+      "type": "object",
+      "description": "Columnar, downsampled series around T0. Not rendered into report.md.",
+      "required": ["t_s"],
+      "properties": {
+        "t_s": { "type": "array", "items": { "type": "number" } }
+      },
+      "additionalProperties": { "type": "array", "items": { "type": ["number", "null"] } }
+    }
+  },
+  "$defs": {
+    "evidence_id": { "type": "string", "pattern": "^E[0-9]+$" }
+  }
+}

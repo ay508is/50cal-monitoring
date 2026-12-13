@@ -1,0 +1,365 @@
+{
+  "schema_version": "0.1",
+  "report_id": "2026-12-13T21-04-37_gpu_tdr_a1b2c3",
+  "generated_at": "2026-12-13T21:05:02+03:00",
+  "tool": {
+    "name": "50cal-monitoring",
+    "version": "0.1.0"
+  },
+  "incident": {
+    "type": "gpu_tdr",
+    "title": "Video driver reset in Cyberpunk2077.exe",
+    "t0": "2026-12-13T21:04:37+03:00",
+    "duration_s": 4.2,
+    "summary": "The NVIDIA driver stopped responding and was reset (black screen for ~4 s) 47 minutes into Cyberpunk2077.exe, then the game crashed. GPU was at 99% load and 83 °C, core clock briefly hit 2085 MHz. This is the 3rd driver reset in 7 days, all in the same game, all after the driver update 3 days ago.",
+    "process": {
+      "name": "Cyberpunk2077.exe",
+      "version": "2.21",
+      "session_minutes": 47
+    },
+    "codes": {
+      "event": "Display 4101",
+      "nvlddmkm_event": 153,
+      "game_exit_code": "0x887A0006 (DXGI_ERROR_DEVICE_HUNG)"
+    }
+  },
+  "suspected_causes": [
+    {
+      "rank": 1,
+      "cause": "Regression in NVIDIA driver 566.36 installed 3 days ago",
+      "category": "driver",
+      "confidence": "medium",
+      "evidence_ids": [
+        "E2",
+        "E5"
+      ],
+      "checks": [
+        "Were there resets on the previous driver 565.90?"
+      ],
+      "fixes": [
+        "Clean-install the previous driver 565.90 (DDU in safe mode)"
+      ]
+    },
+    {
+      "rank": 2,
+      "cause": "Unstable GPU core overclock (+150 MHz in MSI Afterburner) under sustained load",
+      "category": "overclock",
+      "confidence": "medium",
+      "evidence_ids": [
+        "E1",
+        "E3",
+        "E4"
+      ],
+      "checks": [
+        "Overclock was raised 9 days ago, but resets started only 3 days ago: was the card stable at +150 MHz on driver 565.90?"
+      ],
+      "fixes": [
+        "Reset the Afterburner profile to default and play the same scene for 1 hour",
+        "If stable, return the overclock in +25 MHz steps"
+      ]
+    },
+    {
+      "rank": 3,
+      "cause": "GPU hot spot near thermal limit",
+      "category": "thermal",
+      "confidence": "low",
+      "evidence_ids": [
+        "E3"
+      ],
+      "checks": [
+        "Hot spot minus core delta is 21 °C, slightly high for this card"
+      ],
+      "fixes": [
+        "Clean dust, check the fan curve"
+      ]
+    }
+  ],
+  "key_metrics": [
+    {
+      "metric": "gpu_load_pct",
+      "at_failure": 99,
+      "baseline": 97,
+      "limit": 100,
+      "abnormal": false
+    },
+    {
+      "metric": "gpu_core_clock_mhz",
+      "at_failure": 2085,
+      "baseline": 1950,
+      "limit": null,
+      "abnormal": true,
+      "note": "spike right before the reset"
+    },
+    {
+      "metric": "gpu_temp_c",
+      "at_failure": 83,
+      "baseline": 79,
+      "limit": 93,
+      "abnormal": false
+    },
+    {
+      "metric": "gpu_hotspot_c",
+      "at_failure": 104,
+      "baseline": 97,
+      "limit": 110,
+      "abnormal": true
+    },
+    {
+      "metric": "gpu_power_w",
+      "at_failure": 238,
+      "baseline": 220,
+      "limit": 240,
+      "abnormal": true,
+      "note": "at power limit"
+    },
+    {
+      "metric": "vram_used_mb",
+      "at_failure": 7420,
+      "baseline": 7100,
+      "limit": 8192,
+      "abnormal": false
+    },
+    {
+      "metric": "cpu_temp_c",
+      "at_failure": 76,
+      "baseline": 74,
+      "limit": 95,
+      "abnormal": false
+    },
+    {
+      "metric": "ram_used_pct",
+      "at_failure": 71,
+      "baseline": 68,
+      "limit": 100,
+      "abnormal": false
+    },
+    {
+      "metric": "fps",
+      "at_failure": 0,
+      "baseline": 72,
+      "limit": null,
+      "abnormal": true
+    },
+    {
+      "metric": "frametime_p99_ms",
+      "at_failure": 41.0,
+      "baseline": 19.5,
+      "limit": null,
+      "abnormal": true,
+      "note": "T-30s..T-5s"
+    }
+  ],
+  "timeline": [
+    {
+      "t_s": -2820,
+      "source": "game",
+      "event": "Cyberpunk2077.exe started"
+    },
+    {
+      "t_s": -300,
+      "source": "metrics",
+      "event": "Stable: 70-75 FPS, GPU 79 °C, 1950 MHz"
+    },
+    {
+      "t_s": -95,
+      "source": "metrics",
+      "event": "GPU power reached limit 240 W"
+    },
+    {
+      "t_s": -40,
+      "source": "metrics",
+      "event": "GPU hot spot crossed 100 °C"
+    },
+    {
+      "t_s": -28,
+      "source": "metrics",
+      "event": "Frametime spikes up to 60 ms (3 stutters)"
+    },
+    {
+      "t_s": -3.1,
+      "source": "metrics",
+      "event": "GPU core clock spike to 2085 MHz",
+      "evidence_id": "E4"
+    },
+    {
+      "t_s": 0,
+      "source": "System/Display",
+      "event": "Display 4101: driver nvlddmkm stopped responding and recovered",
+      "evidence_id": "E1"
+    },
+    {
+      "t_s": 0.4,
+      "source": "System/nvlddmkm",
+      "event": "nvlddmkm 153",
+      "evidence_id": "E1"
+    },
+    {
+      "t_s": 4.2,
+      "source": "metrics",
+      "event": "Display back, FPS 0"
+    },
+    {
+      "t_s": 6.8,
+      "source": "Application",
+      "event": "Application Error 1000: Cyberpunk2077.exe, DXGI_ERROR_DEVICE_HUNG"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "E1",
+      "kind": "event_log",
+      "source": "System: Display 4101 + nvlddmkm 153 at T0",
+      "summary": "Windows TDR: GPU did not respond within 2 s and the driver was reset."
+    },
+    {
+      "id": "E2",
+      "kind": "event_log",
+      "source": "History: 2 more Display 4101 on 2026-12-10 and 2026-12-12",
+      "summary": "All three resets in Cyberpunk2077.exe, all after driver update."
+    },
+    {
+      "id": "E3",
+      "kind": "metric",
+      "source": "metrics_window: gpu_hotspot_c, gpu_power_w",
+      "summary": "Hot spot 104 °C and power at limit for 95 s before the reset."
+    },
+    {
+      "id": "E4",
+      "kind": "process",
+      "source": "MSIAfterburner.exe profile 2",
+      "summary": "Core clock offset +150 MHz, memory +500 MHz, power limit 100%. Clock spike to 2085 MHz at T-3.1s."
+    },
+    {
+      "id": "E5",
+      "kind": "config",
+      "source": "Installed drivers",
+      "summary": "NVIDIA 566.36 installed 3 days ago, replaced 565.90."
+    }
+  ],
+  "events": [
+    {
+      "log": "System",
+      "provider": "Display",
+      "event_id": 4101,
+      "level": "warning",
+      "count": 1,
+      "first_t_s": 0,
+      "last_t_s": 0,
+      "message": "Display driver nvlddmkm stopped responding and has successfully recovered."
+    },
+    {
+      "log": "System",
+      "provider": "nvlddmkm",
+      "event_id": 153,
+      "level": "error",
+      "count": 1,
+      "first_t_s": 0.4,
+      "last_t_s": 0.4,
+      "message": "Resetting TDR occurred on GPUID:100"
+    },
+    {
+      "log": "Application",
+      "provider": "Application Error",
+      "event_id": 1000,
+      "level": "error",
+      "count": 1,
+      "first_t_s": 6.8,
+      "last_t_s": 6.8,
+      "message": "Faulting application Cyberpunk2077.exe, exception code 0x887A0006"
+    }
+  ],
+  "system": {
+    "device_type": "desktop",
+    "os": {
+      "name": "Windows 11 Pro 24H2",
+      "build": "26100.2605",
+      "uptime_h": 5.3
+    },
+    "cpu": {
+      "model": "AMD Ryzen 7 5800X3D",
+      "cores": 8,
+      "threads": 16,
+      "microcode": null
+    },
+    "gpus": [
+      {
+        "model": "NVIDIA GeForce RTX 3070",
+        "vram_mb": 8192,
+        "driver": "566.36",
+        "driver_date": "2024-12-03",
+        "is_primary": true
+      }
+    ],
+    "ram": {
+      "total_mb": 32768,
+      "modules": 2,
+      "speed_mts": 3600,
+      "xmp_expo": true
+    },
+    "storage": [
+      {
+        "model": "Samsung 980 PRO 1TB",
+        "kind": "nvme",
+        "size_gb": 931,
+        "free_pct": 22,
+        "smart_ok": true,
+        "is_system": true
+      }
+    ],
+    "board": {
+      "model": "MSI B550 TOMAHAWK",
+      "bios": "7C91vAB",
+      "bios_date": "2024-06-14"
+    },
+    "power": {
+      "plan": "Balanced",
+      "on_battery": null,
+      "battery_pct": null,
+      "psu_w": null
+    },
+    "tuning_tools": [
+      "MSI Afterburner 4.6.5"
+    ],
+    "overlays_injectors": [
+      "RivaTuner Statistics Server",
+      "Discord overlay",
+      "Steam overlay"
+    ],
+    "display": [
+      "2560x1440 @ 165 Hz, G-Sync on"
+    ]
+  },
+  "recent_changes": [
+    {
+      "days_ago": 3,
+      "kind": "driver",
+      "description": "NVIDIA 565.90 -> 566.36"
+    },
+    {
+      "days_ago": 9,
+      "kind": "tuning",
+      "description": "MSI Afterburner profile 2 changed: core +100 -> +150 MHz"
+    },
+    {
+      "days_ago": 11,
+      "kind": "windows_update",
+      "description": "KB5048667 cumulative update"
+    }
+  ],
+  "history": {
+    "same_type_30d": 3,
+    "same_process_30d": 3,
+    "same_cause_30d": 3,
+    "last_similar_days_ago": 1
+  },
+  "data_gaps": [
+    {
+      "what": "PSU model and wattage",
+      "reason": "not detectable by software, user did not enter it"
+    },
+    {
+      "what": "GPU memory junction temperature",
+      "reason": "sensor not exposed on RTX 3070"
+    }
+  ]
+}
