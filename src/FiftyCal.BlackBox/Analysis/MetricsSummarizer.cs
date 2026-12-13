@@ -101,6 +101,32 @@ public static partial class MetricsSummarizer
         return new MetricsWindow(inWindow[0].Timestamp, to, inWindow.Count, stepSeconds, result);
     }
 
+    /// <summary>
+    /// Finds sensors that should exist but give no data (e.g. CPU temperature without the PawnIO driver),
+    /// so the report can say "unknown" instead of silently treating it as fine.
+    /// </summary>
+    public static IReadOnlyList<string> DetectGaps(IReadOnlyList<MetricSample> samples)
+    {
+        var gaps = new List<string>();
+        if (samples.Count == 0) return gaps;
+
+        var all = samples.SelectMany(s => s.Readings).ToList();
+        bool HasHw(Func<string, bool> hw) => all.Any(r => hw(r.HardwareType));
+        bool HasData(Func<string, bool> hw, string type) =>
+            all.Any(r => hw(r.HardwareType) && r.SensorType == type && r.Value is { } v && v != 0 && !float.IsNaN(v));
+
+        if (HasHw(IsCpu))
+        {
+            if (!HasData(IsCpu, "Temperature"))
+                gaps.Add("CPU temperature: no readings (CPU overheating cannot be confirmed or ruled out). Usually the PawnIO driver is missing or the monitor is not running as administrator.");
+            if (!HasData(IsCpu, "Clock"))
+                gaps.Add("CPU clocks: no readings (throttling cannot be seen).");
+        }
+        if (HasHw(IsGpu) && !HasData(IsGpu, "Temperature"))
+            gaps.Add("GPU temperature: no readings.");
+        return gaps;
+    }
+
     internal static string? Flag(SensorReading s, float max, float last, Thresholds t)
     {
         var hw = s.HardwareType;

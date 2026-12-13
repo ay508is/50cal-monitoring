@@ -61,6 +61,13 @@ public static class ReportWriter
         foreach (var f in r.Facts) sb.AppendLine($"- {f}");
         sb.AppendLine();
 
+        if (r.DataGaps.Count > 0)
+        {
+            sb.AppendLine("## Data gaps (what the monitor could NOT see)");
+            foreach (var g in r.DataGaps) sb.AppendLine($"- {g}");
+            sb.AppendLine();
+        }
+
         sb.AppendLine("## Hypotheses (inferred, ranked; scores are heuristic guesses)");
         if (r.Hypotheses.Count == 0) sb.AppendLine("- None: no matching evidence was found.");
         var n = 1;

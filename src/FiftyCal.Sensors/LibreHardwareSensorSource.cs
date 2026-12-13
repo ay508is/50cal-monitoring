@@ -1,4 +1,5 @@
 using FiftyCal.Core.Abstractions;
+using FiftyCal.Core.Diagnostics;
 using FiftyCal.Core.Models;
 using FiftyCal.Core.Options;
 using LibreHardwareMonitor.Hardware;
@@ -42,6 +43,12 @@ public sealed class LibreHardwareSensorSource : ISensorSource
 
         foreach (var hardware in _computer.Hardware)
             _logger.LogInformation("Найдено устройство: {Type} {Name}", hardware.HardwareType, hardware.Name);
+
+        var caps = SystemCapabilities.Detect();
+        _logger.LogInformation("Права администратора: {Elevated}, драйвер PawnIO: {PawnIo}",
+            caps.IsElevated?.ToString() ?? "неизвестно", caps.PawnIoInstalled?.ToString() ?? "неизвестно");
+        foreach (var gap in caps.Gaps())
+            _logger.LogWarning("Пробел в данных: {Gap}", gap);
     }
 
     public MetricSample Read()
@@ -53,7 +60,8 @@ public sealed class LibreHardwareSensorSource : ISensorSource
         foreach (var hardware in computer.Hardware)
             Collect(hardware, readings);
 
-        return new MetricSample(DateTimeOffset.Now, readings);
+        // LHM иногда выдаёт двум сенсорам один id (RTX 5070: GPU Bus и GPU Memory = /gpu-nvidia/0/load/3).
+        return new MetricSample(DateTimeOffset.UtcNow, SensorIds.MakeUnique(readings));
     }
 
     private void Collect(IHardware hardware, List<SensorReading> readings)
@@ -64,13 +72,19 @@ public sealed class LibreHardwareSensorSource : ISensorSource
             if (_sensorTypes.Count > 0 && !_sensorTypes.Contains(type))
                 continue;
 
+            var value = sensor.Value;
+            // Без драйвера PawnIO LHM отдаёт температуру CPU как 0. Реального 0 °C у CPU не бывает:
+            // считаем это отсутствием данных, а не показанием.
+            if (sensor.SensorType == SensorType.Temperature && hardware.HardwareType == HardwareType.Cpu && value is 0)
+                value = null;
+
             readings.Add(new SensorReading(
                 hardware.HardwareType.ToString(),
                 hardware.Name,
                 type,
                 sensor.Name,
                 sensor.Identifier.ToString(),
-                sensor.Value,
+                value,
                 SensorUnits.For(sensor.SensorType)));
         }
 

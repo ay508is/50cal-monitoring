@@ -1,6 +1,5 @@
 using System.Globalization;
-using System.Text;
-using System.Text.Json;
+using FiftyCal.Core.Logging;
 using FiftyCal.Core.Models;
 
 namespace FiftyCal.BlackBox.Buffer;
@@ -10,10 +9,8 @@ namespace FiftyCal.BlackBox.Buffer;
 /// (the in-memory ring does not). Append-only JSONL segments; when a segment is full a new
 /// one is started and everything older than the previous segment is deleted.
 ///
-/// Line format (kept compact, one object per line):
-///   {"k":"s","i":0,"id":"/gpu-nvidia/0/temperature/0","hw":"GpuNvidia","hn":"RTX 4070","st":"Temperature","sn":"GPU Core","u":"°C"}
-///   {"k":"m","t":"2026-12-13T20:23:11.000+00:00","v":[[0,64.5],[1,97]]}
-/// Sensor declarations ("s") are repeated at the start of every segment, so each segment is self-contained.
+/// Line format: the shared compact format (<see cref="CompactMetricEncoder"/>), times in UTC.
+/// Each segment starts with sensor declarations and a keyframe, so it is self-contained.
 /// A torn last line (power lost mid-write) is ignored by the reader.
 /// </summary>
 public sealed class FlightJournal : IDisposable
@@ -25,7 +22,8 @@ public sealed class FlightJournal : IDisposable
     private readonly int _segmentSamples;
     private readonly TimeSpan _flushInterval;
     private readonly object _lock = new();
-    private readonly Dictionary<string, int> _sensorIndex = new(StringComparer.Ordinal);
+    private readonly CompactMetricEncoder _encoder;
+    private readonly MemoryStream _buffer = new();
 
     private FileStream? _stream;
     private long _segmentNumber;
@@ -39,6 +37,8 @@ public sealed class FlightJournal : IDisposable
         _directory = directory;
         _segmentSamples = segmentSamples;
         _flushInterval = flushInterval;
+        // Keyframe every ~quarter segment: a damaged line costs little, deltas keep disk writes small.
+        _encoder = new CompactMetricEncoder(keyframeInterval: Math.Max(1, segmentSamples / 4));
         Directory.CreateDirectory(directory);
     }
 
@@ -60,38 +60,9 @@ public sealed class FlightJournal : IDisposable
             if (_disposed) return; // samples arriving during shutdown are dropped silently
             if (_stream is null || _samplesInSegment >= _segmentSamples) Rotate();
 
-            using var buffer = new MemoryStream();
-            using (var json = new Utf8JsonWriter(buffer))
-            {
-                foreach (var r in sample.Readings)
-                {
-                    if (_sensorIndex.ContainsKey(r.Identifier)) continue;
-                    var idx = _sensorIndex.Count;
-                    _sensorIndex[r.Identifier] = idx;
-                    WriteDeclaration(json, idx, r);
-                    json.Flush();
-                    buffer.WriteByte((byte)'\n');
-                    json.Reset();
-                }
-
-                json.WriteStartObject();
-                json.WriteString("k", "m");
-                json.WriteString("t", sample.Timestamp.ToString("o", CultureInfo.InvariantCulture));
-                json.WriteStartArray("v");
-                foreach (var r in sample.Readings)
-                {
-                    if (r.Value is not { } v || float.IsNaN(v) || float.IsInfinity(v)) continue;
-                    json.WriteStartArray();
-                    json.WriteNumberValue(_sensorIndex[r.Identifier]);
-                    json.WriteNumberValue(MathF.Round(v, 3));
-                    json.WriteEndArray();
-                }
-                json.WriteEndArray();
-                json.WriteEndObject();
-            }
-            buffer.WriteByte((byte)'\n');
-
-            _stream!.Write(buffer.GetBuffer(), 0, (int)buffer.Length);
+            _buffer.SetLength(0);
+            _encoder.Encode(sample, _buffer);
+            _stream!.Write(_buffer.GetBuffer(), 0, (int)_buffer.Length);
             _samplesInSegment++;
 
             // Flush() hands data to the OS (survives our process crashing);
@@ -109,20 +80,6 @@ public sealed class FlightJournal : IDisposable
         }
     }
 
-    private static void WriteDeclaration(Utf8JsonWriter json, int idx, SensorReading r)
-    {
-        json.WriteStartObject();
-        json.WriteString("k", "s");
-        json.WriteNumber("i", idx);
-        json.WriteString("id", r.Identifier);
-        json.WriteString("hw", r.HardwareType);
-        json.WriteString("hn", r.HardwareName);
-        json.WriteString("st", r.SensorType);
-        json.WriteString("sn", r.SensorName);
-        json.WriteString("u", r.Unit);
-        json.WriteEndObject();
-    }
-
     private void Rotate()
     {
         CloseSegment();
@@ -130,7 +87,7 @@ public sealed class FlightJournal : IDisposable
         var path = Path.Combine(_directory, $"{Prefix}{_segmentNumber:D8}{Extension}");
         _stream = new FileStream(path, FileMode.Create, FileAccess.Write, FileShare.Read, 4096);
         _samplesInSegment = 0;
-        _sensorIndex.Clear();
+        _encoder.Reset();
 
         // Keep only the previous segment and the new one.
         foreach (var file in ListSegments(_directory))
@@ -166,53 +123,9 @@ public sealed class FlightJournal : IDisposable
 
         foreach (var file in ListSegments(directory).OrderBy(SegmentNumber))
         {
-            var sensors = new Dictionary<int, SensorReading>();
-            string[] lines;
-            try
-            {
-                using var fs = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
-                using var reader = new StreamReader(fs, Encoding.UTF8);
-                lines = reader.ReadToEnd().Split('\n');
-            }
-            catch (IOException) { continue; }
-
-            foreach (var line in lines)
-            {
-                if (string.IsNullOrWhiteSpace(line) || line[0] == '\0') continue;
-                try
-                {
-                    using var doc = JsonDocument.Parse(line);
-                    var root = doc.RootElement;
-                    var kind = root.GetProperty("k").GetString();
-                    if (kind == "s")
-                    {
-                        sensors[root.GetProperty("i").GetInt32()] = new SensorReading(
-                            root.GetProperty("hw").GetString() ?? "",
-                            root.GetProperty("hn").GetString() ?? "",
-                            root.GetProperty("st").GetString() ?? "",
-                            root.GetProperty("sn").GetString() ?? "",
-                            root.GetProperty("id").GetString() ?? "",
-                            null,
-                            root.GetProperty("u").GetString() ?? "");
-                    }
-                    else if (kind == "m")
-                    {
-                        var t = DateTimeOffset.Parse(root.GetProperty("t").GetString()!, CultureInfo.InvariantCulture);
-                        var readings = new List<SensorReading>();
-                        foreach (var pair in root.GetProperty("v").EnumerateArray())
-                        {
-                            var idx = pair[0].GetInt32();
-                            if (sensors.TryGetValue(idx, out var s))
-                                readings.Add(s with { Value = pair[1].GetSingle() });
-                        }
-                        result.Add(new MetricSample(t, readings));
-                    }
-                }
-                catch (JsonException) { /* torn or garbage line after power loss: skip */ }
-                catch (KeyNotFoundException) { }
-                catch (FormatException) { }
-                catch (InvalidOperationException) { }
-            }
+            try { result.AddRange(CompactMetricDecoder.ReadFile(file)); }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
         return result;
     }

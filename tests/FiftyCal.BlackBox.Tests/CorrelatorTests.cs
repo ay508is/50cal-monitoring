@@ -89,4 +89,23 @@ public sealed class CorrelatorTests
         Assert.Equal(gpuTemp.Last, gpuTemp.Series[^1]);
         Assert.Null(m.Sensors.Single(s => s.Id == "/amdcpu/0/load/0").Series); // flat line: no series
     }
+
+    [Fact]
+    public void MissingCpuTemperatureIsReportedAsGap()
+    {
+        var samples = Enumerable.Range(0, 10).Select(i =>
+        {
+            var s = TestData.Sample(i);
+            return s with { Readings = s.Readings.Select(r => r.HardwareType == "Cpu" && r.SensorType == "Temperature" ? r with { Value = null } : r).ToList() };
+        }).ToList();
+        var gaps = MetricsSummarizer.DetectGaps(samples);
+        Assert.Contains(gaps, g => g.StartsWith("CPU temperature"));
+        Assert.Contains(gaps, g => g.StartsWith("CPU clocks"));
+
+        var kp41 = TestData.Event("System", "Microsoft-Windows-Kernel-Power", 41, "Critical", TestData.T0.AddMinutes(3), null, ("BugcheckCode", "0"));
+        var ctx = TestData.Context(IncidentTrigger.PreviousSessionEndedUnexpectedly, new[] { kp41 }, samples) with { DataGaps = gaps };
+        var r = Analyze(ctx);
+        Assert.Contains(r.Hypotheses, h => h.Id == "thermal-unknown");
+        Assert.Contains("## Data gaps", FiftyCal.BlackBox.Reporting.ReportWriter.ToMarkdown(r));
+    }
 }

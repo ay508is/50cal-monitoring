@@ -106,6 +106,8 @@ public static class CrashCorrelator
         foreach (var d in ctx.Dumps) facts.Add($"Crash dump: {d.Path} ({d.Kind}, {d.Created.ToLocalTime():yyyy-MM-dd HH:mm:ss}, {d.SizeBytes / 1024} KB).");
         foreach (var f in flagged) facts.Add($"Sensor: {f.Flag} [{f.Label}].");
         if (ctx.Metrics.SampleCount == 0) facts.Add("No metrics were recorded before the incident.");
+        var gaps = ctx.DataGaps ?? Array.Empty<string>();
+
 
         // ---- Incident type ----
         var powerButton = kp41.Any(k => ParseUInt(k.Get("PowerButtonTimestamp")) is > 0);
@@ -156,6 +158,10 @@ public static class CrashCorrelator
                     hyp.Add(new("psu-overload", "Power supply shut down under heavy load (overcurrent/overpower protection or failing PSU)", CauseCategory.Power, 0.45,
                         new[] { "Sudden power-off without BSOD", $"Heavy load right before it (GPU load {Fmt(lastGpuLoad)}%, CPU load {Fmt(LastOf(ctx.Metrics, "Load", "CPU Total"))}%)" },
                         new[] { "Check PSU wattage vs. GPU+CPU peak power (modern GPUs have short power spikes far above average).", "Use separate PCIe power cables, not daisy-chained; check the 12VHPWR/12V-2x6 connector is fully seated.", "Try power limit -10..20% on the GPU; if crashes stop, the PSU is the likely cause." }));
+                if (thermal.Count == 0 && gaps.Any(g => g.StartsWith("CPU temperature", StringComparison.Ordinal)))
+                    hyp.Add(new("thermal-unknown", "CPU overheating cannot be ruled out: CPU temperature was not recorded", CauseCategory.Thermal, 0.25,
+                        new[] { "Sudden power-off without BSOD", "No CPU temperature readings" },
+                        new[] { $"Install the PawnIO driver ({FiftyCal.Core.Diagnostics.SystemCapabilities.PawnIoUrl}) and run the monitor as administrator, so the next incident has CPU temperatures." }));
                 hyp.Add(new("power-loss", "Sudden power loss or hard reset without BSOD", CauseCategory.Power, heavy || thermal.Count > 0 ? 0.3 : 0.4,
                     new[] { "Kernel-Power 41 with BugcheckCode 0 and no BugCheck event" },
                     new[] { "Rule out the outlet, power strip, UPS and power cable.", "Unstable CPU/RAM overclock can also reset the system instantly; test at stock settings.", "If it happens when idle or in sleep, check BIOS power settings and the PSU." }));
@@ -223,8 +229,11 @@ public static class CrashCorrelator
             "Metrics come from the black box journal, flushed to disk every few seconds, so the last 1-2 seconds before a power loss may be missing.",
         };
 
+        if (gaps.Count > 0)
+            notes.Add("Some sensors gave no data (see 'Data gaps'). Missing data is unknown, not normal: do not rule out causes that depend on it, e.g. CPU overheating when CPU temperature is missing.");
+
         return new IncidentReport(SchemaVersion, now, machine, osVersion, ctx.Trigger, ctx.Reason, type, ctx.IncidentTime,
-            summary, facts, ranked, ctx.Events, ctx.Dumps, ctx.Metrics, notes);
+            summary, facts, ranked, ctx.Events, ctx.Dumps, ctx.Metrics, gaps, notes);
     }
 
     private static void AddAppCrashHypotheses(SystemEvent a, HypothesisSet hyp)

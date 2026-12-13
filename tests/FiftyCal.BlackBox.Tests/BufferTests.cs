@@ -61,3 +61,32 @@ public sealed class BufferTests : IDisposable
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
 }
+
+public sealed class JournalFormatTests : IDisposable
+{
+    private readonly string _dir = TestData.TempDir();
+
+    [Fact]
+    public void JournalStoresUtcAndKeepsDuplicateIdsApart()
+    {
+        var local = new DateTimeOffset(2026, 12, 13, 22, 0, 0, TimeSpan.FromHours(1));
+        var sample = new MetricSample(local, new[]
+        {
+            new SensorReading("GpuNvidia", "RTX 5070 Laptop", "Load", "GPU Bus", "/gpu-nvidia/0/load/3", 3, "%"),
+            new SensorReading("GpuNvidia", "RTX 5070 Laptop", "Load", "GPU Memory", "/gpu-nvidia/0/load/3", 41, "%"),
+        });
+        using (var j = new FlightJournal(_dir, 10, TimeSpan.Zero)) j.Append(sample);
+
+        var text = File.ReadAllText(Directory.GetFiles(_dir, "seg-*.jsonl").Single());
+        Assert.Contains("2026-12-13T21:00:00.000Z", text);
+        var read = FlightJournal.ReadAll(_dir).Single();
+        Assert.Equal(local, read.Timestamp);
+        Assert.Equal(3f, read.Readings.Single(r => r.SensorName == "GPU Bus").Value);
+        Assert.Equal(41f, read.Readings.Single(r => r.SensorName == "GPU Memory").Value);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
+    }
+}

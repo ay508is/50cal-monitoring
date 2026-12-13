@@ -4,6 +4,7 @@ using FiftyCal.BlackBox.Buffer;
 using FiftyCal.BlackBox.Events;
 using FiftyCal.BlackBox.Reporting;
 using FiftyCal.Core.Abstractions;
+using FiftyCal.Core.Diagnostics;
 using FiftyCal.Core.Models;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -32,6 +33,7 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
     private readonly IDumpLocator _dumps;
     private readonly TimeProvider _time;
     private readonly Func<DateTimeOffset> _bootTime;
+    private readonly Func<SystemCapabilities> _capabilities;
     private readonly ILogger _log;
     private readonly RingBuffer<MetricSample> _ring;
     private readonly FlightJournal _journal;
@@ -47,8 +49,10 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
         IDumpLocator dumps,
         ILogger<BlackBoxRecorder>? logger = null,
         TimeProvider? time = null,
-        Func<DateTimeOffset>? bootTime = null)
+        Func<DateTimeOffset>? bootTime = null,
+        Func<SystemCapabilities>? capabilities = null)
     {
+        _capabilities = capabilities ?? SystemCapabilities.Detect;
         _options = options;
         _events = events;
         _watcher = watcher;
@@ -139,7 +143,8 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
                 BootTime: _session?.BootTime,
                 Events: QueryEvents(incidentTime - _options.EventLookBefore, now),
                 Dumps: FindDumps(incidentTime - _options.EventLookBefore, now),
-                Metrics: MetricsSummarizer.Summarize(samples, _options.MetricWindow, _options.Thresholds, _options.MaxSeriesPoints));
+                Metrics: MetricsSummarizer.Summarize(samples, _options.MetricWindow, _options.Thresholds, _options.MaxSeriesPoints),
+                DataGaps: Gaps(samples));
             return Publish(ctx);
         }
         finally
@@ -185,7 +190,8 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
             BootTime: boot,
             Events: QueryEvents(lastSeen - _options.EventLookBefore, now),
             Dumps: FindDumps(lastSeen - _options.EventLookBefore, now),
-            Metrics: MetricsSummarizer.Summarize(samples, _options.MetricWindow, _options.Thresholds, _options.MaxSeriesPoints));
+            Metrics: MetricsSummarizer.Summarize(samples, _options.MetricWindow, _options.Thresholds, _options.MaxSeriesPoints),
+            DataGaps: Gaps(samples));
         return Publish(ctx);
     }
 
@@ -217,6 +223,14 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
             }
             catch (Exception ex) { _log.LogError(ex, "Black box: live report failed"); }
         });
+    }
+
+    private List<string> Gaps(IReadOnlyList<MetricSample> samples)
+    {
+        var gaps = new List<string>(MetricsSummarizer.DetectGaps(samples));
+        try { gaps.AddRange(_capabilities().Gaps()); }
+        catch (Exception e) { _log.LogWarning(e, "Black box: capability check failed"); }
+        return gaps;
     }
 
     private IReadOnlyList<SystemEvent> QueryEvents(DateTimeOffset from, DateTimeOffset to)

@@ -46,7 +46,8 @@ public sealed record IncidentContext(
     DateTimeOffset? BootTime,
     IReadOnlyList<SystemEvent> Events,
     IReadOnlyList<CrashDump> Dumps,
-    MetricsWindow Metrics);
+    MetricsWindow Metrics,
+    IReadOnlyList<string>? DataGaps = null);
 
 public sealed record IncidentReport(
     string SchemaVersion,
@@ -63,4 +64,5 @@ public sealed record IncidentReport(
     IReadOnlyList<SystemEvent> Events,
     IReadOnlyList<CrashDump> Dumps,
     MetricsWindow Metrics,
+    IReadOnlyList<string> DataGaps,
     IReadOnlyList<string> Notes);

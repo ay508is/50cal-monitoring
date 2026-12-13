@@ -20,6 +20,18 @@ public sealed class MonitoringOptions
     /// <summary>Максимальный размер одного файла метрик, МБ. При превышении начинается новый файл.</summary>
     public int MaxLogFileSizeMb { get; set; } = 50;
 
+    /// <summary>
+    /// Как часто писать снимок в долгий лог метрик, мс (не чаще SampleIntervalMs).
+    /// Чёрный ящик всё равно хранит каждый снимок за последние минуты, так что подробности сбоя не теряются.
+    /// </summary>
+    public int LogIntervalMs { get; set; } = 5000;
+
+    /// <summary>
+    /// Сенсоры, которые не писать в долгий лог. Шаблоны с * сравниваются с именем сенсора, именем устройства/сенсора
+    /// и id, например "*Thread #*" (загрузка каждого потока CPU) или "/nvme/*".
+    /// </summary>
+    public List<string> LogExcludeSensors { get; set; } = ["*Thread #*"];
+
     /// <summary>Сколько дней хранить старые файлы метрик.</summary>
     public int RetentionDays { get; set; } = 7;
 

@@ -13,7 +13,7 @@ public sealed class FakeSensorSource : ISensorSource
     private readonly Func<DateTimeOffset> _clock;
     private int _tick;
 
-    public FakeSensorSource(Func<DateTimeOffset>? clock = null) => _clock = clock ?? (() => DateTimeOffset.Now);
+    public FakeSensorSource(Func<DateTimeOffset>? clock = null) => _clock = clock ?? (() => DateTimeOffset.UtcNow);
 
     public void Open() { }
 
