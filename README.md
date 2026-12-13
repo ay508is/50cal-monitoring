@@ -11,6 +11,7 @@
 | `src/FiftyCal.Core` | Общие модели (`MetricSample`, `SensorReading`), контракты (`ISensorSource`, `IMetricSink`), настройки, запись JSONL, фейковый источник. Без зависимостей от Windows. |
 | `src/FiftyCal.Sensors` | Чтение железа через [LibreHardwareMonitorLib](https://github.com/LibreHardwareMonitor/LibreHardwareMonitor). Только Windows. |
 | `src/FiftyCal.Agent` | Фоновая служба: консоль для разработки или Windows Service. |
+| `src/FiftyCal.Overlay` | Оверлей поверх игры (FPS, CPU/GPU, RAM/VRAM, батарея). Данные берёт у службы по named pipe. См. [docs/overlay.md](docs/overlay.md). |
 | `tests/FiftyCal.Core.Tests` | Тесты xUnit. |
 
 ## Требования

@@ -42,7 +42,11 @@ builder.Services.AddSingleton(sp => BlackBoxRecorder.Create(
     sp.GetRequiredService<IOptions<BlackBoxOptions>>().Value,
     sp.GetRequiredService<ILogger<BlackBoxRecorder>>()));
 builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<BlackBoxRecorder>());
-// Сюда позже добавится оверлей.
+
+// Live-канал для оверлея (FiftyCal.Overlay): named pipe, пишет только когда оверлей подключён.
+builder.Services.AddSingleton<LiveFeedService>();
+builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<LiveFeedService>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<LiveFeedService>());
 
 // BlackBoxService регистрируется раньше MonitoringWorker: сначала разбор прошлой сессии, потом запись метрик.
 builder.Services.AddHostedService<BlackBoxService>();
