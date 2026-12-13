@@ -10,15 +10,24 @@ public sealed class BlackBoxService(BlackBoxRecorder recorder, ILogger<BlackBoxS
         // Event log queries can take a moment; do not block host startup.
         return Task.Run(() =>
         {
-            var previous = recorder.Start();
-            if (previous is not null)
-                logger.LogWarning("Предыдущая сессия завершилась аварийно. Отчёт: {Path}", previous.MarkdownPath);
+            try
+            {
+                var previous = recorder.Start();
+                if (previous is not null)
+                    logger.LogWarning("Предыдущая сессия завершилась аварийно. Отчёт: {Path}", previous.MarkdownPath);
+            }
+            catch (Exception ex)
+            {
+                // Чёрный ящик не должен ронять мониторинг.
+                logger.LogError(ex, "Не удалось запустить чёрный ящик");
+            }
         }, cancellationToken);
     }
 
     public Task StopAsync(CancellationToken cancellationToken)
     {
-        recorder.Stop();
+        try { recorder.Stop(); }
+        catch (Exception ex) { logger.LogError(ex, "Ошибка при остановке чёрного ящика"); }
         return Task.CompletedTask;
     }
 }

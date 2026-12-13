@@ -6,8 +6,10 @@ public sealed class RecorderTests : IDisposable
 {
     private readonly string _dir = TestData.TempDir();
 
+    private string Fallback => Path.Combine(_dir + "-fallback");
+
     private BlackBoxRecorder NewRecorder(ManualTime time, DateTimeOffset boot, params SystemEvent[] events) =>
-        new(new BlackBoxOptions { DataDirectory = _dir, JournalFlushInterval = TimeSpan.Zero },
+        new(new BlackBoxOptions { DataDirectory = _dir, FallbackDataDirectory = Fallback, JournalFlushInterval = TimeSpan.Zero },
             new FakeEventSource(events), watcher: null, new NoDumps(), time: time, bootTime: () => boot);
 
     [Fact]
@@ -69,8 +71,70 @@ public sealed class RecorderTests : IDisposable
         Assert.StartsWith(Path.Combine(_dir, "reports"), files.Directory);
     }
 
+    [Fact]
+    public async Task UnwritableFolderFallsBackAndNeverThrows()
+    {
+        // A file where the primary folder should be: CreateDirectory fails like a folder without write access.
+        File.WriteAllText(_dir, "not a folder");
+        var time = new ManualTime(TestData.T0);
+        var r = NewRecorder(time, TestData.T0.AddHours(-1));
+
+        Assert.Null(r.Start());
+        Assert.Equal(Fallback, r.DataDirectory);
+        r.Record(TestData.Sample(0));
+        var files = await r.DumpAsync("manual");
+        Assert.StartsWith(Fallback, files.Directory);
+
+        // Folder disappears and becomes unwritable while running: Stop and Dispose must not throw.
+        Directory.Delete(Fallback, true);
+        File.WriteAllText(Fallback, "not a folder");
+        r.Stop();
+        r.Dispose();
+        r.Dispose();
+    }
+
+    [Fact]
+    public void NoWritableFolderMeansMemoryOnly()
+    {
+        File.WriteAllText(_dir, "x");
+        File.WriteAllText(Fallback, "x");
+        using var r = NewRecorder(new ManualTime(TestData.T0), TestData.T0.AddHours(-1));
+        Assert.Null(r.Start());
+        Assert.Null(r.DataDirectory);
+        r.Record(TestData.Sample(0));
+        Assert.Single(r.Recent);
+    }
+
+    [Fact]
+    public void CrashInReadOnlyFolderIsReportedOnce()
+    {
+        var time = new ManualTime(TestData.T0);
+        var crashed = NewRecorder(time, TestData.T0.AddHours(-1));
+        crashed.Start();
+        for (var i = 0; i < 5; i++) crashed.Record(TestData.Sample(i));
+        crashed.Dispose(); // ends cleanly...
+        // ...but pretend it crashed: put a "running" marker back, as a crash would leave it.
+        File.WriteAllText(Path.Combine(_dir, "session.json"),
+            "{\"sessionId\":\"abc\",\"startedAt\":\"2026-12-13T20:00:00+00:00\",\"bootTime\":\"2026-12-13T19:00:00+00:00\",\"state\":\"running\"}");
+        // The marker cannot be reset by the next run: make the primary folder unusable for writing the marker.
+        var markerDir = Path.Combine(_dir, "session.probe.json");
+        Directory.CreateDirectory(markerDir); // a folder where the probe file goes -> write fails
+
+        time.Now = TestData.T0.AddMinutes(5);
+        using (var next = NewRecorder(time, TestData.T0.AddMinutes(4)))
+        {
+            Assert.NotNull(next.Start());
+            Assert.Equal(Fallback, next.DataDirectory);
+        }
+        using (var again = NewRecorder(time, TestData.T0.AddMinutes(4)))
+            Assert.Null(again.Start()); // already handled
+    }
+
     public void Dispose()
     {
-        try { Directory.Delete(_dir, true); } catch (IOException) { }
+        foreach (var p in new[] { _dir, Fallback })
+        {
+            try { if (File.Exists(p)) File.Delete(p); else if (Directory.Exists(p)) Directory.Delete(p, true); } catch (IOException) { }
+        }
     }
 }

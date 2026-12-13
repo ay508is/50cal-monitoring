@@ -34,6 +34,17 @@ public static class SessionMarker
         }
     }
 
+    /// <summary>Like <see cref="Write"/>, but returns the error instead of throwing (no access, disk full...).</summary>
+    public static Exception? TryWrite(string path, SessionState state)
+    {
+        try { Write(path, state); return null; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException)
+        {
+            try { File.Delete(path + ".tmp"); } catch (Exception) { /* best effort */ }
+            return e;
+        }
+    }
+
     /// <summary>Writes atomically (temp file + move) and flushes to disk.</summary>
     public static void Write(string path, SessionState state)
     {
@@ -45,5 +56,38 @@ public static class SessionMarker
             fs.Flush(flushToDisk: true);
         }
         File.Move(tmp, path, overwrite: true);
+    }
+}
+
+/// <summary>
+/// Ids of previous sessions that were already reported. Needed when the folder of the crashed session is read-only
+/// for us (its marker cannot be reset), so the same crash is not reported again on every start.
+/// </summary>
+public static class HandledSessions
+{
+    private const string FileName = "handled-sessions.txt";
+
+    public static bool Contains(IEnumerable<string> directories, string sessionId) =>
+        directories.Any(d =>
+        {
+            try
+            {
+                var path = Path.Combine(d, FileName);
+                return File.Exists(path) && File.ReadLines(path).Any(l => l.Trim() == sessionId);
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; }
+        });
+
+    public static void Add(string directory, string sessionId)
+    {
+        try
+        {
+            var path = Path.Combine(directory, FileName);
+            // Keep the file small: only the last 50 ids matter.
+            var lines = File.Exists(path) ? File.ReadAllLines(path).TakeLast(49).ToList() : new List<string>();
+            lines.Add(sessionId);
+            File.WriteAllLines(path, lines);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 }

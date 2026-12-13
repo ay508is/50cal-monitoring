@@ -10,6 +10,13 @@ public sealed class BlackBoxOptions
     public string DataDirectory { get; set; } =
         Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FiftyCal", "blackbox");
 
+    /// <summary>
+    /// Used when <see cref="DataDirectory"/> is not writable, e.g. it was created by an elevated run and the monitor
+    /// now runs without administrator rights. Per-user, so it is always writable.
+    /// </summary>
+    public string FallbackDataDirectory { get; set; } =
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FiftyCal", "blackbox");
+
     /// <summary>How many samples the in-memory ring keeps (300 at 1 Hz = 5 minutes).</summary>
     public int RingCapacity { get; set; } = 300;
 
@@ -37,12 +44,12 @@ public sealed class BlackBoxOptions
     public Thresholds Thresholds { get; set; } = new();
 
     /// <summary>DataDirectory with environment variables expanded (%ProgramData% etc.), relative paths resolved from the exe folder.</summary>
-    public string ResolvedDataDirectory =>
-        Path.GetFullPath(Environment.ExpandEnvironmentVariables(DataDirectory), AppContext.BaseDirectory);
+    public string ResolvedDataDirectory => Resolve(DataDirectory);
 
-    public string ReportsDirectory => Path.Combine(ResolvedDataDirectory, "reports");
-    internal string JournalDirectory => Path.Combine(ResolvedDataDirectory, "journal");
-    internal string SessionFile => Path.Combine(ResolvedDataDirectory, "session.json");
+    public string ResolvedFallbackDataDirectory => Resolve(FallbackDataDirectory);
+
+    private static string Resolve(string path) =>
+        Path.GetFullPath(Environment.ExpandEnvironmentVariables(path), AppContext.BaseDirectory);
 }
 
 /// <summary>

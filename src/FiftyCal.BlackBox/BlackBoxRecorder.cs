@@ -36,7 +36,8 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
     private readonly Func<SystemCapabilities> _capabilities;
     private readonly ILogger _log;
     private readonly RingBuffer<MetricSample> _ring;
-    private readonly FlightJournal _journal;
+    private FlightJournal? _journal;
+    private string? _dataDir;
     private readonly SemaphoreSlim _reportLock = new(1, 1);
     private SessionState? _session;
     private DateTimeOffset _lastLiveReport = DateTimeOffset.MinValue;
@@ -61,7 +62,6 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
         _bootTime = bootTime ?? (() => _time.GetUtcNow() - TimeSpan.FromMilliseconds(Environment.TickCount64));
         _log = (ILogger?)logger ?? NullLogger.Instance;
         _ring = new RingBuffer<MetricSample>(options.RingCapacity);
-        _journal = new FlightJournal(options.JournalDirectory, options.JournalSegmentSamples, options.JournalFlushInterval);
     }
 
     /// <summary>Creates a recorder with the real Windows event sources (or no-op sources on other systems).</summary>
@@ -75,6 +75,9 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
     /// <summary>Raised after a report has been written.</summary>
     public event Action<IncidentReportFiles>? IncidentRecorded;
 
+    /// <summary>Folder actually used for the journal, marker and reports (primary or fallback); null = memory only.</summary>
+    public string? DataDirectory => _dataDir;
+
     /// <summary>Snapshot of the in-memory ring, oldest first.</summary>
     public IReadOnlyList<MetricSample> Recent => _ring.Snapshot();
 
@@ -84,19 +87,43 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
     /// </summary>
     public IncidentReportFiles? Start()
     {
-        Directory.CreateDirectory(_options.ResolvedDataDirectory);
-        IncidentReportFiles? previous = null;
+        var primary = _options.ResolvedDataDirectory;
+        var fallback = _options.ResolvedFallbackDataDirectory;
+        var candidates = new[] { primary, fallback }.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
 
-        var prev = SessionMarker.Read(_options.SessionFile);
-        if (prev is { State: SessionState.Running })
+        // 1. Pick a folder we can write to. Never throw: without any folder the black box still works in memory.
+        _session = new SessionState(Guid.NewGuid().ToString("N"), _time.GetUtcNow(), _bootTime(), SessionState.Running, Machine: Environment.MachineName);
+        foreach (var dir in candidates)
         {
-            try { previous = AnalyzePreviousSession(prev); }
-            catch (Exception e) { _log.LogError(e, "Black box: failed to analyze the previous session"); }
+            if (TryUseDirectory(dir)) break;
+        }
+        if (_dataDir is null)
+            _log.LogError("Black box: no writable folder ({Dirs}); working in memory only, crashes that restart Windows will not be reported", string.Join(", ", candidates));
+        else if (!string.Equals(_dataDir, primary, StringComparison.OrdinalIgnoreCase))
+            _log.LogWarning("Black box: {Primary} is not writable (probably created by an administrator run); using {Fallback}", primary, _dataDir);
+
+        // 2. Report previous sessions that ended badly, in every folder we know about.
+        IncidentReportFiles? previous = null;
+        foreach (var dir in candidates)
+        {
+            try { previous = AnalyzePreviousSessionIn(dir, candidates) ?? previous; }
+            catch (Exception e) { _log.LogError(e, "Black box: failed to analyze the previous session in {Dir}", dir); }
         }
 
-        _journal.Reset();
-        _session = new SessionState(Guid.NewGuid().ToString("N"), _time.GetUtcNow(), _bootTime(), SessionState.Running, Machine: Environment.MachineName);
-        SessionMarker.Write(_options.SessionFile, _session);
+        // 3. Start the new journal (after the analysis, which reads the old one).
+        if (_dataDir is not null)
+        {
+            try
+            {
+                _journal = new FlightJournal(Path.Combine(_dataDir, "journal"), _options.JournalSegmentSamples, _options.JournalFlushInterval);
+                _journal.Reset();
+            }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+            {
+                _journal = null;
+                _log.LogError(e, "Black box: cannot create the journal in {Dir}; metrics kept in memory only", _dataDir);
+            }
+        }
 
         if (_watcher is not null)
         {
@@ -107,10 +134,61 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
         return previous;
     }
 
+    /// <summary>Uses the folder if the session marker can be written there. The previous marker is read first.</summary>
+    private bool TryUseDirectory(string dir)
+    {
+        try
+        {
+            Directory.CreateDirectory(dir);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or NotSupportedException)
+        {
+            _log.LogWarning("Black box: cannot create {Dir}: {Error}", dir, e.Message);
+            return false;
+        }
+
+        // Keep the previous marker for analysis: write ours under a temporary name first to test access.
+        var marker = Path.Combine(dir, "session.json");
+        _pendingPrevious[dir] = SessionMarker.Read(marker);
+        var error = SessionMarker.TryWrite(Path.Combine(dir, "session.probe.json"), _session!);
+        if (error is not null)
+        {
+            _log.LogWarning("Black box: {Dir} is not writable: {Error}", dir, error.Message);
+            return false;
+        }
+        try { File.Delete(Path.Combine(dir, "session.probe.json")); } catch (Exception) { }
+        error = SessionMarker.TryWrite(marker, _session!);
+        if (error is not null)
+        {
+            _log.LogWarning("Black box: cannot write the session marker in {Dir}: {Error}", dir, error.Message);
+            return false;
+        }
+        _dataDir = dir;
+        return true;
+    }
+
+    private readonly Dictionary<string, SessionState?> _pendingPrevious = new(StringComparer.OrdinalIgnoreCase);
+
+    private IncidentReportFiles? AnalyzePreviousSessionIn(string dir, string[] allDirs)
+    {
+        var prev = _pendingPrevious.TryGetValue(dir, out var p) ? p : SessionMarker.Read(Path.Combine(dir, "session.json"));
+        if (prev is not { State: SessionState.Running } || prev.SessionId == _session?.SessionId) return null;
+        if (HandledSessions.Contains(allDirs, prev.SessionId)) return null;
+        if (_dataDir is null)
+        {
+            _log.LogWarning("Black box: previous session {Id} ended unexpectedly, but there is no writable folder for the report", prev.SessionId);
+            return null;
+        }
+
+        var files = AnalyzePreviousSession(prev, Path.Combine(dir, "journal"));
+        HandledSessions.Add(_dataDir, prev.SessionId);
+        return files;
+    }
+
     public void Record(MetricSample sample)
     {
         _ring.Add(sample);
-        if (_journalBroken) return;
+        if (_journalBroken || _journal is null) return;
         try { _journal.Append(sample); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
         {
@@ -153,17 +231,26 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
         }
     }
 
-    /// <summary>Marks the session as cleanly ended. Call on normal shutdown.</summary>
+    /// <summary>Marks the session as cleanly ended. Call on normal shutdown. Never throws.</summary>
     public void Stop()
     {
-        if (_watcher is not null) _watcher.EventArrived -= OnLiveEvent;
-        _watcher?.Dispose();
-        _journal.Dispose();
-        if (_session is not null)
+        try
         {
-            SessionMarker.Write(_options.SessionFile, _session with { State = SessionState.Clean, EndedAt = _time.GetUtcNow() });
-            _session = null;
+            if (_watcher is not null) _watcher.EventArrived -= OnLiveEvent;
+            _watcher?.Dispose();
         }
+        catch (Exception e) { _log.LogWarning(e, "Black box: stopping the event watcher failed"); }
+
+        try { _journal?.Dispose(); }
+        catch (Exception e) { _log.LogWarning(e, "Black box: closing the journal failed"); }
+
+        if (_session is not null && _dataDir is not null)
+        {
+            var error = SessionMarker.TryWrite(Path.Combine(_dataDir, "session.json"), _session with { State = SessionState.Clean, EndedAt = _time.GetUtcNow() });
+            if (error is not null)
+                _log.LogWarning("Black box: could not mark the session as cleanly ended: {Error}", error.Message);
+        }
+        _session = null;
     }
 
     public void Dispose()
@@ -172,9 +259,9 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
         _reportLock.Dispose();
     }
 
-    private IncidentReportFiles AnalyzePreviousSession(SessionState prev)
+    private IncidentReportFiles AnalyzePreviousSession(SessionState prev, string journalDir)
     {
-        var samples = FlightJournal.ReadAll(_options.JournalDirectory);
+        var samples = FlightJournal.ReadAll(journalDir);
         var lastSeen = samples.Count > 0 ? samples[^1].Timestamp : prev.StartedAt;
         var now = _time.GetUtcNow();
         var boot = _bootTime();
@@ -198,7 +285,8 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
     private IncidentReportFiles Publish(IncidentContext ctx)
     {
         var report = CrashCorrelator.Analyze(ctx, Environment.MachineName, RuntimeInformation.OSDescription, _time.GetUtcNow());
-        var files = ReportWriter.Write(report, _options.ReportsDirectory);
+        var dir = _dataDir ?? throw new InvalidOperationException("Black box has no writable folder for reports.");
+        var files = ReportWriter.Write(report, Path.Combine(dir, "reports"));
         _log.LogWarning("Black box: incident report written: {Summary} -> {Path}", report.Summary, files.MarkdownPath);
         try { IncidentRecorded?.Invoke(files); }
         catch (Exception e) { _log.LogError(e, "Black box: IncidentRecorded handler failed"); }
