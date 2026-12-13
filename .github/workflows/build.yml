@@ -27,6 +27,37 @@ jobs:
         shell: pwsh
         run: ./installer/build.ps1
 
+      # Проверка на чистой Windows: тихая установка, служба запущена, права на папку данных, удаление.
+      - name: Проверка установки и удаления
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem installer/out/FiftyCal-Setup-*.exe | Select-Object -First 1
+          $p = Start-Process $setup.FullName -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/LOG=install.log' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { Get-Content install.log; throw "Установка завершилась с кодом $($p.ExitCode)" }
+          Start-Sleep -Seconds 15
+          $svc = Get-Service 'FiftyCal Monitor'
+          sc.exe qc 'FiftyCal Monitor'
+          sc.exe qfailure 'FiftyCal Monitor'
+          icacls "$env:ProgramData\FiftyCal"
+          Get-ChildItem "$env:ProgramData\FiftyCal" -Recurse | Select-Object FullName, Length | Format-Table -AutoSize
+          if ($svc.Status -ne 'Running') {
+            Get-Content install.log
+            Get-WinEvent -LogName Application -MaxEvents 20 | Format-List TimeCreated, ProviderName, Message
+            throw "Служба не запущена: $($svc.Status)"
+          }
+          $acl = (Get-Acl "$env:ProgramData\FiftyCal").Access
+          $usersWrite = $acl | Where-Object { $_.IdentityReference.Translate([Security.Principal.SecurityIdentifier]).Value -eq 'S-1-5-32-545' -and ($_.FileSystemRights -band [Security.AccessControl.FileSystemRights]::WriteData) }
+          if ($usersWrite) { throw "У группы Пользователи есть право записи в ProgramData\FiftyCal" }
+          if (-not (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\PawnIO')) { Write-Warning 'PawnIO не установлен (на виртуалке GitHub это возможно)' }
+
+          $un = Join-Path ${env:ProgramFiles} 'FiftyCal\unins000.exe'
+          $p = Start-Process $un -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Удаление завершилось с кодом $($p.ExitCode)" }
+          Start-Sleep -Seconds 5
+          if (Get-Service 'FiftyCal Monitor' -ErrorAction SilentlyContinue) { throw 'Служба осталась после удаления' }
+          if (Test-Path (Join-Path ${env:ProgramFiles} 'FiftyCal\Agent')) { throw 'Файлы программы остались после удаления' }
+          Write-Host 'Установка и удаление прошли'
+
       - uses: actions/upload-artifact@v4
         with:
           name: FiftyCal-Setup
