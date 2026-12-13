@@ -31,19 +31,20 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
     private readonly Func<double> _clockMs;
     private readonly Func<int, bool> _isAlive;
     private readonly Func<DateTimeOffset> _utcNow;
-    private readonly HashSet<string> _exclude;
+    private readonly GameClassifier _classifier;
     private readonly Dictionary<(int Pid, string Swap), Chain> _chains = new();
     private readonly object _lock = new();
     private int? _primaryPid;
     private int? _frozenPrimaryPid; // the game that was primary and then stopped presenting (possible hang)
 
-    public FrameTracker(FpsOptions options, Func<double>? clockMs = null, Func<int, bool>? isAlive = null, Func<DateTimeOffset>? utcNow = null)
+    public FrameTracker(FpsOptions options, Func<double>? clockMs = null, Func<int, bool>? isAlive = null, Func<DateTimeOffset>? utcNow = null,
+        GameClassifier? classifier = null)
     {
         _options = options;
         _clockMs = clockMs ?? StopwatchMs;
         _isAlive = isAlive ?? IsProcessAlive;
         _utcNow = utcNow ?? (() => DateTimeOffset.UtcNow);
-        _exclude = new HashSet<string>(options.ExcludeProcesses, StringComparer.OrdinalIgnoreCase);
+        _classifier = classifier ?? new GameClassifier(options);
     }
 
     public static double StopwatchMs() => Stopwatch.GetTimestamp() * 1000.0 / Stopwatch.Frequency;
@@ -54,9 +55,11 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
     /// <summary>Records one frame. <paramref name="timeMs"/> must be on the tracker's clock.</summary>
     public void Add(in FrameRecord frame, double timeMs)
     {
-        if (_exclude.Contains(frame.Application)) return;
+        if (_classifier.IsExcluded(frame.Application)) return;
         lock (_lock)
         {
+            // Browsers, IDEs, Electron apps: no FPS in logs, black box or overlay.
+            if (!_classifier.IsGame(frame.Application, frame.ProcessId, frame.PresentMode)) return;
             var key = (frame.ProcessId, frame.SwapChain ?? "");
             if (!_chains.TryGetValue(key, out var chain))
                 _chains[key] = chain = new Chain(frame.Application, frame.ProcessId);
@@ -79,6 +82,8 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
             var stale = _options.StaleAfter.TotalMilliseconds;
             var hold = _options.FreezeHold.TotalMilliseconds;
 
+            _classifier.Trim();
+
             // Busiest swap chain per process represents the process (games sometimes have a second, idle one).
             var perProcess = new Dictionary<int, (Chain Chain, int Count)>();
             foreach (var (key, chain) in _chains.ToList())
@@ -88,6 +93,7 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
                 if (silentMs > hold || (silentMs > stale && !_isAlive(chain.Pid)))
                 {
                     _chains.Remove(key);
+                    if (!_chains.Keys.Any(k => k.Pid == chain.Pid)) _classifier.Forget(chain.Pid);
                     continue;
                 }
                 var count = chain.Frames.Count;

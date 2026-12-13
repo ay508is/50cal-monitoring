@@ -26,8 +26,16 @@
 | 1% low / 0.1% low | 10 с | 1000 / 99-й (99.9-й) перцентиль времени кадра. 1% low нужно ≥ 20 кадров, 0.1% low ≥ 500 |
 | Stutters | 1 с | кадры дольше 2× медианы **и** хотя бы на 8 мс дольше медианы (GUESS, настраивается) |
 
-**Какая игра «текущая».** Процессы, которые выводят кадры, кроме исключённых (`dwm.exe`, `explorer.exe`, сам оверлей и т.п.).
-Приоритет у полноэкранных режимов (`Hardware: ...` в PresentMode), дальше по числу кадров.
+**Только игры.** FPS браузеров, IDE и чатов в логи, отчёты и оверлей не попадает. Процесс считается игрой, если:
+1. он в `Fps:GameProcesses` (свой список, например для игры в маленьком окне), или
+2. его exe лежит в папке игровой библиотеки (`steamapps\common`, `Epic Games`, `GOG Galaxy\Games`, `XboxGames`, `Riot Games`... см. `GamePathHints`), или
+3. он выводит кадры в полноэкранном / borderless режиме (`Hardware: ...` в PresentMode) и это не Electron-приложение (`resources\app.asar` рядом с exe).
+
+Никогда не игра: `ExcludeProcesses` (браузеры Chrome/Edge/Opera/Firefox/Brave/Yandex..., VS Code, Cursor, Claude, Discord, Slack, Telegram,
+лаунчеры Steam/Epic/Battle.net, OBS, сам оверлей и т.п.). Этот список PresentMon получает как `--exclude`, так что их кадры даже не считаются.
+Кто однажды признан игрой, остаётся ею до выхода (свернули в окно, FPS не пропадает). `Fps:GamesOnly = false` возвращает FPS для всех приложений.
+
+**Какая игра «текущая».** Из игр приоритет у полноэкранных, дальше по числу кадров.
 Текущая игра меняется, только если другая явно активнее (в 1.5 раза), чтобы оверлей не прыгал.
 
 **Зависание.** Если игра перестала выводить кадры, но процесс жив, в метрики до 60 с пишется FPS 0 и растущее время кадра.
@@ -60,7 +68,7 @@
 
 ## Настройки (`appsettings.json`, секция `Fps`)
 
-`Enabled`, `PresentMonPath`, `StatsWindow`, `LowsWindow`, `StaleAfter`, `FreezeHold`, `StutterFactor`, `StutterMinExtraMs`,
+`Enabled`, `GamesOnly`, `GameProcesses`, `GamePathHints`, `PresentMonPath`, `StatsWindow`, `LowsWindow`, `StaleAfter`, `FreezeHold`, `StutterFactor`, `StutterMinExtraMs`,
 `MaxReportedProcesses`, `ExcludeProcesses`, `TrackGpu` (время работы GPU на кадр, чуть больше нагрузки; выключено), `RestartDelay`.
 
 ## Не проверено на реальном железе

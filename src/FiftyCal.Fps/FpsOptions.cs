@@ -43,11 +43,54 @@ public sealed class FpsOptions
     /// <summary>How many games/apps get their FPS written to metrics each tick (the most likely game first).</summary>
     public int MaxReportedProcesses { get; set; } = 2;
 
-    /// <summary>Processes whose frames are ignored (desktop compositor, our own overlay, launchers...). Exe names, case-insensitive.</summary>
+    /// <summary>
+    /// Processes whose frames are always ignored: desktop compositor, our own overlay, browsers, IDEs, chat and other
+    /// Electron apps, launchers, streaming tools. Exe names, case-insensitive. Also passed to PresentMon as --exclude,
+    /// so their frames are not even produced. Values from appsettings.json are added to this list.
+    /// </summary>
     public List<string> ExcludeProcesses { get; set; } =
     [
-        "dwm.exe", "explorer.exe", "FiftyCal.Overlay.exe", "FiftyCal.Agent.exe", "TextInputHost.exe", "SearchHost.exe",
-        "StartMenuExperienceHost.exe", "ShellExperienceHost.exe", "ApplicationFrameHost.exe", "LockApp.exe",
+        // Windows shell
+        "dwm.exe", "explorer.exe", "TextInputHost.exe", "SearchHost.exe", "SearchApp.exe", "StartMenuExperienceHost.exe",
+        "ShellExperienceHost.exe", "ApplicationFrameHost.exe", "LockApp.exe", "SystemSettings.exe", "Photos.exe",
+        "msedgewebview2.exe", "WidgetBoard.exe", "Widgets.exe", "GameBar.exe", "XboxPcApp.exe",
+        // ourselves
+        "FiftyCal.Overlay.exe", "FiftyCal.Agent.exe",
+        // browsers
+        "chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "opera_gx.exe", "brave.exe", "vivaldi.exe", "browser.exe",
+        "yandex.exe", "arc.exe", "iexplore.exe", "waterfox.exe", "librewolf.exe", "thorium.exe", "chromium.exe",
+        // IDEs, editors, AI and office apps (many are Electron)
+        "Code.exe", "Code - Insiders.exe", "Cursor.exe", "Windsurf.exe", "claude.exe", "ChatGPT.exe",
+        "devenv.exe", "rider64.exe", "idea64.exe", "pycharm64.exe", "webstorm64.exe", "clion64.exe", "studio64.exe",
+        "Notion.exe", "Obsidian.exe", "Figma.exe", "WINWORD.EXE", "EXCEL.EXE", "POWERPNT.EXE", "OUTLOOK.EXE", "olk.exe",
+        // chat, music, video
+        "Discord.exe", "Slack.exe", "Teams.exe", "ms-teams.exe", "Telegram.exe", "WhatsApp.exe", "Zoom.exe", "Spotify.exe",
+        "vlc.exe", "mpc-hc64.exe", "mpc-be64.exe", "PotPlayerMini64.exe", "mpv.exe", "Video.UI.exe",
+        // launchers (the games they start are separate processes)
+        "steamwebhelper.exe", "steam.exe", "EpicGamesLauncher.exe", "EpicWebHelper.exe", "Battle.net.exe", "EADesktop.exe",
+        "GalaxyClient.exe", "upc.exe", "UbisoftConnect.exe", "RiotClientUx.exe", "RiotClientServices.exe",
+        "Playnite.DesktopApp.exe", "Playnite.FullscreenApp.exe",
+        // overlays, capture, tuning
+        "obs64.exe", "obs32.exe", "NVIDIA Overlay.exe", "NVIDIA App.exe", "nvcontainer.exe", "RadeonSoftware.exe",
+        "MSIAfterburner.exe", "RTSS.exe", "PresentMon.exe", "CapFrameX.exe", "ArmouryCrate.exe",
+    ];
+
+    /// <summary>
+    /// Report FPS only for games (default). A process counts as a game if it is in <see cref="GameProcesses"/>,
+    /// or runs from a game library folder (<see cref="GamePathHints"/>), or presents fullscreen / independent flip
+    /// ("Hardware: ..." present mode) and is not an Electron app. Once a process is a game it stays one until it exits.
+    /// false = every process that presents frames (except <see cref="ExcludeProcesses"/>).
+    /// </summary>
+    public bool GamesOnly { get; set; } = true;
+
+    /// <summary>Exe names always treated as games, e.g. a game you play in a small window. Case-insensitive.</summary>
+    public List<string> GameProcesses { get; set; } = [];
+
+    /// <summary>Path fragments of game libraries: an exe under one of them is a game even when windowed. Case-insensitive.</summary>
+    public List<string> GamePathHints { get; set; } =
+    [
+        @"\steamapps\common\", @"\Epic Games\", @"\GOG Galaxy\Games\", @"\GOG Games\", @"\XboxGames\", @"\ModifiableWindowsApps\",
+        @"\Riot Games\", @"\Ubisoft Game Launcher\games\", @"\EA Games\", @"\Origin Games\", @"\Rockstar Games\",
     ];
 
     /// <summary>Also measure GPU busy time per frame (more ETW events, a bit more CPU). Off by default to stay lightweight.</summary>
