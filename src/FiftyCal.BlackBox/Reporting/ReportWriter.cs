@@ -127,12 +127,7 @@ public static class ReportWriter
         return sb.ToString();
     }
 
-    private static string Details(SystemEvent e)
-    {
-        var msg = CrashCorrelator.Trim(e.Message, 180);
-        if (msg is not null) return msg;
-        return string.Join(", ", e.Data.Where(kv => !string.IsNullOrEmpty(kv.Value)).Take(6).Select(kv => $"{kv.Key}={kv.Value}"));
-    }
+    private static string Details(SystemEvent e) => EventText.Describe(e);
 
     private static string Cell(string s) => s.Replace("|", "\\|", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
     private static string N(float v) => v.ToString("0.#", CultureInfo.InvariantCulture);

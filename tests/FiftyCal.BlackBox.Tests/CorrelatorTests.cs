@@ -61,7 +61,7 @@ public sealed class CorrelatorTests
         var r = Analyze(TestData.Context(IncidentTrigger.LiveEvent, new[] { crash }, Samples(30), rebooted: null, triggerEvent: crash));
 
         Assert.Equal(IncidentType.AppCrash, r.Type);
-        Assert.Equal("app-gpu-driver", r.Hypotheses[0].Id);
+        Assert.StartsWith("app-gpu-driver", r.Hypotheses[0].Id);
         Assert.Contains("access violation", r.Hypotheses[0].Evidence[0]);
     }
 

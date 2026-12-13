@@ -24,7 +24,7 @@ public enum EventKind
     AppCrash,
     /// <summary>Application Hang 1002: a program stopped responding and was closed.</summary>
     AppHang,
-    /// <summary>.NET Runtime 1026: unhandled exception in a .NET program.</summary>
+    /// <summary>.NET Runtime 1025 (FailFast) / 1026 (unhandled exception) in a .NET program; data has message and stack.</summary>
     ManagedCrash,
     /// <summary>Windows Error Reporting 1001 in the Application log (APPCRASH, LiveKernelEvent, BlueScreen...).</summary>
     WerReport,

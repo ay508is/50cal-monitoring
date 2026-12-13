@@ -31,7 +31,7 @@ public static class EventCatalog
         new("Application", "Application Error", 1000),
         new("Application", "Application Hang", 1002),
         new("Application", "Windows Error Reporting", 1001),
-        new("Application", ".NET Runtime", 1026),
+        new("Application", ".NET Runtime", 1025, 1026),
     };
 
     public static EventKind Classify(string provider, int id, string level, IReadOnlyDictionary<string, string> data)
@@ -52,7 +52,7 @@ public static class EventCatalog
             case "Microsoft-Windows-Resource-Exhaustion-Detector" when id == 2004: return EventKind.LowMemory;
             case "Application Error" when id == 1000: return EventKind.AppCrash;
             case "Application Hang" when id == 1002: return EventKind.AppHang;
-            case ".NET Runtime" when id == 1026: return EventKind.ManagedCrash;
+            case ".NET Runtime" when id is 1025 or 1026: return EventKind.ManagedCrash;
             case "Windows Error Reporting" when id == 1001: return EventKind.WerReport;
             default: return EventKind.Other;
         }
