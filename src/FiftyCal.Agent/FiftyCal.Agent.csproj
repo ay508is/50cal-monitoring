@@ -14,5 +14,6 @@
   <ItemGroup>
     <ProjectReference Include="..\FiftyCal.Core\FiftyCal.Core.csproj" />
     <ProjectReference Include="..\FiftyCal.Sensors\FiftyCal.Sensors.csproj" />
+    <ProjectReference Include="..\FiftyCal.BlackBox\FiftyCal.BlackBox.csproj" />
   </ItemGroup>
 </Project>

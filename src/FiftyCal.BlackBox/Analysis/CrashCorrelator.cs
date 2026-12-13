@@ -1,0 +1,364 @@
+using System.Globalization;
+using FiftyCal.BlackBox.Events;
+
+namespace FiftyCal.BlackBox.Analysis;
+
+/// <summary>
+/// Rule-based correlation of Windows events, crash dumps and the last metrics into
+/// (1) recorded facts and (2) ranked hypotheses. Confidence values are heuristic (GUESS),
+/// meant to order the hypotheses, not as real probabilities.
+/// </summary>
+public static class CrashCorrelator
+{
+    public const string SchemaVersion = "1.0";
+
+    // GUESS: well-known user-mode GPU driver modules (NVIDIA, AMD, Intel).
+    private static readonly string[] GpuDriverModules =
+    {
+        "nvwgf2um", "nvd3dum", "nvoglv", "nvlddmkm", "nvcuda", "nvapi", "nvgpucomp",
+        "atidxx", "amdxx", "atiumd", "amdvlk", "atio6axx", "amdihk", "amdenc",
+        "igd10", "igd12", "igdumd", "igxelpicd", "igc64", "ig9icd", "igdusc", "intelocl",
+    };
+
+    private static readonly string[] GraphicsRuntimeModules = { "d3d11", "d3d12", "d3d12core", "dxgi", "vulkan-1", "opengl32", "d3d9" };
+
+    // GUESS: overlays and hooks that get injected into games and sometimes crash them.
+    private static readonly string[] OverlayModules =
+    {
+        "rtsshooks", "gameoverlayrenderer", "discordhook", "nvspcap", "overlay", "obs-vulkan", "graphics-hook", "epicgamesoverlay", "msiafterburner",
+    };
+
+    private static readonly Dictionary<uint, string> ExceptionCodes = new()
+    {
+        [0xC0000005] = "access violation (read/write of invalid memory)",
+        [0xC0000409] = "stack buffer overrun / fail-fast (program aborted itself)",
+        [0xC0000374] = "heap corruption",
+        [0xC000001D] = "illegal instruction (CPU instruction not supported, or CPU instability)",
+        [0xC00000FD] = "stack overflow",
+        [0xC0000096] = "privileged instruction",
+        [0xE06D7363] = "unhandled C++ exception",
+        [0xE0434352] = "unhandled .NET exception",
+        [0x80000003] = "breakpoint (debug break / assertion)",
+        [0xC0000006] = "in-page error (could not read code/data from disk)",
+        [0xC0000135] = "DLL not found",
+        [0xC0000142] = "DLL initialization failed",
+    };
+
+    public static IncidentReport Analyze(IncidentContext ctx, string machine, string osVersion, DateTimeOffset now)
+    {
+        var facts = new List<string>();
+        var hyp = new HypothesisSet();
+
+        var ev = ctx.Events;
+        var bugChecks = ev.Where(e => e.Kind == EventKind.BugCheck).ToList();
+        var kp41 = ev.Where(e => e.Kind == EventKind.KernelPowerUnexpected).ToList();
+        var unexpected6008 = ev.Where(e => e.Kind == EventKind.UnexpectedShutdown).ToList();
+        var planned = ev.Where(e => e.Kind == EventKind.PlannedShutdown).ToList();
+        var wheaFatal = ev.Where(e => e.Kind == EventKind.WheaFatal).ToList();
+        var wheaCorrected = ev.Where(e => e.Kind == EventKind.WheaCorrected).ToList();
+        var tdr = ev.Where(e => e.Kind is EventKind.GpuTdr or EventKind.GpuDriverError).ToList();
+        var liveKernel = ev.Where(e => e.Kind == EventKind.WerReport && (e.Get("EventName") ?? "").Contains("LiveKernelEvent", StringComparison.OrdinalIgnoreCase)).ToList();
+        var appCrashes = ev.Where(e => e.Kind is EventKind.AppCrash or EventKind.ManagedCrash).ToList();
+        var appHangs = ev.Where(e => e.Kind == EventKind.AppHang).ToList();
+        var storage = ev.Where(e => e.Kind == EventKind.StorageError).ToList();
+        var lowMem = ev.Where(e => e.Kind == EventKind.LowMemory).ToList();
+        var flagged = ctx.Metrics.Flagged.ToList();
+        var thermal = flagged.Where(s => s.SensorType == "Temperature").ToList();
+
+        // ---- Facts ----
+        facts.Add(ctx.Trigger switch
+        {
+            IncidentTrigger.PreviousSessionEndedUnexpectedly => $"The previous monitoring session did not end cleanly; last metrics recorded at {Fmt(ctx.IncidentTime)}.",
+            IncidentTrigger.LiveEvent => $"Report triggered by a live event at {Fmt(ctx.IncidentTime)}: {ctx.Reason}.",
+            _ => $"Manual snapshot at {Fmt(ctx.IncidentTime)}: {ctx.Reason}.",
+        });
+        if (ctx.SystemRebooted is { } rebooted)
+            facts.Add(rebooted
+                ? $"Windows restarted after the incident (boot time {Fmt(ctx.BootTime)})."
+                : "Windows did NOT restart: only the monitoring process stopped.");
+
+        uint? stopCode = null;
+        foreach (var b in bugChecks)
+        {
+            var code = ParseBugCheckCode(b);
+            stopCode ??= code;
+            var desc = code is { } c ? $"{BugCheckCatalog.Format(c)} {BugCheckCatalog.Describe(c).Name}" : "unknown code";
+            facts.Add($"BSOD recorded (BugCheck 1001) at {Fmt(b.Time)}: {desc}.{DumpSuffix(b)}");
+        }
+        foreach (var k in kp41)
+        {
+            var code = ParseUInt(k.Get("BugcheckCode"));
+            if (code is > 0) stopCode ??= (uint)code;
+            var power = ParseUInt(k.Get("PowerButtonTimestamp"));
+            facts.Add($"Kernel-Power 41 at {Fmt(k.Time)}: system rebooted without clean shutdown; BugcheckCode={(code is > 0 ? BugCheckCatalog.Format((uint)code) : "0")}" +
+                      (power is > 0 ? ", power button was held (PowerButtonTimestamp set)" : "") +
+                      (ParseUInt(k.Get("SleepInProgress")) is > 0 ? ", during sleep/hibernate transition" : "") + ".");
+        }
+        foreach (var e in unexpected6008) facts.Add($"EventLog 6008 at {Fmt(e.Time)}: {Trim(e.Message) ?? "previous shutdown was unexpected"}.");
+        if (wheaFatal.Count > 0) facts.Add($"{wheaFatal.Count} fatal WHEA hardware error(s): {string.Join("; ", wheaFatal.Take(3).Select(Short))}.");
+        if (wheaCorrected.Count > 0) facts.Add($"{wheaCorrected.Count} corrected WHEA hardware error(s) in the window: {string.Join("; ", wheaCorrected.Take(3).Select(Short))}.");
+        if (tdr.Count > 0) facts.Add($"{tdr.Count} GPU driver timeout/error event(s) (Display 4101 / GPU driver): {string.Join("; ", tdr.Take(3).Select(Short))}.");
+        foreach (var l in liveKernel) facts.Add($"Live kernel event {l.Get("P1") ?? "?"} at {Fmt(l.Time)} (WER).");
+        foreach (var a in appCrashes.Take(5)) facts.Add(DescribeAppCrash(a));
+        foreach (var h in appHangs.Take(3)) facts.Add($"Application hang at {Fmt(h.Time)}: {h.Get("param1") ?? Trim(h.Message)}.");
+        if (storage.Count > 0) facts.Add($"{storage.Count} storage error event(s): {string.Join("; ", storage.Take(3).Select(Short))}.");
+        if (lowMem.Count > 0) facts.Add($"Windows reported low virtual memory (Resource-Exhaustion 2004) at {Fmt(lowMem[0].Time)}.");
+        foreach (var d in ctx.Dumps) facts.Add($"Crash dump: {d.Path} ({d.Kind}, {d.Created.ToLocalTime():yyyy-MM-dd HH:mm:ss}, {d.SizeBytes / 1024} KB).");
+        foreach (var f in flagged) facts.Add($"Sensor: {f.Flag} [{f.Label}].");
+        if (ctx.Metrics.SampleCount == 0) facts.Add("No metrics were recorded before the incident.");
+
+        // ---- Incident type ----
+        var powerButton = kp41.Any(k => ParseUInt(k.Get("PowerButtonTimestamp")) is > 0);
+        var type = ctx.Trigger == IncidentTrigger.Manual && ctx.TriggerEvent is null ? IncidentType.ManualSnapshot
+            : stopCode is not null || bugChecks.Count > 0 ? IncidentType.Bsod
+            : powerButton ? IncidentType.FreezeThenPowerButton
+            : kp41.Count > 0 || unexpected6008.Count > 0 ? IncidentType.PowerLossOrHardReset
+            : wheaFatal.Count > 0 ? IncidentType.HardwareError
+            : ctx.TriggerEvent?.Kind is EventKind.GpuTdr or EventKind.GpuDriverError || (tdr.Count > 0 && appCrashes.Count == 0) ? IncidentType.GpuDriverTimeout
+            : ctx.TriggerEvent?.Kind == EventKind.AppHang ? IncidentType.AppHang
+            : appCrashes.Count > 0 ? IncidentType.AppCrash
+            : appHangs.Count > 0 ? IncidentType.AppHang
+            : ctx.Trigger == IncidentTrigger.PreviousSessionEndedUnexpectedly && planned.Count > 0 ? IncidentType.PlannedShutdown
+            : ctx.Trigger == IncidentTrigger.PreviousSessionEndedUnexpectedly && ctx.SystemRebooted == false ? IncidentType.MonitorStoppedOnly
+            : IncidentType.Unknown;
+
+        // ---- Hypotheses ----
+        if (stopCode is { } sc)
+        {
+            var info = BugCheckCatalog.Describe(sc);
+            var conf = info.Category == CauseCategory.Unknown ? 0.3 : 0.6;
+            var evidence = new List<string> { $"Stop code {BugCheckCatalog.Format(sc)} {info.Name}" };
+            if (info.Category == CauseCategory.Gpu && (tdr.Count > 0 || liveKernel.Count > 0)) { conf += 0.15; evidence.Add("GPU timeouts were logged before the BSOD"); }
+            if (info.Category == CauseCategory.CpuOrPlatform && wheaFatal.Count > 0) { conf += 0.15; evidence.Add("WHEA fatal error logged"); }
+            var steps = new List<string> { info.Hint };
+            if (ctx.Dumps.Any(d => d.Kind is DumpKind.KernelMinidump or DumpKind.KernelFullDump))
+                steps.Add("Open the minidump in WinDbg and run `!analyze -v` to get the exact faulting driver (MODULE_NAME / IMAGE_NAME).");
+            hyp.Add(new Hypothesis($"bsod-{info.Category}".ToLowerInvariant(), $"BSOD {info.Name}: {CategoryText(info.Category)}", info.Category, conf, evidence, steps));
+        }
+
+        if (type is IncidentType.PowerLossOrHardReset or IncidentType.FreezeThenPowerButton)
+        {
+            if (powerButton)
+            {
+                hyp.Add(new("freeze", "System froze (no BSOD) and was switched off with the power button", CauseCategory.CpuOrPlatform, 0.55,
+                    new[] { "Kernel-Power 41 with PowerButtonTimestamp set and BugcheckCode 0" },
+                    new[] { "Hard freezes are usually unstable CPU/RAM overclock or undervolt (incl. XMP/EXPO), GPU driver, or overheating. Revert to stock settings and test.", "Check that the latest chipset driver and BIOS are installed." }));
+            }
+            else
+            {
+                var lastGpuLoad = LastOf(ctx.Metrics, "Load", "GPU Core");
+                var heavy = lastGpuLoad is >= 85 || LastOf(ctx.Metrics, "Load", "CPU Total") is >= 85;
+                if (thermal.Count > 0)
+                    hyp.Add(new("thermal-shutdown", "Thermal shutdown: a component overheated and the board cut power", CauseCategory.Thermal, 0.55,
+                        thermal.Select(t => t.Flag!).ToList(),
+                        new[] { "Clean dust, check fans and pump, reapply thermal paste, improve case airflow.", "Compare temperatures in the last seconds with the component's maximum (TjMax)." }));
+                if (heavy)
+                    hyp.Add(new("psu-overload", "Power supply shut down under heavy load (overcurrent/overpower protection or failing PSU)", CauseCategory.Power, 0.45,
+                        new[] { "Sudden power-off without BSOD", $"Heavy load right before it (GPU load {Fmt(lastGpuLoad)}%, CPU load {Fmt(LastOf(ctx.Metrics, "Load", "CPU Total"))}%)" },
+                        new[] { "Check PSU wattage vs. GPU+CPU peak power (modern GPUs have short power spikes far above average).", "Use separate PCIe power cables, not daisy-chained; check the 12VHPWR/12V-2x6 connector is fully seated.", "Try power limit -10..20% on the GPU; if crashes stop, the PSU is the likely cause." }));
+                hyp.Add(new("power-loss", "Sudden power loss or hard reset without BSOD", CauseCategory.Power, heavy || thermal.Count > 0 ? 0.3 : 0.4,
+                    new[] { "Kernel-Power 41 with BugcheckCode 0 and no BugCheck event" },
+                    new[] { "Rule out the outlet, power strip, UPS and power cable.", "Unstable CPU/RAM overclock can also reset the system instantly; test at stock settings.", "If it happens when idle or in sleep, check BIOS power settings and the PSU." }));
+            }
+        }
+
+        if (wheaFatal.Count > 0)
+            hyp.Add(new("whea-fatal", "Hardware error reported by CPU/RAM/PCIe (WHEA fatal)", CauseCategory.CpuOrPlatform, 0.7,
+                wheaFatal.Take(3).Select(Short).ToList(),
+                new[] { "Remove CPU/RAM overclock and undervolt (incl. XMP/EXPO, Curve Optimizer, PBO).", "Check CPU temperatures and update BIOS.", "If the error source is PCIe, reseat the GPU/NVMe and check the riser cable." }));
+        else if (wheaCorrected.Count >= 3)
+            hyp.Add(new("whea-corrected", "Hardware is on the edge of stability (repeated corrected WHEA errors)", CauseCategory.CpuOrPlatform, 0.35,
+                new[] { $"{wheaCorrected.Count} corrected WHEA errors" },
+                new[] { "Often caused by too aggressive undervolt or memory timings; relax them." }));
+
+        if (tdr.Count > 0 || liveKernel.Count > 0 || type == IncidentType.GpuDriverTimeout)
+        {
+            var conf = 0.5;
+            var evidence = tdr.Take(3).Select(Short).Concat(liveKernel.Take(2).Select(Short)).ToList();
+            var gpuHot = thermal.Where(t => MetricsSummarizer.IsGpu(t.HardwareType)).ToList();
+            if (gpuHot.Count > 0) { conf += 0.15; evidence.AddRange(gpuHot.Select(t => t.Flag!)); }
+            hyp.Add(new("gpu-timeout", "GPU stopped responding (driver timeout, TDR)", CauseCategory.Gpu, conf, evidence,
+                new[] { "Remove GPU overclock/undervolt and test at stock.", "Clean-install the GPU driver (DDU), or try the previous driver version.", "Check GPU temperatures and power connector; a failing PSU can also cause TDRs." }));
+        }
+
+        foreach (var a in appCrashes.Take(3)) AddAppCrashHypotheses(a, hyp);
+
+        var memFlag = flagged.Where(f => f.Flag!.StartsWith("RAM", StringComparison.Ordinal)).ToList();
+        if (lowMem.Count > 0 || memFlag.Count > 0)
+            hyp.Add(new("out-of-memory", "System ran out of RAM / page file", CauseCategory.Memory, lowMem.Count > 0 ? 0.6 : 0.4,
+                lowMem.Select(Short).Concat(memFlag.Select(f => f.Flag!)).ToList(),
+                new[] { "Close background apps, enable a system-managed page file on an SSD, or add RAM." }));
+        var vram = flagged.Where(f => f.Flag!.StartsWith("VRAM", StringComparison.Ordinal)).ToList();
+        if (vram.Count > 0)
+            hyp.Add(new("vram-full", "Video memory was full", CauseCategory.Gpu, 0.3, vram.Select(f => f.Flag!).ToList(),
+                new[] { "Lower texture quality/resolution or disable VRAM-heavy features." }));
+
+        if (storage.Count > 0)
+            hyp.Add(new("storage", "Disk or disk controller errors", CauseCategory.Storage, type == IncidentType.Bsod ? 0.45 : 0.35,
+                storage.Take(3).Select(Short).ToList(),
+                new[] { "Check SMART (CrystalDiskInfo), update SSD firmware and storage driver, reseat cables." }));
+
+        if (thermal.Count > 0 && type is not (IncidentType.PowerLossOrHardReset or IncidentType.FreezeThenPowerButton))
+            hyp.Add(new("overheating", "Overheating may have contributed", CauseCategory.Thermal, 0.3, thermal.Select(t => t.Flag!).ToList(),
+                new[] { "Improve cooling and check fans; temperatures near the limit make hardware unstable." }));
+
+        var rails = flagged.Where(f => f.SensorType == "Voltage").ToList();
+        if (rails.Count > 0)
+            hyp.Add(new("psu-rails", "PSU voltage out of spec (weak signal: motherboard sensors are often inaccurate)", CauseCategory.Power, 0.2,
+                rails.Select(f => f.Flag!).ToList(), new[] { "Confirm with a multimeter or in BIOS before replacing the PSU." }));
+
+        if (type == IncidentType.MonitorStoppedOnly && hyp.Count == 0)
+            hyp.Add(new("monitor-only", "Only the monitor process stopped (killed, crashed or updated); the system itself did not crash", CauseCategory.Software, 0.6,
+                new[] { "No system restart and no crash events" }, new[] { "Nothing to fix on the PC; check the monitor's own log." }));
+        if (type == IncidentType.PlannedShutdown && hyp.Count == 0)
+            hyp.Add(new("planned", "Normal shutdown/restart (e.g. Windows Update) that did not stop the monitor cleanly", CauseCategory.Software, 0.6,
+                planned.Take(2).Select(Short).ToList(), Array.Empty<string>()));
+
+        var ranked = hyp.Ranked();
+        var summary = BuildSummary(type, ctx, ranked);
+        var notes = new List<string>
+        {
+            "Facts are what Windows and the sensors recorded. Hypotheses are heuristic guesses ranked by a rule-based score (0..1), not measured probabilities.",
+            "Times are local with UTC offset. BugCheck/Kernel-Power events are written by Windows after the reboot, so they can be later than the incident.",
+            "Metrics come from the black box journal, flushed to disk every few seconds, so the last 1-2 seconds before a power loss may be missing.",
+        };
+
+        return new IncidentReport(SchemaVersion, now, machine, osVersion, ctx.Trigger, ctx.Reason, type, ctx.IncidentTime,
+            summary, facts, ranked, ctx.Events, ctx.Dumps, ctx.Metrics, notes);
+    }
+
+    private static void AddAppCrashHypotheses(SystemEvent a, HypothesisSet hyp)
+    {
+        var app = a.Get("AppName") ?? "application";
+        var module = (a.Get("ModuleName") ?? "").ToLowerInvariant();
+        var code = ParseUInt(a.Get("ExceptionCode"));
+        var codeText = code is { } c && ExceptionCodes.TryGetValue((uint)c, out var t) ? $" ({t})" : "";
+        var evidence = new List<string> { $"{app} crashed in {a.Get("ModuleName") ?? "?"}, exception {a.Get("ExceptionCode") ?? "?"}{codeText}" };
+        var modNoExt = Path.GetFileNameWithoutExtension(module);
+
+        if (GpuDriverModules.Any(m => modNoExt.StartsWith(m, StringComparison.Ordinal)))
+            hyp.Add(new($"app-gpu-driver", $"{app} crashed inside the GPU driver", CauseCategory.Gpu, 0.6, evidence,
+                new[] { "Clean-install the GPU driver (DDU) or try another version.", "Remove GPU overclock/undervolt.", "Disable overlays (Steam, Discord, RTSS) to rule them out." }));
+        else if (GraphicsRuntimeModules.Contains(modNoExt))
+            hyp.Add(new($"app-graphics", $"{app} crashed in the graphics runtime ({module})", CauseCategory.Gpu, 0.45, evidence,
+                new[] { "Update the GPU driver and the game; try switching DX12/DX11/Vulkan in the game settings." }));
+        else if (OverlayModules.Any(m => modNoExt.Contains(m, StringComparison.Ordinal)))
+            hyp.Add(new($"app-overlay", $"{app} crashed in an injected overlay/hook ({module})", CauseCategory.Software, 0.5, evidence,
+                new[] { "Disable that overlay or update it." }));
+        else if (code == 0xC000001D)
+            hyp.Add(new($"app-cpu", $"{app} hit an illegal CPU instruction: often CPU instability", CauseCategory.CpuOrPlatform, 0.4, evidence,
+                new[] { "Test with CPU at stock settings; check for known CPU stability issues and BIOS updates." }));
+        else if (code == 0xC0000006)
+            hyp.Add(new($"app-disk", $"{app} could not read its files from disk", CauseCategory.Storage, 0.45, evidence,
+                new[] { "Verify game files and check the drive's health." }));
+        else if (modNoExt is "ntdll" or "kernelbase" or "ucrtbase" or "msvcp140" or "vcruntime140" or "kernel32")
+            hyp.Add(new($"app-runtime", $"{app} crashed in a Windows system library: most likely a bug or corruption in the program itself", CauseCategory.Software, 0.4, evidence,
+                new[] { "Verify game files, update the game and Visual C++ runtimes, remove mods.", "If many different programs crash like this, test RAM." }));
+        else if (!string.IsNullOrEmpty(module) && (a.Get("AppName") ?? "").Equals(a.Get("ModuleName"), StringComparison.OrdinalIgnoreCase))
+            hyp.Add(new($"app-self", $"Bug in {app} itself", CauseCategory.Software, 0.45, evidence,
+                new[] { "Update the game, verify files, remove mods; search for the exception code + game name." }));
+        else
+            hyp.Add(new($"app-other", $"{app} crashed in {(string.IsNullOrEmpty(module) ? "an unknown module" : module)}", CauseCategory.Software, 0.3, evidence,
+                new[] { "Find which program/driver the module belongs to and update or remove it." }));
+    }
+
+    private static string BuildSummary(IncidentType type, IncidentContext ctx, IReadOnlyList<Hypothesis> ranked)
+    {
+        var what = type switch
+        {
+            IncidentType.Bsod => "Blue screen (BSOD)",
+            IncidentType.PowerLossOrHardReset => "Sudden power-off / hard reset without BSOD",
+            IncidentType.FreezeThenPowerButton => "System freeze, then forced power-off",
+            IncidentType.HardwareError => "Fatal hardware error",
+            IncidentType.GpuDriverTimeout => "GPU driver timeout",
+            IncidentType.AppCrash => "Application crash",
+            IncidentType.AppHang => "Application hang",
+            IncidentType.MonitorStoppedOnly => "Monitor stopped unexpectedly (no system crash)",
+            IncidentType.PlannedShutdown => "Planned shutdown/restart",
+            IncidentType.ManualSnapshot => "Manual snapshot",
+            _ => "Unexpected end with no clear system evidence",
+        };
+        var top = ranked.FirstOrDefault();
+        return top is null
+            ? $"{what} at {Fmt(ctx.IncidentTime)}. No specific cause found."
+            : $"{what} at {Fmt(ctx.IncidentTime)}. Most likely (guess, score {top.Confidence:0.00}): {top.Title}.";
+    }
+
+    private static string CategoryText(CauseCategory c) => c switch
+    {
+        CauseCategory.Gpu => "GPU or GPU driver",
+        CauseCategory.Driver => "a faulty driver",
+        CauseCategory.Memory => "RAM or memory corruption",
+        CauseCategory.Storage => "disk, disk driver or controller",
+        CauseCategory.CpuOrPlatform => "CPU/platform hardware or unstable overclock",
+        CauseCategory.Power => "power delivery",
+        CauseCategory.Thermal => "overheating",
+        CauseCategory.Software => "system software",
+        _ => "unknown cause, needs dump analysis",
+    };
+
+    /// <summary>BugCheck 1001 data: param1 like "0x00000116 (0xffff..., ...)"; some builds name it BugcheckCode.</summary>
+    internal static uint? ParseBugCheckCode(SystemEvent e)
+    {
+        var raw = e.Get("BugcheckCode") ?? e.Get("param1") ?? e.Message;
+        if (string.IsNullOrEmpty(raw)) return null;
+        var idx = raw.IndexOf("0x", StringComparison.OrdinalIgnoreCase);
+        if (idx < 0) return ParseUInt(raw) is { } d ? (uint)d : null;
+        var hex = new string(raw.Skip(idx + 2).TakeWhile(Uri.IsHexDigit).ToArray());
+        return ulong.TryParse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var v) ? (uint)v : null;
+    }
+
+    internal static ulong? ParseUInt(string? s)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return null;
+        s = s.Trim();
+        if (s.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+            return ulong.TryParse(s.AsSpan(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var h) ? h : null;
+        return ulong.TryParse(s, NumberStyles.Integer, CultureInfo.InvariantCulture, out var d) ? d : null;
+    }
+
+    private static float? LastOf(MetricsWindow m, string sensorType, string name) =>
+        m.Sensors.FirstOrDefault(s => s.SensorType == sensorType && s.Name == name)?.Last;
+
+    private static string DescribeAppCrash(SystemEvent a) =>
+        a.Kind == EventKind.ManagedCrash
+            ? $".NET application crash at {Fmt(a.Time)}: {Trim(a.Message, 200)}"
+            : $"Application crash at {Fmt(a.Time)}: {a.Get("AppName") ?? "?"} {a.Get("AppVersion")} in module {a.Get("ModuleName") ?? "?"} {a.Get("ModuleVersion")}, exception {a.Get("ExceptionCode") ?? "?"}, offset {a.Get("FaultingOffset") ?? "?"}.";
+
+    private static string DumpSuffix(SystemEvent b)
+    {
+        var path = b.Get("param2");
+        return string.IsNullOrEmpty(path) ? "" : $" Dump: {path}.";
+    }
+
+    private static string Short(SystemEvent e) => $"{e.Provider} {e.EventId} at {e.Time.ToLocalTime():HH:mm:ss}: {Trim(e.Message, 140)?.TrimEnd('.') ?? string.Join(", ", e.Data.Take(4).Select(kv => $"{kv.Key}={kv.Value}"))}";
+
+    internal static string? Trim(string? s, int max = 160)
+    {
+        if (string.IsNullOrWhiteSpace(s)) return null;
+        s = string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return s.Length <= max ? s : s[..max] + "…";
+    }
+
+    private static string Fmt(DateTimeOffset? t) => t?.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss zzz", CultureInfo.InvariantCulture) ?? "?";
+    private static string Fmt(float? v) => v?.ToString("0", CultureInfo.InvariantCulture) ?? "?";
+
+    private sealed class HypothesisSet
+    {
+        private readonly Dictionary<string, Hypothesis> _items = new();
+        public int Count => _items.Count;
+
+        public void Add(Hypothesis h)
+        {
+            if (_items.TryGetValue(h.Id, out var existing))
+                h = existing with
+                {
+                    Confidence = Math.Max(existing.Confidence, h.Confidence),
+                    Evidence = existing.Evidence.Concat(h.Evidence).Distinct().ToList(),
+                };
+            _items[h.Id] = h with { Confidence = Math.Round(Math.Clamp(h.Confidence, 0, 0.95), 2) };
+        }
+
+        public IReadOnlyList<Hypothesis> Ranked() => _items.Values.OrderByDescending(h => h.Confidence).ToList();
+    }
+}

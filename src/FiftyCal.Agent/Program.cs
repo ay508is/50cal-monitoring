@@ -1,4 +1,5 @@
 using FiftyCal.Agent;
+using FiftyCal.BlackBox;
 using FiftyCal.Core;
 using FiftyCal.Core.Abstractions;
 using FiftyCal.Core.Logging;
@@ -25,8 +26,17 @@ builder.Services.AddSingleton(sp => new JsonlMetricWriter(
     sp.GetRequiredService<IOptions<MonitoringOptions>>().Value,
     sp.GetRequiredService<ILogger<JsonlMetricWriter>>()));
 builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<JsonlMetricWriter>());
-// Сюда позже добавятся другие получатели: чёрный ящик, оверлей.
 
+// Чёрный ящик: держит последние минуты метрик и пишет отчёт о сбое (BSOD, отключение питания, падение игры, TDR).
+builder.Services.Configure<BlackBoxOptions>(builder.Configuration.GetSection(BlackBoxOptions.SectionName));
+builder.Services.AddSingleton(sp => BlackBoxRecorder.Create(
+    sp.GetRequiredService<IOptions<BlackBoxOptions>>().Value,
+    sp.GetRequiredService<ILogger<BlackBoxRecorder>>()));
+builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<BlackBoxRecorder>());
+// Сюда позже добавится оверлей.
+
+// BlackBoxService регистрируется раньше MonitoringWorker: сначала разбор прошлой сессии, потом запись метрик.
+builder.Services.AddHostedService<BlackBoxService>();
 builder.Services.AddHostedService<MonitoringWorker>();
 
 builder.Build().Run();
