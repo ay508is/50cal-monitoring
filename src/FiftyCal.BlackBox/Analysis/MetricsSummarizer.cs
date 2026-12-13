@@ -17,7 +17,8 @@ public sealed record SensorSummary(
     float Last,
     int Samples,
     string? Flag,
-    IReadOnlyList<float>? Series)
+    IReadOnlyList<float>? Series,
+    string? Unreliable = null)
 {
     public string Label => $"{Hardware} / {Name} ({SensorType})";
 }
@@ -27,7 +28,8 @@ public sealed record MetricsWindow(
     DateTimeOffset? To,
     int SampleCount,
     double? SeriesStepSeconds,
-    IReadOnlyList<SensorSummary> Sensors)
+    IReadOnlyList<SensorSummary> Sensors,
+    int OmittedSensors = 0)
 {
     public static readonly MetricsWindow Empty = new(null, null, 0, null, Array.Empty<SensorSummary>());
 
@@ -50,6 +52,7 @@ public static partial class MetricsSummarizer
     public static MetricsWindow Summarize(IReadOnlyList<MetricSample> samples, TimeSpan window, Thresholds limits, int maxSeriesPoints)
     {
         if (samples.Count == 0) return MetricsWindow.Empty;
+        using var _ = InvariantCulture.Scope();
 
         var to = samples[^1].Timestamp;
         var from = to - window;
@@ -64,29 +67,46 @@ public static partial class MetricsSummarizer
         foreach (var sample in inWindow)
         foreach (var r in sample.Readings)
         {
-            if (r.Value is not { } v || float.IsNaN(v) || !RelevantTypes.Contains(r.SensorType)) continue;
+            if (r.Value is not { } v || float.IsNaN(v) || !RelevantTypes.Contains(r.SensorType) || IsThresholdNotMeasurement(r)) continue;
             if (!bySensor.TryGetValue(r.Identifier, out var entry))
                 bySensor[r.Identifier] = entry = (r, new List<float>());
             entry.Values.Add(v);
         }
 
+        var deviceNames = DeviceLabels(bySensor.Values.Select(e => e.Meta));
         var result = new List<SensorSummary>();
+        var omitted = 0;
+        var seenSeries = new Dictionary<string, int>(StringComparer.Ordinal); // device+type+values -> index in result
         foreach (var (id, (meta, values)) in bySensor)
         {
             var max = values.Max();
+            var min = values.Min();
             var last = values[^1];
             var flag = Flag(meta, max, last, limits) ?? GameFlag(meta, values, limits);
-            if (flag is null && IsPerCore(meta.SensorName)) continue;
+            var unreliable = Unreliable(meta, min, max);
+            if (flag is null && unreliable is null && IsNoise(meta, min, max)) { omitted++; continue; }
+            if (flag is null && IsPerCore(meta.SensorName)) { omitted++; continue; }
 
-            var min = values.Min();
+            var hardware = deviceNames.TryGetValue(LabelKey(meta), out var label) ? label : meta.HardwareName;
+
+            // Two sensors with exactly the same readings on one device (e.g. "CCD1 (Tdie)" and "CCDs Max (Tdie)" on a
+            // single-CCD-hot CPU) are one fact: merge them into one row.
+            var seriesKey = $"{hardware}|{meta.SensorType}|{string.Join(',', values)}";
+            if (seenSeries.TryGetValue(seriesKey, out var existing))
+            {
+                result[existing] = result[existing] with { Name = $"{result[existing].Name} = {meta.SensorName}" };
+                continue;
+            }
+
             // Flat lines carry no information beyond min/max: skip their series to save space.
-            IReadOnlyList<float>? series = (flag is not null || IsKey(meta)) && max - min >= 0.5f
+            IReadOnlyList<float>? series = (flag is not null || IsKey(meta)) && max - min >= 0.5f && unreliable is null
                 ? Downsample(values, step)
                 : null;
 
+            seenSeries[seriesKey] = result.Count;
             result.Add(new SensorSummary(
-                id, meta.HardwareType, meta.HardwareName, meta.SensorType, meta.SensorName, meta.Unit,
-                Round(min), Round(values.Average()), Round(max), Round(last), values.Count, flag, series));
+                id, meta.HardwareType, hardware, meta.SensorType, meta.SensorName, meta.Unit,
+                Round(min), Round(values.Average()), Round(max), Round(last), values.Count, flag, series, unreliable));
         }
 
         result.Sort((a, b) =>
@@ -99,7 +119,7 @@ public static partial class MetricsSummarizer
             return c != 0 ? c : string.CompareOrdinal(a.Name, b.Name);
         });
 
-        return new MetricsWindow(inWindow[0].Timestamp, to, inWindow.Count, stepSeconds, result);
+        return new MetricsWindow(inWindow[0].Timestamp, to, inWindow.Count, stepSeconds, result, omitted);
     }
 
     /// <summary>
@@ -155,7 +175,10 @@ public static partial class MetricsSummarizer
                 break;
 
             case "Voltage":
-                // GUESS: Super I/O rail readings are often miscalibrated; treat as a weak signal only.
+                // Only PSU rails measured by the motherboard (Super I/O): +12V, +5V, +3.3V.
+                // CPU core VIDs and GPU voltages are not rails. GUESS: Super I/O readings are often miscalibrated; weak signal only.
+                if (!hw.Equals("Motherboard", StringComparison.OrdinalIgnoreCase) && !hw.Equals("SuperIO", StringComparison.OrdinalIgnoreCase))
+                    break;
                 var nominal = RailNominal(name);
                 if (nominal is { } n && Math.Abs(last - n) / n * 100 > t.RailDeviationPercent)
                     return $"{name} rail at {last:0.###} V, more than {t.RailDeviationPercent}% from {n} V (sensor may be miscalibrated)";
@@ -201,10 +224,74 @@ public static partial class MetricsSummarizer
     internal static float? RailNominal(string name)
     {
         var n = name.Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant();
-        if (n.Contains("12V")) return 12f;
-        if (n.Contains("3.3V") || n.Contains("3VCC") || n.Contains("+3.3")) return 3.3f;
-        if (n.Contains("5V") && !n.Contains("VSB") && !n.Contains("5VSB")) return 5f;
+        return n switch
+        {
+            "+12V" or "12V" or "+12VIN" or "12VIN" => 12f,
+            "+5V" or "5V" or "+5VIN" or "5VIN" => 5f,
+            "+3.3V" or "3.3V" or "3VCC" or "+3.3VIN" or "3.3VIN" => 3.3f,
+            _ => null,
+        };
+    }
+
+    /// <summary>Configured limits reported as "temperatures" (NVMe Warning/Critical, DIMM thermal limits, resolution): not measurements.</summary>
+    internal static bool IsThresholdNotMeasurement(SensorReading r) =>
+        r.SensorType == "Temperature" && ThresholdNameRegex().IsMatch(r.SensorName);
+
+    [GeneratedRegex(@"^(Warning|Critical) Temperature$|Limit|Resolution", RegexOptions.IgnoreCase)]
+    private static partial Regex ThresholdNameRegex();
+
+    /// <summary>
+    /// Rows that say nothing: always zero, a load that never reached 1%, or a constant (capacity, bus speed...).
+    /// Key sensors (main temperatures, loads, power) are kept even when constant: "GPU at 95% the whole time" matters.
+    /// </summary>
+    private static bool IsNoise(SensorReading s, float min, float max) =>
+        max == 0 || (s.SensorType == "Load" && max < 1f) || (max - min < 0.05f && !IsKey(s));
+
+    /// <summary>
+    /// Plausibility checks for readings known to be wrong on some hardware. GUESS: heuristics from a real laptop
+    /// (Radeon 610M reported 40–64 W GPU core power; RTX 5070 Laptop "GPU Bus" stuck at 100%).
+    /// </summary>
+    internal static string? Unreliable(SensorReading s, float min, float max)
+    {
+        if (s.SensorType == "Load" && min >= 99.9f && s.SensorName.Contains("Bus", StringComparison.OrdinalIgnoreCase))
+            return "stuck at 100% for the whole window; this sensor is known to be wrong on some GPUs";
+        if (s.SensorType == "Power" && IsIntegratedGpu(s) && max > 30f)
+            return $"integrated GPU reports {max.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)} W, implausible for an iGPU (probably shared SoC/package power)";
         return null;
+    }
+
+    internal static bool IsIntegratedGpu(SensorReading s) =>
+        IsGpu(s.HardwareType) && IntegratedGpuRegex().IsMatch(s.HardwareName);
+
+    // GUESS: AMD "Radeon(TM) 610M/680M/780M/880M/890M", "Radeon Graphics", "Radeon Vega", Intel UHD/Iris/Arc Graphics (not Arc A-series).
+    [GeneratedRegex(@"Radeon\(TM\) \d{3}M|Radeon(\(TM\))? Graphics|Radeon Vega|UHD Graphics|Iris|Intel\(R\) Arc\(TM\) Graphics|Intel\(R\) Graphics", RegexOptions.IgnoreCase)]
+    private static partial Regex IntegratedGpuRegex();
+
+    /// <summary>Device part of a sensor id: drops the trailing "/{type}/{n}". "/nvme/1/temperature/0" -> "/nvme/1", "/memory/dimm/0/temperature/0" -> "/memory/dimm/0".</summary>
+    internal static string DeviceKey(string id)
+    {
+        var parts = id.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        return parts.Length > 2 ? "/" + string.Join('/', parts[..^2]) : id;
+    }
+
+    private static string LabelKey(SensorReading s) => DeviceKey(s.Identifier) + "|" + s.HardwareName;
+
+    /// <summary>Gives identical devices distinct names: two "KIOXIA" drives become "KIOXIA (#0)" and "KIOXIA (#1)".</summary>
+    internal static Dictionary<string, string> DeviceLabels(IEnumerable<SensorReading> sensors)
+    {
+        var labels = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var group in sensors.GroupBy(s => s.HardwareName))
+        {
+            var devices = group.Select(s => DeviceKey(s.Identifier)).Distinct().ToList();
+            foreach (var d in devices)
+            {
+                var index = d.Split('/', StringSplitOptions.RemoveEmptyEntries).Last();
+                labels[d + "|" + group.Key] = devices.Count > 1 && !group.Key.Contains("(#", StringComparison.Ordinal)
+                    ? $"{group.Key} (#{index})"
+                    : group.Key;
+            }
+        }
+        return labels;
     }
 
     /// <summary>Key sensors get a time series in the report: temperatures, main loads and power.</summary>
