@@ -46,6 +46,7 @@ public static class CrashCorrelator
 
     public static IncidentReport Analyze(IncidentContext ctx, string machine, string osVersion, DateTimeOffset now)
     {
+        using var _ = InvariantCulture.Scope();
         var facts = new List<string>();
         var hyp = new HypothesisSet();
 
@@ -105,6 +106,8 @@ public static class CrashCorrelator
         if (lowMem.Count > 0) facts.Add($"Windows reported low virtual memory (Resource-Exhaustion 2004) at {Fmt(lowMem[0].Time)}.");
         foreach (var d in ctx.Dumps) facts.Add($"Crash dump: {d.Path} ({d.Kind}, {d.Created.ToLocalTime():yyyy-MM-dd HH:mm:ss}, {d.SizeBytes / 1024} KB).");
         foreach (var f in flagged) facts.Add($"Sensor: {f.Flag} [{f.Label}].");
+        foreach (var u in ctx.Metrics.Sensors.Where(s => s.Unreliable is not null))
+            facts.Add($"Unreliable reading (ignored in analysis): {u.Label}: {u.Unreliable}.");
         if (ctx.Metrics.SampleCount == 0) facts.Add("No metrics were recorded before the incident.");
         var gaps = ctx.DataGaps ?? Array.Empty<string>();
 
@@ -152,7 +155,7 @@ public static class CrashCorrelator
                 var heavy = lastGpuLoad is >= 85 || LastOf(ctx.Metrics, "Load", "CPU Total") is >= 85;
                 if (thermal.Count > 0)
                     hyp.Add(new("thermal-shutdown", "Thermal shutdown: a component overheated and the board cut power", CauseCategory.Thermal, 0.55,
-                        thermal.Select(t => t.Flag!).ToList(),
+                        thermal.Select(Ev).ToList(),
                         new[] { "Clean dust, check fans and pump, reapply thermal paste, improve case airflow.", "Compare temperatures in the last seconds with the component's maximum (TjMax)." }));
                 if (heavy)
                     hyp.Add(new("psu-overload", "Power supply shut down under heavy load (overcurrent/overpower protection or failing PSU)", CauseCategory.Power, 0.45,
@@ -182,21 +185,25 @@ public static class CrashCorrelator
             var conf = 0.5;
             var evidence = tdr.Take(3).Select(Short).Concat(liveKernel.Take(2).Select(Short)).ToList();
             var gpuHot = thermal.Where(t => MetricsSummarizer.IsGpu(t.HardwareType)).ToList();
-            if (gpuHot.Count > 0) { conf += 0.15; evidence.AddRange(gpuHot.Select(t => t.Flag!)); }
+            if (gpuHot.Count > 0) { conf += 0.15; evidence.AddRange(gpuHot.Select(Ev)); }
             hyp.Add(new("gpu-timeout", "GPU stopped responding (driver timeout, TDR)", CauseCategory.Gpu, conf, evidence,
                 new[] { "Remove GPU overclock/undervolt and test at stock.", "Clean-install the GPU driver (DDU), or try the previous driver version.", "Check GPU temperatures and power connector; a failing PSU can also cause TDRs." }));
         }
 
         foreach (var a in appCrashes.Take(3)) AddAppCrashHypotheses(a, hyp);
 
+        // When only the monitor stopped (or a planned shutdown), sensor flags are observations, not causes of anything.
+        var nothingFailed = type is IncidentType.MonitorStoppedOnly or IncidentType.PlannedShutdown;
+        if (nothingFailed) { thermal = new(); flagged = new(); }
+
         var memFlag = flagged.Where(f => f.Flag!.StartsWith("RAM", StringComparison.Ordinal)).ToList();
         if (lowMem.Count > 0 || memFlag.Count > 0)
             hyp.Add(new("out-of-memory", "System ran out of RAM / page file", CauseCategory.Memory, lowMem.Count > 0 ? 0.6 : 0.4,
-                lowMem.Select(Short).Concat(memFlag.Select(f => f.Flag!)).ToList(),
+                lowMem.Select(Short).Concat(memFlag.Select(Ev)).ToList(),
                 new[] { "Close background apps, enable a system-managed page file on an SSD, or add RAM." }));
         var vram = flagged.Where(f => f.Flag!.StartsWith("VRAM", StringComparison.Ordinal)).ToList();
         if (vram.Count > 0)
-            hyp.Add(new("vram-full", "Video memory was full", CauseCategory.Gpu, 0.3, vram.Select(f => f.Flag!).ToList(),
+            hyp.Add(new("vram-full", "Video memory was full", CauseCategory.Gpu, 0.3, vram.Select(Ev).ToList(),
                 new[] { "Lower texture quality/resolution or disable VRAM-heavy features." }));
 
         if (storage.Count > 0)
@@ -205,18 +212,19 @@ public static class CrashCorrelator
                 new[] { "Check SMART (CrystalDiskInfo), update SSD firmware and storage driver, reseat cables." }));
 
         if (thermal.Count > 0 && type is not (IncidentType.PowerLossOrHardReset or IncidentType.FreezeThenPowerButton))
-            hyp.Add(new("overheating", "Overheating may have contributed", CauseCategory.Thermal, 0.3, thermal.Select(t => t.Flag!).ToList(),
+            hyp.Add(new("overheating", "Overheating may have contributed", CauseCategory.Thermal, 0.3, thermal.Select(Ev).ToList(),
                 new[] { "Improve cooling and check fans; temperatures near the limit make hardware unstable." }));
 
         var rails = flagged.Where(f => f.SensorType == "Voltage").ToList();
         if (rails.Count > 0)
             hyp.Add(new("psu-rails", "PSU voltage out of spec (weak signal: motherboard sensors are often inaccurate)", CauseCategory.Power, 0.2,
-                rails.Select(f => f.Flag!).ToList(), new[] { "Confirm with a multimeter or in BIOS before replacing the PSU." }));
+                rails.Select(Ev).ToList(), new[] { "Confirm with a multimeter or in BIOS before replacing the PSU." }));
 
-        if (type == IncidentType.MonitorStoppedOnly && hyp.Count == 0)
-            hyp.Add(new("monitor-only", "Only the monitor process stopped (killed, crashed or updated); the system itself did not crash", CauseCategory.Software, 0.6,
-                new[] { "No system restart and no crash events" }, new[] { "Nothing to fix on the PC; check the monitor's own log." }));
-        if (type == IncidentType.PlannedShutdown && hyp.Count == 0)
+        if (type == IncidentType.MonitorStoppedOnly)
+            hyp.Add(new("monitor-only", "The monitor process was terminated (killed, crashed or updated); no signs of a system failure", CauseCategory.Software, 0.7,
+                new[] { "Windows did not restart", "No crash, hang, BSOD or hardware error events in the window" },
+                new[] { "Nothing to fix on the PC. If you did not stop the monitor yourself, check the monitor's own log." }));
+        if (type == IncidentType.PlannedShutdown)
             hyp.Add(new("planned", "Normal shutdown/restart (e.g. Windows Update) that did not stop the monitor cleanly", CauseCategory.Software, 0.6,
                 planned.Take(2).Select(Short).ToList(), Array.Empty<string>()));
 
@@ -233,7 +241,7 @@ public static class CrashCorrelator
             notes.Add("Some sensors gave no data (see 'Data gaps'). Missing data is unknown, not normal: do not rule out causes that depend on it, e.g. CPU overheating when CPU temperature is missing.");
 
         return new IncidentReport(SchemaVersion, now, machine, osVersion, ctx.Trigger, ctx.Reason, type, ctx.IncidentTime,
-            summary, facts, ranked, ctx.Events, ctx.Dumps, ctx.Metrics, gaps, notes);
+            summary, facts.Distinct().ToList(), ranked, ctx.Events, ctx.Dumps, ctx.Metrics, gaps, notes);
     }
 
     private static void AddAppCrashHypotheses(SystemEvent a, HypothesisSet hyp)
@@ -327,7 +335,10 @@ public static class CrashCorrelator
     }
 
     private static float? LastOf(MetricsWindow m, string sensorType, string name) =>
-        m.Sensors.FirstOrDefault(s => s.SensorType == sensorType && s.Name == name)?.Last;
+        m.Sensors.Where(s => s.SensorType == sensorType && s.Name == name && s.Unreliable is null)
+            .Select(s => (float?)s.Last).Max();
+
+    private static string Ev(SensorSummary s) => $"{s.Flag} [{s.Hardware} / {s.Name}]";
 
     private static string DescribeAppCrash(SystemEvent a) =>
         a.Kind == EventKind.ManagedCrash
@@ -365,7 +376,12 @@ public static class CrashCorrelator
                     Confidence = Math.Max(existing.Confidence, h.Confidence),
                     Evidence = existing.Evidence.Concat(h.Evidence).Distinct().ToList(),
                 };
-            _items[h.Id] = h with { Confidence = Math.Round(Math.Clamp(h.Confidence, 0, 0.95), 2) };
+            _items[h.Id] = h with
+            {
+                Confidence = Math.Round(Math.Clamp(h.Confidence, 0, 0.95), 2),
+                Evidence = h.Evidence.Distinct().ToList(),
+                NextSteps = h.NextSteps.Distinct().ToList(),
+            };
         }
 
         public IReadOnlyList<Hypothesis> Ranked() => _items.Values.OrderByDescending(h => h.Confidence).ToList();

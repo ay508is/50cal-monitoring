@@ -42,6 +42,7 @@ public static class ReportWriter
 
     public static string ToMarkdown(IncidentReport r)
     {
+        using var _ = InvariantCulture.Scope();
         var sb = new StringBuilder();
         var inv = CultureInfo.InvariantCulture;
         sb.AppendLine($"# 50cal incident report: {r.Type}");
@@ -95,12 +96,16 @@ public static class ReportWriter
         if (m.SampleCount == 0) sb.AppendLine("No metrics recorded.");
         else
         {
-            sb.AppendLine($"Window: {Fmt(m.From)} to {Fmt(m.To)}, {m.SampleCount} samples. Flagged sensors first.");
+            sb.AppendLine($"Window: {Fmt(m.From)} to {Fmt(m.To)}, {m.SampleCount} samples. Flagged sensors first." +
+                (m.OmittedSensors > 0 ? $" {m.OmittedSensors} sensors omitted (always zero, constant, idle, or per-core duplicates)." : ""));
             sb.AppendLine();
             sb.AppendLine("| Hardware | Sensor | Type | Unit | Min | Avg | Max | Last | Flag |");
             sb.AppendLine("|---|---|---|---|---|---|---|---|---|");
             foreach (var s in m.Sensors)
-                sb.AppendLine($"| {Cell(s.Hardware)} | {Cell(s.Name)} | {s.SensorType} | {s.Unit} | {N(s.Min)} | {N(s.Avg)} | {N(s.Max)} | {N(s.Last)} | {Cell(s.Flag ?? "")} |");
+            {
+                var flag = s.Flag ?? (s.Unreliable is not null ? "UNRELIABLE: " + s.Unreliable : "");
+                sb.AppendLine($"| {Cell(s.Hardware)} | {Cell(s.Name)} | {s.SensorType} | {s.Unit} | {N(s.Min)} | {N(s.Avg)} | {N(s.Max)} | {N(s.Last)} | {Cell(flag)} |");
+            }
             var series = m.Sensors.Where(s => s.Series is { Count: > 1 }).ToList();
             if (series.Count > 0)
             {
