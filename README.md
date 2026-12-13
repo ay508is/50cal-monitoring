@@ -33,10 +33,31 @@ dotnet run --project src/FiftyCal.Agent --launch-profile "FiftyCal.Agent (Fake s
 
 В режиме разработки логи пишутся в `logs/` рядом с exe, в обычном режиме в `%ProgramData%\FiftyCal\logs`.
 
-## Установка как служба Windows
+## Установка
+
+Готовый установщик `FiftyCal-Setup-<версия>.exe` собирается в GitHub Actions на каждый пуш (вкладка Actions → Build → артефакт `FiftyCal-Setup`). Один exe делает всё сам:
+
+- ставит драйвер [PawnIO](https://pawnio.eu), если его нет (без него не видно температуру и частоты CPU);
+- копирует программу в `C:\Program Files\FiftyCal`. .NET ставить не нужно, рантайм уже внутри;
+- создаёт `%ProgramData%\FiftyCal` для логов и отчётов: пишут туда только служба (SYSTEM) и администраторы, обычные пользователи читают;
+- регистрирует и запускает службу `FiftyCal Monitor` (автозапуск, перезапуск при падении);
+- если в сборке есть оверлей, добавляет его в автозагрузку и в меню «Пуск».
+
+Удаление через «Приложения» в параметрах Windows: служба и оверлей удаляются, логи и отчёты только по вашему согласию. PawnIO остаётся, потому что им пользуются и другие программы.
+
+Тихая установка: `FiftyCal-Setup-<версия>.exe /VERYSILENT /SUPPRESSMSGBOXES`. Лог установки: `/LOG="C:\temp\fiftycal-setup.log"`.
+
+Собрать установщик локально (нужны .NET 8 SDK и Inno Setup 6.3+, `winget install JRSoftware.InnoSetup`):
 
 ```powershell
-dotnet publish src/FiftyCal.Agent -c Release -r win-x64 --self-contained false -o C:\FiftyCal
+powershell -ExecutionPolicy Bypass -File installer\build.ps1
+# Результат: installer\out\FiftyCal-Setup-<версия>.exe
+```
+
+### Вручную, без установщика
+
+```powershell
+dotnet publish src/FiftyCal.Agent -c Release -r win-x64 --self-contained true -o C:\FiftyCal
 sc.exe create "FiftyCal Monitor" binPath= "C:\FiftyCal\FiftyCal.Agent.exe" start= auto
 sc.exe start "FiftyCal Monitor"
 ```
