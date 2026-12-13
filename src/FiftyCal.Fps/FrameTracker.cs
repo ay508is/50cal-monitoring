@@ -5,7 +5,11 @@ using FiftyCal.Fps.PresentMon;
 
 namespace FiftyCal.Fps;
 
-/// <summary>Stats of one process at one moment. <see cref="Frozen"/> = the process is alive but stopped presenting frames.</summary>
+/// <summary>
+/// Stats of one process at one moment. <see cref="Frozen"/> = the process is alive but stopped presenting frames and its
+/// window is not known to be minimized or in the background. This alone does not prove a hang (loading screen, or the
+/// window state is unknown when the agent runs as a service).
+/// </summary>
 public sealed record ProcessFrameStats(
     string ProcessName,
     int ProcessId,
@@ -32,14 +36,16 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
     private readonly Func<int, bool> _isAlive;
     private readonly Func<DateTimeOffset> _utcNow;
     private readonly GameClassifier _classifier;
+    private readonly Func<int, WindowState> _windowState;
     private readonly Dictionary<(int Pid, string Swap), Chain> _chains = new();
     private readonly object _lock = new();
     private int? _primaryPid;
     private int? _frozenPrimaryPid; // the game that was primary and then stopped presenting (possible hang)
 
     public FrameTracker(FpsOptions options, Func<double>? clockMs = null, Func<int, bool>? isAlive = null, Func<DateTimeOffset>? utcNow = null,
-        GameClassifier? classifier = null)
+        GameClassifier? classifier = null, Func<int, WindowState>? windowState = null)
     {
+        _windowState = windowState ?? WindowStateProbe.Get;
         _options = options;
         _clockMs = clockMs ?? StopwatchMs;
         _isAlive = isAlive ?? IsProcessAlive;
@@ -113,6 +119,8 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
                     if (t >= statsFrom) recent.Add(ms);
                 }
                 var frozen = silentMs > stale;
+                // Minimized or alt-tabbed games stop presenting on purpose: that is not a freeze, report nothing.
+                if (frozen && _windowState(chain.Pid) is WindowState.Minimized or WindowState.Background) continue;
                 var stats = frozen
                     // Alive but silent: FPS 0, the "frame" in progress is as long as the silence.
                     ? new WindowStats(0, 0, silentMs, silentMs, null, null, null, 0)

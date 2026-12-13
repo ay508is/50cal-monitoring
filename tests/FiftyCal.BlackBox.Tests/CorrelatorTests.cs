@@ -125,12 +125,13 @@ public class GameFrameFlagTests
         var samples = Enumerable.Range(0, 60).Select(i => Fps(i, i < 52 ? 140 : 0)).ToList();
         var m = MetricsSummarizer.Summarize(samples, TimeSpan.FromMinutes(2), new Thresholds(), 40);
         var fps = m.Sensors.Single(s => s.Id == "/fps/game.exe/fps");
-        Assert.Contains("stopped presenting frames", fps.Flag);
+        Assert.Contains("presented no frames", fps.Flag);
+        Assert.DoesNotContain("froze", fps.Flag);
         Assert.Contains("8 sample", fps.Flag);
         Assert.NotNull(fps.Series);
 
         var report = CrashCorrelator.Analyze(TestData.Context(IncidentTrigger.PreviousSessionEndedUnexpectedly, Array.Empty<SystemEvent>(), samples), "pc", "win", TestData.T0);
-        Assert.Contains(report.Facts, f => f.Contains("Game.exe stopped presenting frames"));
+        Assert.Contains(report.Facts, f => f.Contains("Game.exe presented no frames"));
     }
 
     [Fact]
