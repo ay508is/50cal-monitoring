@@ -66,4 +66,10 @@ public sealed class Thresholds
     public float VramLoadPercent { get; set; } = 97;
     /// <summary>Allowed deviation of 12V/5V/3.3V rails from nominal, percent (ATX spec allows ±5%).</summary>
     public float RailDeviationPercent { get; set; } = 5;
+    /// <summary>Flag a game whose FPS at the end of the window is below this share of its average (0.5 = halved).</summary>
+    public float FpsDropRatio { get; set; } = 0.5f;
+    /// <summary>Ignore FPS drops of games running below this average (menus, loading screens capped at low FPS).</summary>
+    public float FpsDropMinFps { get; set; } = 20;
+    /// <summary>Flag a game with at least this many stutters in the report window. GUESS: ~1 every 10 s over 2 minutes.</summary>
+    public float StutterCount { get; set; } = 12;
 }

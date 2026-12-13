@@ -4,6 +4,8 @@ using FiftyCal.Core;
 using FiftyCal.Core.Abstractions;
 using FiftyCal.Core.Logging;
 using FiftyCal.Core.Options;
+using FiftyCal.Fps;
+using FiftyCal.Fps.PresentMon;
 using FiftyCal.Sensors;
 using Microsoft.Extensions.Options;
 
@@ -42,6 +44,13 @@ builder.Services.AddSingleton(sp => BlackBoxRecorder.Create(
     sp.GetRequiredService<IOptions<BlackBoxOptions>>().Value,
     sp.GetRequiredService<ILogger<BlackBoxRecorder>>()));
 builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<BlackBoxRecorder>());
+
+// FPS игры через PresentMon (ETW, без инъекций): попадает в каждый снимок (лог метрик, чёрный ящик) и в оверлей (IFrameStatsSource).
+builder.Services.Configure<FpsOptions>(builder.Configuration.GetSection(FpsOptions.SectionName));
+builder.Services.AddSingleton(sp => new FrameTracker(sp.GetRequiredService<IOptions<FpsOptions>>().Value));
+builder.Services.AddSingleton<IFrameStatsSource>(sp => sp.GetRequiredService<FrameTracker>());
+builder.Services.AddSingleton<IReadingContributor>(sp => sp.GetRequiredService<FrameTracker>());
+builder.Services.AddHostedService<PresentMonRunner>();
 
 // Live-канал для оверлея (FiftyCal.Overlay): named pipe, пишет только когда оверлей подключён.
 builder.Services.AddSingleton<LiveFeedService>();

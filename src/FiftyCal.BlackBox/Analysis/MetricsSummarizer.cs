@@ -46,6 +46,7 @@ public static partial class MetricsSummarizer
     private static readonly HashSet<string> RelevantTypes = new(StringComparer.OrdinalIgnoreCase)
     {
         "Temperature", "Load", "Power", "Voltage", "Clock", "Fan", "Data", "SmallData", "Control", "Current",
+        "Fps", "FrameTime", "Stutter", // game frames from FiftyCal.Fps (HardwareType "Game")
     };
 
     public static MetricsWindow Summarize(IReadOnlyList<MetricSample> samples, TimeSpan window, Thresholds limits, int maxSeriesPoints)
@@ -81,7 +82,7 @@ public static partial class MetricsSummarizer
             var max = values.Max();
             var min = values.Min();
             var last = values[^1];
-            var flag = Flag(meta, max, last, limits);
+            var flag = Flag(meta, max, last, limits) ?? GameFlag(meta, values, limits);
             var unreliable = Unreliable(meta, min, max);
             if (flag is null && unreliable is null && IsNoise(meta, min, max)) { omitted++; continue; }
             if (flag is null && IsPerCore(meta.SensorName)) { omitted++; continue; }
@@ -186,6 +187,40 @@ public static partial class MetricsSummarizer
         return null;
     }
 
+    /// <summary>Flags for game frame data: FPS collapsing or going to zero (hang), and bursts of stutters.</summary>
+    internal static string? GameFlag(SensorReading s, List<float> values, Thresholds t)
+    {
+        if (!IsGame(s.HardwareType) || values.Count == 0) return null;
+        var game = s.HardwareName;
+        switch (s.SensorType, s.SensorName)
+        {
+            case ("Fps", "FPS"):
+            {
+                var last = values[^1];
+                // Typical FPS over the window, ignoring the zeros of a freeze at the end.
+                var running = values.Where(v => v > 0).ToList();
+                if (running.Count == 0) return null;
+                var typical = running.Average();
+                if (last <= 0)
+                {
+                    var zeros = values.AsEnumerable().Reverse().TakeWhile(v => v <= 0).Count();
+                    return $"{game} stopped presenting frames: FPS 0 for the last {zeros} sample(s) while the process was still running (before that ~{typical:0} FPS). The game froze or hung (or was minimized)";
+                }
+                if (typical >= t.FpsDropMinFps && last <= typical * t.FpsDropRatio)
+                    return $"{game} FPS fell to {last:0.#} at the end of the window (average {typical:0} FPS before)";
+                break;
+            }
+            case ("Stutter", _):
+            {
+                var total = values.Sum();
+                if (total >= t.StutterCount)
+                    return $"{game}: {total:0} stutters (frames over 2x the median frame time) in the window";
+                break;
+            }
+        }
+        return null;
+    }
+
     internal static float? RailNominal(string name)
     {
         var n = name.Replace(" ", "", StringComparison.Ordinal).ToUpperInvariant();
@@ -265,8 +300,12 @@ public static partial class MetricsSummarizer
         "Temperature" => IsCpu(s.HardwareType) || IsGpu(s.HardwareType),
         "Load" => s.SensorName is "CPU Total" or "GPU Core" or "Memory" || (IsGpu(s.HardwareType) && s.SensorName.Contains("Memory", StringComparison.OrdinalIgnoreCase)),
         "Power" => s.SensorName.Contains("Package", StringComparison.OrdinalIgnoreCase) || (IsGpu(s.HardwareType) && (s.SensorName.Contains("GPU", StringComparison.OrdinalIgnoreCase) || s.SensorName.Contains("Board", StringComparison.OrdinalIgnoreCase))),
+        "Fps" => s.SensorName is "FPS" or "FPS 1% low",
+        "FrameTime" => s.SensorName == "Frame time max",
         _ => false,
     };
+
+    internal static bool IsGame(string hw) => hw.Equals("Game", StringComparison.OrdinalIgnoreCase);
 
     internal static bool IsCpu(string hw) => hw.Equals("Cpu", StringComparison.OrdinalIgnoreCase);
     internal static bool IsGpu(string hw) => hw.StartsWith("Gpu", StringComparison.OrdinalIgnoreCase);

@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    FPS / frame times of the running game via Intel PresentMon (ETW, no injection).
+    Plain net8.0: parsing and statistics are tested anywhere; PresentMon itself runs only on Windows.
+    Exposes IFrameStatsSource (overlay) and IReadingContributor (metrics log + black box) from FiftyCal.Core.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>FiftyCal.Fps</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FiftyCal.Core\FiftyCal.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting.Abstractions" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Options" Version="8.0.2" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FiftyCal.Fps.Tests" />
+  </ItemGroup>
+
+</Project>

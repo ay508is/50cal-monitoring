@@ -109,3 +109,44 @@ public sealed class CorrelatorTests
         Assert.Contains("## Data gaps", FiftyCal.BlackBox.Reporting.ReportWriter.ToMarkdown(r));
     }
 }
+
+public class GameFrameFlagTests
+{
+    private static MetricSample Fps(int second, float fps, float stutters = 0) =>
+        new(TestData.T0.AddSeconds(second), new[]
+        {
+            new SensorReading("Game", "Game.exe", "Fps", "FPS", "/fps/game.exe/fps", fps, "FPS"),
+            new SensorReading("Game", "Game.exe", "Stutter", "Stutters", "/fps/game.exe/stutters", stutters, "count"),
+        });
+
+    [Fact]
+    public void FreezeBeforeCrashIsFlaggedAndBecomesAFact()
+    {
+        var samples = Enumerable.Range(0, 60).Select(i => Fps(i, i < 52 ? 140 : 0)).ToList();
+        var m = MetricsSummarizer.Summarize(samples, TimeSpan.FromMinutes(2), new Thresholds(), 40);
+        var fps = m.Sensors.Single(s => s.Id == "/fps/game.exe/fps");
+        Assert.Contains("stopped presenting frames", fps.Flag);
+        Assert.Contains("8 sample", fps.Flag);
+        Assert.NotNull(fps.Series);
+
+        var report = CrashCorrelator.Analyze(TestData.Context(IncidentTrigger.PreviousSessionEndedUnexpectedly, Array.Empty<SystemEvent>(), samples), "pc", "win", TestData.T0);
+        Assert.Contains(report.Facts, f => f.Contains("Game.exe stopped presenting frames"));
+    }
+
+    [Fact]
+    public void FpsDropAndStuttersFlagged()
+    {
+        var samples = Enumerable.Range(0, 60).Select(i => Fps(i, i < 55 ? 120 : 30, i % 4 == 0 ? 1 : 0)).ToList();
+        var m = MetricsSummarizer.Summarize(samples, TimeSpan.FromMinutes(2), new Thresholds(), 40);
+        Assert.Contains("fell to 30", m.Sensors.Single(s => s.Name == "FPS").Flag);
+        Assert.Contains("15 stutters", m.Sensors.Single(s => s.Name == "Stutters").Flag);
+    }
+
+    [Fact]
+    public void SteadyGameNotFlagged()
+    {
+        var samples = Enumerable.Range(0, 60).Select(i => Fps(i, 60 + i % 3)).ToList();
+        var m = MetricsSummarizer.Summarize(samples, TimeSpan.FromMinutes(2), new Thresholds(), 40);
+        Assert.Empty(m.Flagged);
+    }
+}

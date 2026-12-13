@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Security.Principal;
 using FiftyCal.Core.Abstractions;
+using FiftyCal.Core.Models;
 using FiftyCal.Core.Options;
 using Microsoft.Extensions.Options;
 
@@ -10,10 +11,12 @@ namespace FiftyCal.Agent;
 public sealed class MonitoringWorker(
     ISensorSource source,
     IEnumerable<IMetricSink> sinks,
+    IEnumerable<IReadingContributor> contributors,
     IOptions<MonitoringOptions> options,
     ILogger<MonitoringWorker> logger) : BackgroundService
 {
     private readonly IMetricSink[] _sinks = sinks.ToArray();
+    private readonly IReadingContributor[] _contributors = contributors.ToArray();
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -33,7 +36,7 @@ public sealed class MonitoringWorker(
             var sw = Stopwatch.StartNew();
             try
             {
-                var sample = source.Read();
+                var sample = AddContributed(source.Read());
                 foreach (var sink in _sinks)
                     await sink.WriteAsync(sample, stoppingToken);
             }
@@ -47,6 +50,19 @@ public sealed class MonitoringWorker(
                 logger.LogWarning("Опрос занял {Elapsed} мс, это почти весь интервал", sw.ElapsedMilliseconds);
         }
         while (await timer.WaitForNextTickAsync(stoppingToken));
+    }
+
+    /// <summary>Appends readings from other components (FPS...) to the hardware sample.</summary>
+    private MetricSample AddContributed(MetricSample sample)
+    {
+        if (_contributors.Length == 0) return sample;
+        var readings = new List<SensorReading>(sample.Readings);
+        foreach (var c in _contributors)
+        {
+            try { c.Contribute(sample.Timestamp, readings); }
+            catch (Exception ex) { logger.LogError(ex, "Ошибка в {Contributor}", c.GetType().Name); }
+        }
+        return sample with { Readings = readings };
     }
 
     public override void Dispose()

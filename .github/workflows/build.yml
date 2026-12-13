@@ -50,12 +50,25 @@ jobs:
           if ($usersWrite) { throw "У группы Пользователи есть право записи в ProgramData\FiftyCal" }
           if (-not (Test-Path 'HKLM:\SYSTEM\CurrentControlSet\Services\PawnIO')) { Write-Warning 'PawnIO не установлен (на виртуалке GitHub это возможно)' }
 
+          # Оверлей и PresentMon должны попасть в установку, если они есть в репозитории.
+          if (Test-Path src/FiftyCal.Overlay) {
+            if (-not (Test-Path "${env:ProgramFiles}\FiftyCal\Overlay\FiftyCal.Overlay.exe")) { throw 'Оверлей не установлен' }
+            $run = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'FiftyCal Overlay' -ErrorAction SilentlyContinue
+            if (-not $run) { throw 'Нет автозапуска оверлея' }
+            Write-Host "Автозапуск оверлея: $($run.'FiftyCal Overlay')"
+          }
+          if (Test-Path src/FiftyCal.Fps) {
+            if (-not (Test-Path "${env:ProgramFiles}\FiftyCal\Agent\tools\PresentMon\PresentMon.exe")) { throw 'PresentMon не установлен' }
+          }
+          if (Test-Path '\\.\pipe\FiftyCal.Live') { Write-Host 'Канал для оверлея открыт' } else { Write-Warning 'Канал \\.\pipe\FiftyCal.Live не найден' }
+
           $un = Join-Path ${env:ProgramFiles} 'FiftyCal\unins000.exe'
           $p = Start-Process $un -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
           if ($p.ExitCode -ne 0) { throw "Удаление завершилось с кодом $($p.ExitCode)" }
           Start-Sleep -Seconds 5
           if (Get-Service 'FiftyCal Monitor' -ErrorAction SilentlyContinue) { throw 'Служба осталась после удаления' }
           if (Test-Path (Join-Path ${env:ProgramFiles} 'FiftyCal\Agent')) { throw 'Файлы программы остались после удаления' }
+          if (Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Run' -Name 'FiftyCal Overlay' -ErrorAction SilentlyContinue) { throw 'Автозапуск оверлея остался после удаления' }
           Write-Host 'Установка и удаление прошли'
 
       - uses: actions/upload-artifact@v4
