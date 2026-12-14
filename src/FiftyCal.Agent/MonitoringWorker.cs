@@ -22,6 +22,14 @@ public sealed class MonitoringWorker(
     {
         var interval = TimeSpan.FromMilliseconds(options.Value.EffectiveIntervalMs);
 
+        // Служба должна опрашивать датчики и под полной нагрузкой (игра, стресс-тест): иначе в журнале дыры,
+        // а стресс-тест останавливается «без данных». Сам опрос лёгкий, повышенный приоритет ничего не отнимает.
+        try { Process.GetCurrentProcess().PriorityClass = ProcessPriorityClass.AboveNormal; }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or PlatformNotSupportedException or InvalidOperationException)
+        {
+            logger.LogDebug(ex, "Не удалось повысить приоритет службы");
+        }
+
         if (OperatingSystem.IsWindows() && !IsElevated())
             logger.LogWarning("Запущено без прав администратора: часть сенсоров (температуры CPU, напряжения, SMART) будет недоступна.");
 

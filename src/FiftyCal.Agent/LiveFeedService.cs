@@ -61,7 +61,7 @@ public sealed class LiveFeedService : BackgroundService, IMetricSink
             PipeAccessRights.Read | PipeAccessRights.Synchronize, AccessControlType.Allow));
 
         return NamedPipeServerStreamAcl.Create(LiveFeedProtocol.PipeName, PipeDirection.Out, LiveFeedServer.PipeInstances,
-            PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, 0, security);
+            PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, LiveFeedServer.OutBufferSize, security);
     }
 
     public override async Task StopAsync(CancellationToken cancellationToken)

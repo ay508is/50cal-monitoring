@@ -37,12 +37,33 @@ public abstract class StressWorkload
         lock (_lock) _firstError ??= detail;
     }
 
-    /// <summary>Длинный поток с пониженным приоритетом: окно остаётся отзывчивым, а свободное время ядра всё равно занято.</summary>
+    /// <summary>
+    /// Отдельный поток с самым низким приоритетом (как у Prime95): нагрузка забирает только время, которое больше
+    /// никому не нужно. Служба мониторинга, окно и система всегда вытесняют её, иначе под полной нагрузкой служба
+    /// не успевала опрашивать датчики (на Ryzen 9 8940HX — пропуски по 6–11 с) и тест останавливался «без данных».
+    /// </summary>
     protected static Task StartWorker(Action body, string name) =>
         Task.Factory.StartNew(() =>
         {
             Thread.CurrentThread.Name = name;
-            Thread.CurrentThread.Priority = ThreadPriority.BelowNormal;
+            Thread.CurrentThread.IsBackground = true;
+            SetIdlePriority();
             body();
         }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+
+    /// <summary>Windows: THREAD_PRIORITY_IDLE (уровень 1 в обычном классе). Иначе — самый низкий из доступных .NET.</summary>
+    internal static void SetIdlePriority()
+    {
+        Thread.CurrentThread.Priority = ThreadPriority.Lowest;
+        if (OperatingSystem.IsWindows()) _ = SetThreadPriority(GetCurrentThread(), ThreadPriorityIdle);
+    }
+
+    private const int ThreadPriorityIdle = -15;
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentThread();
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    [return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.Bool)]
+    private static extern bool SetThreadPriority(IntPtr thread, int priority);
 }

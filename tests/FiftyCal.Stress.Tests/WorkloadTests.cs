@@ -38,7 +38,7 @@ public sealed class WorkloadTests
     public async Task Memory_workload_catches_a_flipped_bit()
     {
         var w = new MemoryWorkload(2 * 1024 * 1024, threads: 1, chunkBytes: 1024 * 1024);
-        w.AfterFill = (chunk, i) => { if (i == 1) MemoryWorkload.Corrupt(chunk, 1000); };
+        w.AfterFill = (words, i) => { if (i == 1) MemoryWorkload.Corrupt(words, 1000); };
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(400));
         await w.RunAsync(cts.Token);
         Assert.True(w.Errors >= 1);

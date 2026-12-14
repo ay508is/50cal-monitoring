@@ -13,7 +13,13 @@ public sealed class LiveFeedServer : IAsyncDisposable
     public const int MaxClients = 4;
     /// <summary>Экземпляров пайпа: клиенты плюс один, ждущий следующего подключения.</summary>
     public const int PipeInstances = MaxClients + 1;
-    private static readonly TimeSpan WriteTimeout = TimeSpan.FromMilliseconds(250);
+    private static readonly TimeSpan WriteTimeout = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// Буфер пайпа: с нулевым буфером запись ждёт, пока клиент прочитает, и клиент под нагрузкой (окно во время
+    /// стресс-теста) отключался по таймауту записи. 64 КБ — это десятки снимков.
+    /// </summary>
+    public const int OutBufferSize = 64 * 1024;
 
     private readonly Func<NamedPipeServerStream> _createPipe;
     private readonly ILogger _logger;
@@ -34,7 +40,7 @@ public sealed class LiveFeedServer : IAsyncDisposable
     }
 
     public static NamedPipeServerStream CreateDefaultPipe(string pipeName = LiveFeedProtocol.PipeName) =>
-        new(pipeName, PipeDirection.Out, PipeInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous);
+        new(pipeName, PipeDirection.Out, PipeInstances, PipeTransmissionMode.Byte, PipeOptions.Asynchronous, 0, OutBufferSize);
 
     public bool HasClients
     {
