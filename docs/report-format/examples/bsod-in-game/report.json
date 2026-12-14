@@ -1,0 +1,637 @@
+{
+  "schema_version": "2.0",
+  "report_kind": "incident",
+  "report_id": "20261213-200159_bsod",
+  "generated_at": "2026-12-13T20:04:09+00:00",
+  "tool": {
+    "name": "50cal-monitoring",
+    "component": "black box",
+    "version": "0.2.0"
+  },
+  "incident": {
+    "type": "bsod",
+    "title": "Blue screen (BSOD)",
+    "t0": "2026-12-13T20:01:59+00:00",
+    "trigger": "previous_session_ended_unexpectedly",
+    "reason": "previous monitoring session did not end cleanly",
+    "summary": "Blue screen (BSOD) at 2026-12-13 20:01:59 +00:00. Most likely (guess, score 0.85): BSOD VIDEO_TDR_FAILURE was caused by nvlddmkm.sys (NVIDIA graphics driver).",
+    "system_rebooted": true,
+    "boot_t_s": 60
+  },
+  "suspected_causes": [
+    {
+      "id": "dump-driver:nvlddmkm.sys",
+      "cause": "BSOD VIDEO_TDR_FAILURE was caused by nvlddmkm.sys (NVIDIA graphics driver)",
+      "category": "gpu",
+      "confidence": "high",
+      "score": 0.85,
+      "evidence_ids": [
+        "E12"
+      ],
+      "checks": [
+        "Clean-install the graphics driver (NVIDIA graphics driver) with DDU in Safe Mode, then install the latest version, or the previous one if the crashes started after an update.",
+        "Remove GPU overclock/undervolt (Afterburner, vendor tools) and test at stock.",
+        "On laptops also install the GPU driver from the laptop maker's site if the generic one keeps crashing.",
+        "Confirm with WinDbg `!analyze -v` on C:\\Windows\\Minidump\\121326-15187-01.dmp if the advice does not help."
+      ]
+    },
+    {
+      "id": "bsod-gpu",
+      "cause": "BSOD VIDEO_TDR_FAILURE: GPU or GPU driver",
+      "category": "gpu",
+      "confidence": "high",
+      "score": 0.75,
+      "evidence_ids": [
+        "E13",
+        "E14"
+      ],
+      "checks": [
+        "GPU did not recover from a timeout. GPU driver, GPU overclock, GPU temperature or power."
+      ]
+    },
+    {
+      "id": "gpu-timeout",
+      "cause": "GPU stopped responding (driver timeout, TDR)",
+      "category": "gpu",
+      "confidence": "medium",
+      "score": 0.65,
+      "evidence_ids": [
+        "E6",
+        "E11"
+      ],
+      "checks": [
+        "Remove GPU overclock/undervolt and test at stock.",
+        "Clean-install the GPU driver (DDU), or try the previous driver version.",
+        "Check GPU temperatures and power connector; a failing PSU can also cause TDRs."
+      ]
+    },
+    {
+      "id": "overheating",
+      "cause": "Overheating may have contributed",
+      "category": "thermal",
+      "confidence": "low",
+      "score": 0.3,
+      "evidence_ids": [
+        "E11"
+      ],
+      "checks": [
+        "Improve cooling and check fans; temperatures near the limit make hardware unstable."
+      ]
+    }
+  ],
+  "key_metrics": [
+    {
+      "id": "/gpu-nvidia/0/temperature/0",
+      "hardware": "RTX 4070",
+      "sensor": "GPU Core",
+      "type": "Temperature",
+      "unit": "°C",
+      "min": 76,
+      "avg": 82,
+      "max": 87.9,
+      "last": 87.9,
+      "abnormal": true,
+      "flag": "GPU temperature reached 87.9 °C (limit 87)"
+    },
+    {
+      "id": "/amdcpu/0/load/0",
+      "hardware": "Ryzen 7 5800X",
+      "sensor": "CPU Total",
+      "type": "Load",
+      "unit": "%",
+      "min": 60,
+      "avg": 60,
+      "max": 60,
+      "last": 60,
+      "abnormal": false
+    },
+    {
+      "id": "/amdcpu/0/temperature/2",
+      "hardware": "Ryzen 7 5800X",
+      "sensor": "Core (Tctl/Tdie)",
+      "type": "Temperature",
+      "unit": "°C",
+      "min": 84,
+      "avg": 86,
+      "max": 88,
+      "last": 88,
+      "abnormal": false
+    },
+    {
+      "id": "/gpu-nvidia/0/load/0",
+      "hardware": "RTX 4070",
+      "sensor": "GPU Core",
+      "type": "Load",
+      "unit": "%",
+      "min": 97,
+      "avg": 97,
+      "max": 97,
+      "last": 97,
+      "abnormal": false
+    },
+    {
+      "id": "/gpu-nvidia/0/power/0",
+      "hardware": "RTX 4070",
+      "sensor": "GPU Package",
+      "type": "Power",
+      "unit": "W",
+      "min": 200,
+      "avg": 200,
+      "max": 200,
+      "last": 200,
+      "abnormal": false
+    },
+    {
+      "id": "/ram/load/0",
+      "hardware": "Generic Memory",
+      "sensor": "Memory",
+      "type": "Load",
+      "unit": "%",
+      "min": 60,
+      "avg": 60,
+      "max": 60,
+      "last": 60,
+      "abnormal": false
+    }
+  ],
+  "timeline": [
+    {
+      "t_s": -2640,
+      "source": "game",
+      "event": "Cyberpunk2077.exe started"
+    },
+    {
+      "t_s": -600,
+      "source": "alert",
+      "event": "[warning] Видеокарта греется: GPU 86 °C (порог 85 °C)"
+    },
+    {
+      "t_s": -300,
+      "source": "windows",
+      "event": "Microsoft-Windows-WHEA-Logger 17 (Warning): ErrorSource=PCI Express"
+    },
+    {
+      "t_s": -280,
+      "source": "alert",
+      "event": "[warning] Видеокарта греется: GPU 87 °C (порог 85 °C)"
+    },
+    {
+      "t_s": -120,
+      "source": "windows",
+      "event": "Microsoft-Windows-WHEA-Logger 17 (Warning): ErrorSource=PCI Express"
+    },
+    {
+      "t_s": -41,
+      "source": "alert",
+      "event": "[critical] Сброс видеодрайвера: Display 4101: nvlddmkm перезапущен"
+    },
+    {
+      "t_s": -41,
+      "source": "windows",
+      "event": "Display 4101 (Warning): display driver stopped responding and recovered, driver nvlddmkm"
+    },
+    {
+      "t_s": 0,
+      "source": "monitor",
+      "event": "Last metrics recorded by the black box (T0)"
+    },
+    {
+      "t_s": 60,
+      "source": "monitor",
+      "event": "Windows started again"
+    },
+    {
+      "t_s": 75,
+      "source": "windows",
+      "event": "Microsoft-Windows-Kernel-Power 41 (Critical): rebooted without clean shutdown, BugcheckCode 278, PowerButtonTimestamp 0"
+    },
+    {
+      "t_s": 95,
+      "source": "dump",
+      "event": "KernelMinidump written: C:\\Windows\\Minidump\\121326-15187-01.dmp"
+    },
+    {
+      "t_s": 110,
+      "source": "windows",
+      "event": "Microsoft-Windows-WER-SystemErrorReporting 1001 (Error): bugcheck, 0x00000116 (0xffffb00012345010, 0xfffff804711f2a30, 0xffffffffc000009a, 0x0000000000000004), dump C:\\Windows\\Minidump\\121326-15187-01.dmp"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "E1",
+      "kind": "fact",
+      "source": "monitor",
+      "summary": "The previous monitoring session did not end cleanly; last metrics recorded at 2026-12-13 20:01:59 +00:00."
+    },
+    {
+      "id": "E2",
+      "kind": "fact",
+      "source": "monitor",
+      "summary": "Windows restarted after the incident (boot time 2026-12-13 20:02:59 +00:00)."
+    },
+    {
+      "id": "E3",
+      "kind": "fact",
+      "source": "windows event log",
+      "summary": "BSOD recorded (BugCheck 1001) at 2026-12-13 20:03:49 +00:00: 0x00000116 VIDEO_TDR_FAILURE. Dump: C:\\Windows\\Minidump\\121326-15187-01.dmp."
+    },
+    {
+      "id": "E4",
+      "kind": "fact",
+      "source": "windows event log",
+      "summary": "Kernel-Power 41 at 2026-12-13 20:03:14 +00:00: system rebooted without clean shutdown; BugcheckCode=0x00000116."
+    },
+    {
+      "id": "E5",
+      "kind": "fact",
+      "source": "windows event log",
+      "summary": "2 corrected WHEA hardware error(s) in the window: Microsoft-Windows-WHEA-Logger 17 at 19:56:59: ErrorSource=PCI Express; Microsoft-Windows-WHEA-Logger 17 at 19:59:59: ErrorSource=PCI Express."
+    },
+    {
+      "id": "E6",
+      "kind": "fact",
+      "source": "windows event log",
+      "summary": "1 GPU driver timeout/error event(s) (Display 4101 / GPU driver): Display 4101 at 20:01:18: display driver stopped responding and recovered, driver nvlddmkm."
+    },
+    {
+      "id": "E7",
+      "kind": "fact",
+      "source": "crash dump",
+      "summary": "Crash dump: C:\\Windows\\Minidump\\121326-15187-01.dmp (KernelMinidump, 2026-12-13 20:03:34, 2343 KB)."
+    },
+    {
+      "id": "E8",
+      "kind": "fact",
+      "source": "crash dump",
+      "summary": "Crash dump C:\\Windows\\Minidump\\121326-15187-01.dmp (read by the monitor): stop code 0x00000116 VIDEO_TDR_FAILURE, parameters 0xFFFFB00012345010, 0xFFFFF804701F2A30, 0xFFFFFFFFC000009A, 0x4, crash time 2026-12-13 20:02:00 +00:00, Windows build 26100, Small (minidump) dump, 4 drivers loaded."
+    },
+    {
+      "id": "E9",
+      "kind": "fact",
+      "source": "crash dump",
+      "summary": "In C:\\Windows\\Minidump\\121326-15187-01.dmp, bugcheck parameter 2 (pointer into the responsible display driver) 0xFFFFF804701F2A30 lies inside nvlddmkm.sys+0x1F2A30 (NVIDIA graphics driver)."
+    },
+    {
+      "id": "E10",
+      "kind": "fact",
+      "source": "crash dump",
+      "summary": "Non-Windows drivers on the crashing thread's stack in C:\\Windows\\Minidump\\121326-15187-01.dmp (raw scan, most frequent first): nvlddmkm.sys (NVIDIA graphics driver)."
+    },
+    {
+      "id": "E11",
+      "kind": "fact",
+      "source": "sensors",
+      "summary": "Sensor: GPU temperature reached 87.9 °C (limit 87) [RTX 4070 / GPU Core]."
+    },
+    {
+      "id": "E12",
+      "kind": "observation",
+      "source": "rule engine (derived)",
+      "summary": "C:\\Windows\\Minidump\\121326-15187-01.dmp: bugcheck parameter 2 (pointer into the responsible display driver) = 0xFFFFF804701F2A30, inside nvlddmkm.sys+0x1F2A30"
+    },
+    {
+      "id": "E13",
+      "kind": "observation",
+      "source": "rule engine (derived)",
+      "summary": "Stop code 0x00000116 VIDEO_TDR_FAILURE"
+    },
+    {
+      "id": "E14",
+      "kind": "observation",
+      "source": "rule engine (derived)",
+      "summary": "GPU timeouts were logged before the BSOD"
+    }
+  ],
+  "events": [
+    {
+      "log": "System",
+      "provider": "Microsoft-Windows-WHEA-Logger",
+      "event_id": 17,
+      "level": "Warning",
+      "kind": "whea_corrected",
+      "count": 2,
+      "first_t_s": -300,
+      "last_t_s": -120,
+      "message": "ErrorSource=PCI Express",
+      "data": {
+        "ErrorSource": "PCI Express"
+      }
+    },
+    {
+      "log": "System",
+      "provider": "Display",
+      "event_id": 4101,
+      "level": "Warning",
+      "kind": "gpu_tdr",
+      "count": 1,
+      "first_t_s": -41,
+      "last_t_s": -41,
+      "message": "display driver stopped responding and recovered, driver nvlddmkm",
+      "data": {
+        "param1": "nvlddmkm"
+      }
+    },
+    {
+      "log": "System",
+      "provider": "Microsoft-Windows-Kernel-Power",
+      "event_id": 41,
+      "level": "Critical",
+      "kind": "kernel_power_unexpected",
+      "count": 1,
+      "first_t_s": 75,
+      "last_t_s": 75,
+      "message": "rebooted without clean shutdown, BugcheckCode 278, PowerButtonTimestamp 0",
+      "data": {
+        "BugcheckCode": "278",
+        "PowerButtonTimestamp": "0"
+      }
+    },
+    {
+      "log": "System",
+      "provider": "Microsoft-Windows-WER-SystemErrorReporting",
+      "event_id": 1001,
+      "level": "Error",
+      "kind": "bug_check",
+      "count": 1,
+      "first_t_s": 110,
+      "last_t_s": 110,
+      "message": "bugcheck, 0x00000116 (0xffffb00012345010, 0xfffff804711f2a30, 0xffffffffc000009a, 0x0000000000000004), dump C:\\Windows\\Minidump\\121326-15187-01.dmp",
+      "data": {
+        "param1": "0x00000116 (0xffffb00012345010, 0xfffff804711f2a30, 0xffffffffc000009a, 0x0000000000000004)",
+        "param2": "C:\\Windows\\Minidump\\121326-15187-01.dmp"
+      }
+    }
+  ],
+  "dumps": [
+    {
+      "path": "C:\\Windows\\Minidump\\121326-15187-01.dmp",
+      "kind": "kernel_minidump",
+      "created_t_s": 95,
+      "size_kb": 2343,
+      "analysis": {
+        "dump_type": "Small (minidump)",
+        "bug_check_code": 278,
+        "bug_check_name": "VIDEO_TDR_FAILURE",
+        "parameters": [
+          "0xFFFFB00012345010",
+          "0xFFFFF804701F2A30",
+          "0xFFFFFFFFC000009A",
+          "0x4"
+        ],
+        "crash_time": "2026-12-13T20:02:00+00:00",
+        "os_build": 26100,
+        "processors": 32,
+        "loaded_modules": 4,
+        "faulting_module": {
+          "module": "nvlddmkm.sys",
+          "description": "NVIDIA graphics driver",
+          "is_windows_component": false,
+          "address": "0xFFFFF804701F2A30",
+          "offset": "0x1F2A30",
+          "source": "bugcheck parameter 2 (pointer into the responsible display driver)"
+        },
+        "stack_drivers": [
+          {
+            "module": "nvlddmkm.sys",
+            "description": "NVIDIA graphics driver",
+            "is_windows_component": false,
+            "address": "0xFFFFF80470001F00",
+            "offset": "0x1F00",
+            "source": "crashing thread's stack (2 address(es))"
+          }
+        ],
+        "limitations": [],
+        "bug_check_code_text": "0x00000116"
+      }
+    }
+  ],
+  "alerts": [
+    {
+      "t_s": -600,
+      "rule": "gpu-temp",
+      "level": "warning",
+      "title": "Видеокарта греется",
+      "message": "GPU 86 °C (порог 85 °C)",
+      "game": "Cyberpunk2077.exe"
+    },
+    {
+      "t_s": -280,
+      "rule": "gpu-temp",
+      "level": "warning",
+      "title": "Видеокарта греется",
+      "message": "GPU 87 °C (порог 85 °C)",
+      "game": "Cyberpunk2077.exe"
+    },
+    {
+      "t_s": -41,
+      "rule": "system-event",
+      "level": "critical",
+      "title": "Сброс видеодрайвера",
+      "message": "Display 4101: nvlddmkm перезапущен",
+      "game": "Cyberpunk2077.exe"
+    }
+  ],
+  "game_session": {
+    "game": "Cyberpunk2077.exe",
+    "id": "20261213-191512_Cyberpunk2077",
+    "start_t_s": -2640,
+    "end_t_s": -50,
+    "duration_s": 2590,
+    "end_reason": "interrupted",
+    "avg_fps": 71.4,
+    "low1_fps": 48.2,
+    "stutters": 312,
+    "freeze_seconds": 3,
+    "findings": [
+      {
+        "level": "warning",
+        "code": "gpu-hot",
+        "text": "GPU above 85 °C for 9 minutes."
+      }
+    ],
+    "report": "C:\\ProgramData\\FiftyCal\\sessions\\Cyberpunk2077\\20261213-191512_Cyberpunk2077.json"
+  },
+  "last_stress_test": {
+    "started_at": "2026-12-10T18:01:59+00:00",
+    "days_before": 3.1,
+    "plan": "quick",
+    "verdict": "StableWithWarnings",
+    "verdict_title": "Stable with warnings",
+    "stop_reason": "Completed",
+    "findings": [
+      {
+        "level": "warning",
+        "code": "gpu-throttle",
+        "text": "GPU clock dropped 12% at 87 °C: thermal throttling."
+      }
+    ],
+    "report": "C:\\Users\\<user>\\AppData\\Local\\FiftyCal\\stress\\stress-20261210-190000\\report.json"
+  },
+  "system": {
+    "os": "Microsoft Windows 10.0.26100",
+    "cpu": "Ryzen 7 5800X",
+    "gpus": [
+      "RTX 4070"
+    ],
+    "ram_gb": 31.3
+  },
+  "history": {
+    "same_type_last30_days": 1,
+    "all_last30_days": 2,
+    "previous_same_type": "2026-12-07T20:01:59+00:00"
+  },
+  "data_gaps": [],
+  "metrics_window": {
+    "from_t_s": -119,
+    "samples": 120,
+    "step_s": 3,
+    "omitted_sensors": 1,
+    "t_s": [
+      -117,
+      -114,
+      -111,
+      -108,
+      -105,
+      -102,
+      -99,
+      -96,
+      -93,
+      -90,
+      -87,
+      -84,
+      -81,
+      -78,
+      -75,
+      -72,
+      -69,
+      -66,
+      -63,
+      -60,
+      -57,
+      -54,
+      -51,
+      -48,
+      -45,
+      -42,
+      -39,
+      -36,
+      -33,
+      -30,
+      -27,
+      -24,
+      -21,
+      -18,
+      -15,
+      -12,
+      -9,
+      -6,
+      -3,
+      0
+    ],
+    "series": [
+      {
+        "id": "/gpu-nvidia/0/temperature/0",
+        "label": "RTX 4070 / GPU Core",
+        "unit": "°C",
+        "values": [
+          76.1,
+          76.4,
+          76.7,
+          77,
+          77.3,
+          77.6,
+          77.9,
+          78.2,
+          78.5,
+          78.8,
+          79.1,
+          79.4,
+          79.7,
+          80,
+          80.3,
+          80.6,
+          80.9,
+          81.2,
+          81.5,
+          81.8,
+          82.1,
+          82.4,
+          82.7,
+          83,
+          83.3,
+          83.6,
+          83.9,
+          84.2,
+          84.5,
+          84.8,
+          85.1,
+          85.4,
+          85.7,
+          86,
+          86.3,
+          86.6,
+          86.9,
+          87.2,
+          87.5,
+          87.9
+        ]
+      },
+      {
+        "id": "/amdcpu/0/temperature/2",
+        "label": "Ryzen 7 5800X / Core (Tctl/Tdie)",
+        "unit": "°C",
+        "values": [
+          85,
+          86.3,
+          86,
+          85.7,
+          87,
+          85,
+          86.3,
+          86,
+          85.7,
+          87,
+          85,
+          86.3,
+          86,
+          85.7,
+          87,
+          85,
+          86.3,
+          86,
+          85.7,
+          87,
+          85,
+          86.3,
+          86,
+          85.7,
+          87,
+          85,
+          86.3,
+          86,
+          85.7,
+          87,
+          85,
+          86.3,
+          86,
+          85.7,
+          87,
+          85,
+          86.3,
+          86,
+          85.7,
+          88
+        ]
+      }
+    ]
+  },
+  "notes": [
+    "Facts are what Windows and the sensors recorded. Hypotheses are heuristic guesses ranked by a rule-based score (0..1), not measured probabilities.",
+    "Times in the timeline and tables are seconds relative to T0; facts quote local time with UTC offset. BugCheck/Kernel-Power events are written by Windows after the reboot, so they come after T0.",
+    "Metrics come from the black box journal, flushed to disk every few seconds, so the last 1-2 seconds before a power loss may be missing."
+  ],
+  "for_ai": {
+    "answer_language": "Russian",
+    "instruction": "This report was generated by 50cal-monitoring, a background monitor on the user's PC. Evidence lists what Windows, crash dumps and sensors recorded. Suspected causes come from a simple local rule engine and may be wrong: verify them against the Evidence, Timeline and Key metrics, and say so if you disagree. Missing data (Data gaps) is unknown, not normal: do not rule out causes that depend on it. Answer with: (1) the most likely root cause and why, (2) concrete steps to fix it, ordered from safe and easy to risky, (3) what extra data would confirm it. Reply in Russian."
+  }
+}

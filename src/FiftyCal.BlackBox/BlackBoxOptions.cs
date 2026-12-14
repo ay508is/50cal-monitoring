@@ -51,6 +51,40 @@ public sealed class BlackBoxOptions
 
     public Thresholds Thresholds { get; set; } = new();
 
+    // ---- Context from the other features, added to the report (report format v2) ----
+
+    /// <summary>Folder with alerts-YYYY-MM-DD.jsonl (pre-crash warnings). The agent sets it to Monitoring:LogDirectory. Empty = skip.</summary>
+    public string? AlertsDirectory { get; set; } = @"%ProgramData%\FiftyCal\logs";
+
+    /// <summary>How far before the incident pre-crash warnings are included.</summary>
+    public TimeSpan AlertsLookBefore { get; set; } = TimeSpan.FromMinutes(30);
+
+    /// <summary>Game session report folders (same defaults as Sessions:DataDirectory and its fallback).</summary>
+    public List<string> SessionDirectories { get; set; } =
+    [
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "FiftyCal", "sessions"),
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FiftyCal", "sessions"),
+    ];
+
+    /// <summary>Stress test report folders. Bullet Monitor writes them into the user's %LocalAppData%.</summary>
+    public List<string> StressDirectories { get; set; } =
+        [Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "FiftyCal", "stress")];
+
+    /// <summary>Also look in C:\Users\*\AppData\Local\FiftyCal\stress (the service runs as SYSTEM, not as the user).</summary>
+    public bool ScanUserProfilesForStressTests { get; set; } = true;
+
+    /// <summary>Only stress tests this recent are mentioned.</summary>
+    public TimeSpan StressLookBack { get; set; } = TimeSpan.FromDays(30);
+
+    /// <summary>Language the AI is asked to answer in ("For the AI" block).</summary>
+    public string AnswerLanguage { get; set; } = "Russian";
+
+    /// <summary>
+    /// Size budget of report.md in bytes, so it fits into one chat message. GUESS: ~6000 tokens.
+    /// Over the budget, parts are cut in a fixed order and the cut is listed under "Data gaps". report.json is never cut.
+    /// </summary>
+    public int MarkdownBudgetBytes { get; set; } = 24_000;
+
     /// <summary>DataDirectory with environment variables expanded (%ProgramData% etc.), relative paths resolved from the exe folder.</summary>
     public string ResolvedDataDirectory => Resolve(DataDirectory);
 

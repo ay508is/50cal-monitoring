@@ -194,12 +194,14 @@ public sealed class KernelDumpTests
         Assert.Contains("**rtwlane.sys+0x1A2B3**", md);
         Assert.Contains("0xD1 DRIVER_IRQL_NOT_LESS_OR_EQUAL", md.Replace("0x000000D1", "0xD1"));
 
-        var json = JsonSerializer.Serialize(report, ReportWriter.JsonOptions);
+        var json = ReportWriter.ToJson(ReportDocumentBuilder.Build(report));
         using var doc = JsonDocument.Parse(json);
-        var analysis = doc.RootElement.GetProperty("dumps")[0].GetProperty("analysis");
+        var dumpJson = doc.RootElement.GetProperty("dumps")[0];
+        Assert.Equal("kernel_minidump", dumpJson.GetProperty("kind").GetString());
+        var analysis = dumpJson.GetProperty("analysis");
         Assert.Equal("0xFFFFF8049001A2B3", analysis.GetProperty("parameters")[3].GetString());
-        Assert.Equal("rtwlane.sys", analysis.GetProperty("faultingModule").GetProperty("module").GetString());
-        Assert.Equal("1.1", doc.RootElement.GetProperty("schemaVersion").GetString());
+        Assert.Equal("rtwlane.sys", analysis.GetProperty("faulting_module").GetProperty("module").GetString());
+        Assert.Equal("2.0", doc.RootElement.GetProperty("schema_version").GetString());
     }
 
     [Fact]
@@ -261,7 +263,7 @@ public sealed class LateDumpTests : IDisposable
         await after.LateDumpTask!.WaitAsync(TimeSpan.FromSeconds(10));
 
         var json = await File.ReadAllTextAsync(first.JsonPath);
-        Assert.Contains("\"type\": \"Bsod\"", json);
+        Assert.Contains("\"type\": \"bsod\"", json);
         Assert.Contains("nvlddmkm.sys", json);
         Assert.Contains("nvlddmkm.sys", await File.ReadAllTextAsync(first.MarkdownPath));
     }

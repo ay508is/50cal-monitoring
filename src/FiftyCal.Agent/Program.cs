@@ -51,6 +51,14 @@ builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<JsonlMetr
 
 // Чёрный ящик: держит последние минуты метрик и пишет отчёт о сбое (BSOD, отключение питания, падение игры, TDR).
 builder.Services.Configure<BlackBoxOptions>(builder.Configuration.GetSection(BlackBoxOptions.SectionName));
+// В отчёт о сбое идут предупреждения и игровая сессия: читаем их из тех же папок, куда их пишут эти функции.
+builder.Services.AddOptions<BlackBoxOptions>().PostConfigure<IOptions<MonitoringOptions>, IOptions<SessionOptions>>((bb, mon, ses) =>
+{
+    if (!builder.Configuration.GetSection(BlackBoxOptions.SectionName).GetSection(nameof(BlackBoxOptions.AlertsDirectory)).Exists())
+        bb.AlertsDirectory = mon.Value.ResolvedLogDirectory;
+    if (!builder.Configuration.GetSection(BlackBoxOptions.SectionName).GetSection(nameof(BlackBoxOptions.SessionDirectories)).Exists())
+        bb.SessionDirectories = [ses.Value.ResolvedDataDirectory, ses.Value.ResolvedFallbackDataDirectory];
+});
 builder.Services.AddSingleton(sp => BlackBoxRecorder.Create(
     sp.GetRequiredService<IOptions<BlackBoxOptions>>().Value,
     sp.GetRequiredService<ILogger<BlackBoxRecorder>>()));

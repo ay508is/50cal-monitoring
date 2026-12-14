@@ -334,9 +334,19 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
     {
         var report = CrashCorrelator.Analyze(ctx, Environment.MachineName, RuntimeInformation.OSDescription, _time.GetUtcNow());
         var dir = _dataDir ?? throw new InvalidOperationException("Black box has no writable folder for reports.");
+        var reports = Path.Combine(dir, "reports");
+        ReportContext context;
+        try { context = ReportContextLoader.Load(_options, ctx.IncidentTime, reports); }
+        catch (Exception e)
+        {
+            // Context is extra: never lose the report because another feature's files could not be read.
+            _log.LogWarning(e, "Black box: could not read alerts, game sessions or stress tests for the report");
+            context = ReportContext.Empty with { Problems = ["Alerts, game sessions and stress tests could not be read: " + e.Message] };
+        }
+        var build = new ReportBuildOptions { AnswerLanguage = _options.AnswerLanguage, TimelineLookBefore = _options.AlertsLookBefore };
         var files = existingDirectory is not null
-            ? ReportWriter.Rewrite(report, existingDirectory)
-            : ReportWriter.Write(report, Path.Combine(dir, "reports"));
+            ? ReportWriter.Rewrite(report, existingDirectory, context, build, _options.MarkdownBudgetBytes)
+            : ReportWriter.Write(report, reports, context, build, _options.MarkdownBudgetBytes);
         _log.LogWarning("Black box: incident report written: {Summary} -> {Path}", report.Summary, files.MarkdownPath);
         try { IncidentRecorded?.Invoke(files); }
         catch (Exception e) { _log.LogError(e, "Black box: IncidentRecorded handler failed"); }

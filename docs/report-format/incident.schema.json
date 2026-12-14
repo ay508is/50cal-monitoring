@@ -1,0 +1,325 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/ay508is/50cal-monitoring/docs/report-format/incident.schema.json",
+  "title": "50cal incident report (report.json), format v2",
+  "description": "Written by the black box for every incident (BSOD, power loss, freeze, GPU TDR, app crash...). Source of truth: report.md is generated from it. See docs/report-format.md. Times of events are seconds relative to T0 (t_s, negative = before).",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "report_kind", "report_id", "generated_at", "tool", "incident", "suspected_causes", "key_metrics", "timeline", "evidence", "events", "dumps", "alerts", "system", "history", "data_gaps", "notes", "for_ai"],
+  "properties": {
+    "schema_version": { "type": "string", "pattern": "^2\\.[0-9]+$", "description": "MAJOR.MINOR. Readers must accept any 2.x and ignore fields they do not know." },
+    "report_kind": { "const": "incident" },
+    "report_id": { "type": "string", "pattern": "^[0-9]{8}-[0-9]{6}_[a-z_]+$", "description": "UTC time of T0 + incident type." },
+    "generated_at": { "$ref": "#/$defs/time" },
+    "tool": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "component"],
+      "properties": {
+        "name": { "type": "string" },
+        "component": { "type": "string" },
+        "version": { "type": "string" }
+      }
+    },
+    "incident": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "title", "t0", "trigger", "reason", "summary"],
+      "properties": {
+        "type": { "$ref": "#/$defs/incident_type" },
+        "title": { "type": "string" },
+        "t0": { "$ref": "#/$defs/time", "description": "Incident time. For a session cut off by a BSOD/power loss: the last sample the black box recorded." },
+        "trigger": { "enum": ["previous_session_ended_unexpectedly", "live_event", "manual"] },
+        "reason": { "type": "string" },
+        "summary": { "type": "string" },
+        "system_rebooted": { "type": "boolean" },
+        "boot_t_s": { "type": "number", "description": "Start of the current Windows session relative to T0." },
+        "process": { "type": "string", "description": "Exe name of the crashed or hung program (app_crash, app_hang)." }
+      }
+    },
+    "suspected_causes": {
+      "type": "array",
+      "description": "Hypotheses of the local rule engine, best first. Guesses, not facts.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "cause", "category", "confidence", "score", "evidence_ids", "checks"],
+        "properties": {
+          "id": { "type": "string" },
+          "cause": { "type": "string" },
+          "category": { "enum": ["unknown", "gpu", "driver", "memory", "storage", "cpu_or_platform", "power", "thermal", "software"] },
+          "confidence": { "enum": ["high", "medium", "low"], "description": "high: score >= 0.7, medium: >= 0.4." },
+          "score": { "type": "number", "minimum": 0, "maximum": 1 },
+          "evidence_ids": { "type": "array", "items": { "$ref": "#/$defs/evidence_id" } },
+          "checks": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "key_metrics": {
+      "type": "array",
+      "description": "One row per sensor over the metric window (default 2 minutes before T0). Constant, idle and per-core sensors are left out unless abnormal.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "hardware", "sensor", "type", "unit", "min", "avg", "max", "last", "abnormal"],
+        "properties": {
+          "id": { "type": "string" },
+          "hardware": { "type": "string" },
+          "sensor": { "type": "string" },
+          "type": { "type": "string", "description": "LibreHardwareMonitor sensor type (Temperature, Load, Power...) or Fps/FrameTime/Stutter for games." },
+          "unit": { "type": "string" },
+          "min": { "type": "number" },
+          "avg": { "type": "number" },
+          "max": { "type": "number" },
+          "last": { "type": "number" },
+          "abnormal": { "type": "boolean" },
+          "flag": { "type": "string" },
+          "unreliable": { "type": "string" }
+        }
+      }
+    },
+    "timeline": {
+      "type": "array",
+      "description": "Windows events, alerts, game start/end, dumps, boot and T0 itself, oldest first.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["t_s", "source", "event"],
+        "properties": {
+          "t_s": { "type": "number" },
+          "source": { "enum": ["windows", "alert", "game", "dump", "monitor"] },
+          "event": { "type": "string" }
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "kind", "source", "summary"],
+        "properties": {
+          "id": { "$ref": "#/$defs/evidence_id" },
+          "kind": { "enum": ["fact", "observation"], "description": "fact: recorded by Windows, a dump or the sensors. observation: derived by a rule." },
+          "source": { "type": "string" },
+          "summary": { "type": "string" }
+        }
+      }
+    },
+    "events": {
+      "type": "array",
+      "description": "Relevant Windows events in the window, identical ones grouped.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["log", "provider", "event_id", "level", "kind", "count", "first_t_s", "last_t_s", "message"],
+        "properties": {
+          "log": { "type": "string" },
+          "provider": { "type": "string" },
+          "event_id": { "type": "integer" },
+          "level": { "type": "string" },
+          "kind": { "type": "string", "description": "bug_check, kernel_power_unexpected, unexpected_shutdown, planned_shutdown, whea_fatal, whea_corrected, gpu_tdr, gpu_driver_error, app_crash, app_hang, managed_crash, wer_report, storage_error, low_memory, other." },
+          "count": { "type": "integer", "minimum": 1 },
+          "first_t_s": { "type": "number" },
+          "last_t_s": { "type": "number" },
+          "message": { "type": "string", "description": "Neutral English description built from the event data." },
+          "message_localized": { "type": "string", "description": "Windows' own text of the first event, in the language of Windows, cut to 300 characters." },
+          "data": { "type": "object", "additionalProperties": { "type": "string" } }
+        }
+      }
+    },
+    "dumps": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["path", "kind", "created_t_s", "size_kb"],
+        "properties": {
+          "path": { "type": "string" },
+          "kind": { "enum": ["kernel_minidump", "kernel_full_dump", "live_kernel_report", "app_crash_dump"] },
+          "created_t_s": { "type": "number" },
+          "size_kb": { "type": "integer" },
+          "analysis": { "$ref": "#/$defs/dump_analysis" }
+        }
+      }
+    },
+    "alerts": {
+      "type": "array",
+      "description": "Pre-crash warnings the monitor showed in the window (default 30 min before T0 to 1 min after).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["t_s", "rule", "level", "title", "message"],
+        "properties": {
+          "t_s": { "type": "number" },
+          "rule": { "type": "string" },
+          "level": { "type": "string" },
+          "title": { "type": "string" },
+          "message": { "type": "string" },
+          "game": { "type": "string" }
+        }
+      }
+    },
+    "game_session": {
+      "type": "object",
+      "description": "The game run active at T0 (game session reports). Absent when no game was running.",
+      "additionalProperties": false,
+      "required": ["game", "id", "start_t_s", "findings"],
+      "properties": {
+        "game": { "type": "string" },
+        "id": { "type": "string" },
+        "start_t_s": { "type": "number" },
+        "end_t_s": { "type": "number" },
+        "duration_s": { "type": "number" },
+        "end_reason": { "enum": ["game-closed", "agent-stopped", "interrupted", "in-progress"] },
+        "avg_fps": { "type": "number" },
+        "low1_fps": { "type": "number" },
+        "stutters": { "type": "integer" },
+        "freeze_seconds": { "type": "integer" },
+        "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+        "report": { "type": "string" }
+      }
+    },
+    "last_stress_test": {
+      "type": "object",
+      "description": "The latest stress test within 30 days before T0. Absent when there was none.",
+      "additionalProperties": false,
+      "required": ["started_at", "days_before", "plan", "verdict", "findings"],
+      "properties": {
+        "started_at": { "$ref": "#/$defs/time" },
+        "days_before": { "type": "number" },
+        "plan": { "type": "string" },
+        "verdict": { "enum": ["Stable", "StableWithWarnings", "Unstable", "Overheating", "Incomplete"] },
+        "verdict_title": { "type": "string" },
+        "stop_reason": { "type": "string" },
+        "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
+        "report": { "type": "string" }
+      }
+    },
+    "system": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["gpus"],
+      "properties": {
+        "os": { "type": "string" },
+        "cpu": { "type": "string" },
+        "gpus": { "type": "array", "items": { "type": "string" } },
+        "ram_gb": { "type": "number" }
+      }
+    },
+    "history": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["same_type_last30_days", "all_last30_days"],
+      "properties": {
+        "same_type_last30_days": { "type": "integer", "minimum": 0 },
+        "all_last30_days": { "type": "integer", "minimum": 0 },
+        "previous_same_type": { "$ref": "#/$defs/time" }
+      }
+    },
+    "data_gaps": {
+      "type": "array",
+      "description": "What the monitor could not see. Missing data is unknown, not normal.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["what"],
+        "properties": {
+          "what": { "type": "string" },
+          "reason": { "type": "string" }
+        }
+      }
+    },
+    "metrics_window": {
+      "type": "object",
+      "description": "Thinned series of key sensors, columnar: t_s is shared by every series, series are aligned at the end (null = no reading).",
+      "additionalProperties": false,
+      "required": ["samples", "omitted_sensors", "t_s", "series"],
+      "properties": {
+        "from_t_s": { "type": "number" },
+        "samples": { "type": "integer" },
+        "step_s": { "type": "number" },
+        "omitted_sensors": { "type": "integer" },
+        "t_s": { "type": "array", "items": { "type": "number" } },
+        "series": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "label", "unit", "values"],
+            "properties": {
+              "id": { "type": "string" },
+              "label": { "type": "string" },
+              "unit": { "type": "string" },
+              "values": { "type": "array", "items": { "type": ["number", "null"] } }
+            }
+          }
+        }
+      }
+    },
+    "notes": { "type": "array", "items": { "type": "string" } },
+    "for_ai": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["answer_language", "instruction"],
+      "properties": {
+        "answer_language": { "type": "string" },
+        "instruction": { "type": "string" }
+      }
+    }
+  },
+  "$defs": {
+    "time": { "type": "string", "format": "date-time" },
+    "evidence_id": { "type": "string", "pattern": "^E[0-9]+$" },
+    "incident_type": {
+      "enum": ["bsod", "unexpected_shutdown", "system_freeze", "hw_error", "gpu_tdr", "app_crash", "app_hang", "monitor_stopped", "planned_shutdown", "user_marked", "unknown"]
+    },
+    "finding": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["level", "code", "text"],
+      "properties": {
+        "level": { "enum": ["info", "warning", "critical"] },
+        "code": { "type": "string" },
+        "text": { "type": "string" }
+      }
+    },
+    "hex": { "type": "string", "pattern": "^0x[0-9A-F]+$" },
+    "culprit": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["module", "is_windows_component", "address", "offset", "source"],
+      "properties": {
+        "module": { "type": "string" },
+        "description": { "type": "string" },
+        "is_windows_component": { "type": "boolean" },
+        "address": { "$ref": "#/$defs/hex" },
+        "offset": { "$ref": "#/$defs/hex" },
+        "source": { "type": "string" },
+        "installed_file": { "type": "string" },
+        "installed_version": { "type": "string" },
+        "installed_company": { "type": "string" }
+      }
+    },
+    "dump_analysis": {
+      "type": "object",
+      "description": "Read from the kernel dump file itself, without a debugger or symbols.",
+      "additionalProperties": false,
+      "required": ["dump_type", "bug_check_code", "bug_check_code_text", "bug_check_name", "parameters", "os_build", "processors", "loaded_modules", "stack_drivers", "limitations"],
+      "properties": {
+        "dump_type": { "type": "string" },
+        "bug_check_code": { "type": "integer" },
+        "bug_check_code_text": { "type": "string", "pattern": "^0x[0-9A-F]{8}$" },
+        "bug_check_name": { "type": "string" },
+        "parameters": { "type": "array", "items": { "$ref": "#/$defs/hex" }, "maxItems": 4 },
+        "crash_time": { "$ref": "#/$defs/time" },
+        "os_build": { "type": "integer" },
+        "processors": { "type": "integer" },
+        "loaded_modules": { "type": "integer" },
+        "faulting_module": { "$ref": "#/$defs/culprit" },
+        "stack_drivers": { "type": "array", "items": { "$ref": "#/$defs/culprit" } },
+        "limitations": { "type": "array", "items": { "type": "string" } }
+      }
+    }
+  }
+}

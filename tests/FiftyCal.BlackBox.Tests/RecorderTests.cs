@@ -49,7 +49,7 @@ public sealed class RecorderTests : IDisposable
         Assert.Contains("Kernel-Power 41", md);
         Assert.Contains("thermal", md, StringComparison.OrdinalIgnoreCase); // GPU reached ~89.7 °C
         Assert.True(File.Exists(files.JsonPath));
-        Assert.Contains("\"type\": \"PowerLossOrHardReset\"", File.ReadAllText(files.JsonPath));
+        Assert.Contains("\"type\": \"unexpected_shutdown\"", File.ReadAllText(files.JsonPath));
         crashed.Dispose();
     }
 
