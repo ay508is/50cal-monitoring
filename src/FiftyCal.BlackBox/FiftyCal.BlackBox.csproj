@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Black box ("flight recorder"): keeps the last minutes of metrics in memory and on disk,
+    and when something goes wrong correlates them with Windows Event Log and crash dumps.
+    Targets plain net8.0 so analysis and tests run anywhere; Windows-only parts are
+    marked [SupportedOSPlatform("windows")].
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>FiftyCal.BlackBox</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FiftyCal.Core\FiftyCal.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="System.Diagnostics.EventLog" Version="8.0.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FiftyCal.BlackBox.Tests" />
+  </ItemGroup>
+
+</Project>

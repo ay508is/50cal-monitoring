@@ -1,0 +1,62 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FiftyCal.Dashboard.Controls"
+             xmlns:v="using:FiftyCal.Dashboard.Views"
+             xmlns:local="using:FiftyCal.Dashboard"
+             x:Class="FiftyCal.Dashboard.Views.CpuPage">
+  <StackPanel Spacing="16">
+    <StackPanel Orientation="Horizontal" Spacing="10">
+      <c:StrokeIcon Data="{StaticResource Icon.Cpu}" Width="20" Height="20" Foreground="{StaticResource AccentBrush}" />
+      <TextBlock Text="{Binding CpuName}" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+    </StackPanel>
+    <UniformGrid Columns="4">
+      <v:MetricTile DataContext="{Binding CpuLoad}" Margin="0,0,12,0" />
+      <v:MetricTile DataContext="{Binding CpuTemp}" Margin="0,0,12,0" />
+      <v:MetricTile DataContext="{Binding CpuClock}" Margin="0,0,12,0" />
+      <v:MetricTile DataContext="{Binding CpuPower}" />
+    </UniformGrid>
+    <UniformGrid Columns="2">
+      <Border Classes="card" Height="240" Margin="0,0,12,12">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="cardTitle" Text="Загрузка, %" />
+            <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding CpuLoad.Text}" />
+          </Grid>
+          <c:LineChart Grid.Row="1" Margin="0,10,0,0" Series="{Binding CpuLoadSeries}" Revision="{Binding Revision}"
+                       WindowSeconds="{Binding ChartWindowSeconds}" YMax="100" YMin="0" />
+        </Grid>
+      </Border>
+      <Border Classes="card" Height="240" Margin="0,0,0,12">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="cardTitle" Text="Температура, °C" />
+            <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding CpuTemp.Text}" />
+          </Grid>
+          <c:LineChart Grid.Row="1" Margin="0,10,0,0" Series="{Binding CpuTempSeries}" Revision="{Binding Revision}"
+                       WindowSeconds="{Binding ChartWindowSeconds}" YMax="110" YMin="20" />
+        </Grid>
+      </Border>
+      <Border Classes="card" Height="240" Margin="0,0,12,0">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="cardTitle" Text="Частота, МГц" />
+            <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding CpuClock.Text}" />
+          </Grid>
+          <c:LineChart Grid.Row="1" Margin="0,10,0,0" Series="{Binding CpuClockSeries}" Revision="{Binding Revision}"
+                       WindowSeconds="{Binding ChartWindowSeconds}"  YMin="0" />
+        </Grid>
+      </Border>
+      <Border Classes="card" Height="240" Margin="0">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="cardTitle" Text="Мощность, Вт" />
+            <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding CpuPower.Text}" />
+          </Grid>
+          <c:LineChart Grid.Row="1" Margin="0,10,0,0" Series="{Binding CpuPowerSeries}" Revision="{Binding Revision}"
+                       WindowSeconds="{Binding ChartWindowSeconds}"  YMin="0" />
+        </Grid>
+      </Border>
+    </UniformGrid>
+    <TextBlock Classes="dim" Text="{Binding FansText}" IsVisible="{Binding FansText, Converter={x:Static local:Converters.NotEmpty}}" />
+  </StackPanel>
+</UserControl>

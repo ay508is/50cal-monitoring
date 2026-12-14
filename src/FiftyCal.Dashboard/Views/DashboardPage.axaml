@@ -1,0 +1,247 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FiftyCal.Dashboard.Controls"
+             xmlns:v="using:FiftyCal.Dashboard.Views"
+             xmlns:local="using:FiftyCal.Dashboard"
+             x:Class="FiftyCal.Dashboard.Views.DashboardPage">
+  <StackPanel Spacing="16">
+
+    <!-- Статусы: как Online / Warning / Critical / Users в ките -->
+    <UniformGrid Columns="4" Height="104">
+      <Border Classes="card" Margin="0,0,12,0" Padding="0" ClipToBounds="True">
+        <Panel>
+          <c:LineChart Series="{Binding OkSpark}" Revision="{Binding Revision}" WindowSeconds="120" ShowAxes="False" ShowDot="False" YMax="100"
+                       Height="46" VerticalAlignment="Bottom" Opacity="0.55" />
+          <StackPanel Margin="16,13" Spacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:StrokeIcon Data="{StaticResource Icon.Check}" Width="16" Height="16" />
+              <TextBlock Text="В норме" FontSize="13" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Ellipse Classes="dot" Fill="{StaticResource OkBrush}" />
+              <TextBlock Classes="big" Text="{Binding OkCount}" />
+            </StackPanel>
+          </StackPanel>
+        </Panel>
+      </Border>
+      <Border Classes="card" Margin="0,0,12,0" Padding="0" ClipToBounds="True">
+        <Panel>
+          <c:LineChart Series="{Binding WarnSpark}" Revision="{Binding Revision}" WindowSeconds="120" ShowAxes="False" ShowDot="False" YMin="40" YMax="110"
+                       Height="46" VerticalAlignment="Bottom" Opacity="0.55" />
+          <StackPanel Margin="16,13" Spacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:StrokeIcon Data="{StaticResource Icon.Alert}" Width="16" Height="16" Foreground="{StaticResource WarnBrush}" />
+              <TextBlock Text="Внимание" FontSize="13" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Ellipse Classes="dot" Fill="{StaticResource WarnBrush}" />
+              <TextBlock Classes="big" Text="{Binding WarnCount}" />
+            </StackPanel>
+          </StackPanel>
+        </Panel>
+      </Border>
+      <Border Classes="card" Margin="0,0,12,0" Padding="0" ClipToBounds="True">
+        <Panel>
+          <c:LineChart Series="{Binding CritSpark}" Revision="{Binding Revision}" WindowSeconds="120" ShowAxes="False" ShowDot="False" YMin="40" YMax="120"
+                       Height="46" VerticalAlignment="Bottom" Opacity="0.55" />
+          <StackPanel Margin="16,13" Spacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:StrokeIcon Data="{StaticResource Icon.Activity}" Width="16" Height="16" Foreground="{StaticResource CritBrush}" />
+              <TextBlock Text="Критично" FontSize="13" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Ellipse Classes="dot" Fill="{StaticResource CritBrush}" />
+              <TextBlock Classes="big" Text="{Binding CritCount}" />
+            </StackPanel>
+          </StackPanel>
+        </Panel>
+      </Border>
+      <Border Classes="card" Padding="0" ClipToBounds="True">
+        <Panel>
+          <c:LineChart Series="{Binding FpsSeries}" Revision="{Binding Revision}" WindowSeconds="120" ShowAxes="False" ShowDot="False"
+                       Height="46" VerticalAlignment="Bottom" Opacity="0.55" />
+          <StackPanel Margin="16,13" Spacing="8">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:StrokeIcon Data="{StaticResource Icon.Gamepad}" Width="16" Height="16" />
+              <TextBlock Text="{Binding GameName}" FontSize="13" TextTrimming="CharacterEllipsis" MaxWidth="200" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal">
+              <TextBlock Classes="big" Text="{Binding Fps.Text}" Foreground="{Binding Fps.ValueBrush}" />
+              <TextBlock Classes="unit" Text="FPS" />
+            </StackPanel>
+          </StackPanel>
+        </Panel>
+      </Border>
+    </UniformGrid>
+
+    <!-- Нагрузка системы + кольца -->
+    <Grid ColumnDefinitions="*,320" Height="270">
+      <Border Classes="card" Margin="0,0,12,0">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="16">
+              <TextBlock Classes="cardTitle" Text="Нагрузка системы" />
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <Rectangle Width="14" Height="3" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center" />
+                <TextBlock Classes="dim" Text="CPU" />
+                <Rectangle Width="14" Height="3" Fill="{StaticResource SteelBrush}" VerticalAlignment="Center" Margin="10,0,0,0" />
+                <TextBlock Classes="dim" Text="GPU" />
+              </StackPanel>
+            </StackPanel>
+            <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding SystemLoadText}" />
+          </Grid>
+          <c:LineChart Grid.Row="1" Margin="0,10,0,0" Series="{Binding SystemLoadSeries}" Revision="{Binding Revision}"
+                       WindowSeconds="{Binding ChartWindowSeconds}" YMax="100" />
+        </Grid>
+      </Border>
+      <Border Grid.Column="1" Classes="card">
+        <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,*">
+          <TextBlock Classes="cardTitle" Text="Загрузка" Grid.ColumnSpan="2" />
+          <c:RingGauge Grid.Row="1" Value="{Binding CpuLoad.Value}" Margin="4,12" />
+          <c:RingGauge Grid.Row="1" Grid.Column="1" Value="{Binding GpuLoad.Value}" Margin="4,12" StartColor="#C8742E" EndColor="#FFD3A8" />
+          <TextBlock Grid.Row="2" Text="CPU" HorizontalAlignment="Center" Classes="dim" FontSize="13" />
+          <TextBlock Grid.Row="2" Grid.Column="1" Text="GPU" HorizontalAlignment="Center" Classes="dim" FontSize="13" />
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Тренды: температуры, FPS, сеть -->
+    <Grid ColumnDefinitions="*,*,*" Height="170">
+      <Border Classes="card" Margin="0,0,12,0">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="cardTitle" Text="Температуры" />
+            <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding TempTrendText}" />
+          </Grid>
+          <c:LineChart Grid.Row="1" Margin="0,8,0,0" Series="{Binding TempSeries}" Revision="{Binding Revision}"
+                       WindowSeconds="{Binding ChartWindowSeconds}" ShowAxes="False" YMin="30" YMax="105" />
+        </Grid>
+      </Border>
+      <Border Grid.Column="1" Classes="card" Margin="0,0,12,0">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <TextBlock Classes="cardTitle" Text="FPS" />
+              <TextBlock Classes="dim" VerticalAlignment="Center">
+                <Run Text="1% low" />
+                <Run Text="{Binding Low1.Text}" />
+                <Run Text=" · кадр" />
+                <Run Text="{Binding FrameTime.Text}" />
+                <Run Text="мс" />
+              </TextBlock>
+            </StackPanel>
+            <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding Fps.Text}" />
+          </Grid>
+          <c:LineChart Grid.Row="1" Margin="0,8,0,0" Series="{Binding FpsSeries}" Revision="{Binding Revision}"
+                       WindowSeconds="{Binding ChartWindowSeconds}" ShowAxes="False" />
+        </Grid>
+      </Border>
+      <Border Grid.Column="2" Classes="card">
+        <Grid RowDefinitions="Auto,*" ColumnDefinitions="Auto,*">
+          <TextBlock Classes="cardTitle" Text="Сеть" Grid.ColumnSpan="2" />
+          <StackPanel Grid.Row="1" Spacing="10" VerticalAlignment="Center" Margin="0,0,12,0">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:StrokeIcon Data="{StaticResource Icon.ArrowDown}" Foreground="{StaticResource AccentBrush}" Width="16" Height="16" />
+              <TextBlock Text="{Binding NetDownText}" FontSize="15" FontWeight="SemiBold" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:StrokeIcon Data="{StaticResource Icon.ArrowUp}" Foreground="{StaticResource SteelBrush}" Width="16" Height="16" />
+              <TextBlock Text="{Binding NetUpText}" FontSize="15" FontWeight="SemiBold" />
+            </StackPanel>
+          </StackPanel>
+          <c:BarChart Grid.Row="1" Grid.Column="1" History="{Binding NetDownH}" Revision="{Binding Revision}" Bars="22" Margin="0,18,0,4" />
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Датчики -->
+    <TextBlock Classes="section" Text="ДАТЧИКИ" Margin="2,6,0,-4" />
+    <UniformGrid Columns="4">
+      <v:MetricTile DataContext="{Binding CpuTemp}" Margin="0,0,12,12" />
+      <v:MetricTile DataContext="{Binding CpuClock}" Margin="0,0,12,12" />
+      <v:MetricTile DataContext="{Binding CpuPower}" Margin="0,0,12,12" />
+      <v:MetricTile DataContext="{Binding Ram}" Margin="0,0,0,12" />
+      <v:MetricTile DataContext="{Binding GpuTemp}" Margin="0,0,12,0" />
+      <v:MetricTile DataContext="{Binding GpuClock}" Margin="0,0,12,0" />
+      <v:MetricTile DataContext="{Binding GpuPower}" Margin="0,0,12,0" />
+      <v:MetricTile DataContext="{Binding Vram}" />
+    </UniformGrid>
+
+    <!-- События + батарея и диски -->
+    <Grid ColumnDefinitions="*,360">
+      <Border Classes="card" Margin="0,0,12,0" VerticalAlignment="Top">
+        <StackPanel>
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="cardTitle" Text="События" />
+            <Button Grid.Column="1" Classes="ghost" Padding="8,3" Command="{Binding NavigateCommand}" CommandParameter="reports">
+              <StackPanel Orientation="Horizontal" Spacing="4">
+                <TextBlock Text="Все сбои" FontSize="12" Foreground="{StaticResource TextDimBrush}" />
+                <c:StrokeIcon Data="{StaticResource Icon.ChevronRight}" Width="14" Height="14" />
+              </StackPanel>
+            </Button>
+          </Grid>
+          <Grid ColumnDefinitions="110,120,*" Margin="0,10,0,6">
+            <TextBlock Classes="dim" Text="Время" />
+            <TextBlock Grid.Column="1" Classes="dim" Text="Статус" />
+            <TextBlock Grid.Column="2" Classes="dim" Text="Описание" />
+          </Grid>
+          <TextBlock Classes="dim" Text="Пока ничего не произошло" Margin="0,8"
+                     IsVisible="{Binding !Events.Count}" />
+          <ItemsControl ItemsSource="{Binding RecentEvents}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Border BorderBrush="{StaticResource LineBrush}" BorderThickness="0,1,0,0" Padding="0,9">
+                  <Grid ColumnDefinitions="110,120,*,Auto">
+                    <TextBlock Text="{Binding TimeText}" FontSize="13" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                      <Ellipse Classes="dot" Fill="{Binding LevelBrush}" />
+                      <TextBlock Text="{Binding LevelText}" FontSize="13" />
+                    </StackPanel>
+                    <StackPanel Grid.Column="2" Margin="0,0,8,0">
+                      <TextBlock Text="{Binding Title}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                      <TextBlock Classes="dim" Text="{Binding Detail}" TextTrimming="CharacterEllipsis"
+                                 IsVisible="{Binding Detail, Converter={x:Static local:Converters.NotEmpty}}" />
+                    </StackPanel>
+                    <Button Grid.Column="3" Classes="ghost" Padding="4" IsVisible="{Binding CanOpen}"
+                            Command="{Binding OpenCommand}" CommandParameter="{Binding OpenArgument}" ToolTip.Tip="Открыть отчёт">
+                      <c:StrokeIcon Data="{StaticResource Icon.ChevronRight}" Width="16" Height="16" />
+                    </Button>
+                  </Grid>
+                </Border>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <StackPanel Grid.Column="1" Spacing="12">
+        <Panel IsVisible="{Binding HasBattery}">
+          <v:MetricTile DataContext="{Binding Battery}" />
+        </Panel>
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:StrokeIcon Data="{StaticResource Icon.Disk}" Width="16" Height="16" />
+              <TextBlock Classes="cardTitle" Text="Накопители" />
+            </StackPanel>
+            <TextBlock Classes="dim" Text="Нет данных о дисках" IsVisible="{Binding !HasDisks}" />
+            <ItemsControl ItemsSource="{Binding Disks}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" Margin="0,4,0,8">
+                    <TextBlock Text="{Binding Name}" FontSize="13" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Text="{Binding TempText}" Foreground="{Binding TempBrush}" FontSize="13" FontWeight="SemiBold" Margin="8,0,0,0" />
+                    <Grid Grid.Row="1" Grid.ColumnSpan="2" ColumnDefinitions="*,Auto" Margin="0,6,0,0">
+                      <ProgressBar Classes="thin" Maximum="100" Value="{Binding UsedPercent}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="dim" Text="{Binding UsedText}" Margin="10,0,0,0" />
+                    </Grid>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
+  </StackPanel>
+</UserControl>

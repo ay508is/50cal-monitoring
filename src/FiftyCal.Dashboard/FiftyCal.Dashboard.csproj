@@ -1,0 +1,37 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Bullet Monitor: главное окно 50cal. Показывает текущие показания датчиков, графики, FPS игры и отчёты чёрного ящика.
+    Сам датчики не опрашивает: данные берёт у агента (службы) по тому же named pipe FiftyCal.Live, что и оверлей.
+    Avalonia (XAML как в WPF) выбрана, чтобы окно собиралось и проверялось скриншотом и на Linux/CI, а не только на Windows.
+  -->
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>FiftyCal.Dashboard</RootNamespace>
+    <AssemblyName>FiftyCal.Dashboard</AssemblyName>
+    <Product>Bullet Monitor</Product>
+    <ApplicationIcon>Assets\bullet.ico</ApplicationIcon>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <BuiltInComInteropSupport>true</BuiltInComInteropSupport>
+    <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+  </PropertyGroup>
+  <ItemGroup>
+    <AvaloniaResource Include="Assets\**" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FiftyCal.Core\FiftyCal.Core.csproj" />
+    <ProjectReference Include="..\FiftyCal.Sessions\FiftyCal.Sessions.csproj" />
+    <ProjectReference Include="..\FiftyCal.Stress\FiftyCal.Stress.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="FiftyCal.Dashboard.Tests" />
+  </ItemGroup>
+</Project>

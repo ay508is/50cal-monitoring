@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FiftyCal.Dashboard.Controls"
+             xmlns:v="using:FiftyCal.Dashboard.Views"
+             xmlns:local="using:FiftyCal.Dashboard"
+             x:Class="FiftyCal.Dashboard.Views.NetworkPage">
+  <StackPanel Spacing="16">
+    <UniformGrid Columns="3" Height="130">
+      <Border Classes="card" Margin="0,0,12,0">
+        <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <c:StrokeIcon Data="{StaticResource Icon.ArrowDown}" Foreground="{StaticResource AccentBrush}" Width="18" Height="18" />
+            <TextBlock Text="Приём" FontSize="13" Foreground="{StaticResource TextDimBrush}" />
+          </StackPanel>
+          <TextBlock Classes="huge" Text="{Binding NetDownText}" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card" Margin="0,0,12,0">
+        <StackPanel Spacing="10">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <c:StrokeIcon Data="{StaticResource Icon.ArrowUp}" Foreground="{StaticResource SteelBrush}" Width="18" Height="18" />
+            <TextBlock Text="Отдача" FontSize="13" Foreground="{StaticResource TextDimBrush}" />
+          </StackPanel>
+          <TextBlock Classes="huge" Text="{Binding NetUpText}" />
+        </StackPanel>
+      </Border>
+      <Border Classes="card">
+        <Grid RowDefinitions="Auto,*">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <c:StrokeIcon Data="{StaticResource Icon.Network}" Width="18" Height="18" />
+            <TextBlock Text="{Binding NetAdapter}" FontSize="13" Foreground="{StaticResource TextDimBrush}" TextTrimming="CharacterEllipsis" />
+          </StackPanel>
+          <c:BarChart Grid.Row="1" History="{Binding NetDownH}" Revision="{Binding Revision}" Bars="40" Margin="0,10,0,0" />
+        </Grid>
+      </Border>
+    </UniformGrid>
+      <Border Classes="card" Height="340">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="cardTitle" Text="Скорость, МБ/с (приём и отдача)" />
+            <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding NetDownText}" />
+          </Grid>
+          <c:LineChart Grid.Row="1" Margin="0,10,0,0" Series="{Binding NetSeries}" Revision="{Binding Revision}"
+                       WindowSeconds="{Binding ChartWindowSeconds}" Height="NaN" YMin="0" />
+        </Grid>
+      </Border>
+    <TextBlock Classes="dim" TextWrapping="Wrap"
+               Text="Скорость считается по всем активным сетевым адаптерам (кроме виртуальных петель и туннелей). Сеть меряет само окно, служба для этого не нужна." />
+  </StackPanel>
+</UserControl>

@@ -1,0 +1,263 @@
+using System.Text.Json;
+using FiftyCal.Core.Models;
+using FiftyCal.Sessions;
+
+namespace FiftyCal.Sessions.Tests;
+
+public sealed class SessionTests : IDisposable
+{
+    private readonly string _dir = Path.Combine(Path.GetTempPath(), "fiftycal-sessions-" + Guid.NewGuid().ToString("N"));
+    private static readonly DateTimeOffset T0 = new(2026, 12, 14, 18, 0, 0, TimeSpan.Zero);
+    private DateTimeOffset _now = T0;
+
+    private SessionOptions Options() => new() { DataDirectory = _dir, FallbackDataDirectory = _dir };
+
+    internal static MetricSample Sample(DateTimeOffset t, string? game, float? fps, float cpuTemp = 80, float cpuClock = 4600,
+        float gpuTemp = 75, float gpuClock = 2200, float gpuLoad = 95, float vramMb = 6000, float stutters = 0)
+    {
+        var r = new List<SensorReading>
+        {
+            new("Cpu", "AMD Ryzen 9 8940HX", "Load", "CPU Total", "/cpu/load/0", 45, "%"),
+            new("Cpu", "AMD Ryzen 9 8940HX", "Temperature", "Core (Tctl/Tdie)", "/cpu/temp/0", cpuTemp, "°C"),
+            new("Cpu", "AMD Ryzen 9 8940HX", "Clock", "Cores (Average)", "/cpu/clock/avg", cpuClock, "MHz"),
+            new("GpuNvidia", "RTX 5070 Laptop", "Load", "GPU Core", "/gpu/load/0", gpuLoad, "%"),
+            new("GpuNvidia", "RTX 5070 Laptop", "Temperature", "GPU Core", "/gpu/temp/0", gpuTemp, "°C"),
+            new("GpuNvidia", "RTX 5070 Laptop", "Clock", "GPU Core", "/gpu/clock/0", gpuClock, "MHz"),
+            new("GpuNvidia", "RTX 5070 Laptop", "SmallData", "GPU Memory Used", "/gpu/smalldata/1", vramMb, "MB"),
+            new("GpuNvidia", "RTX 5070 Laptop", "SmallData", "GPU Memory Total", "/gpu/smalldata/2", 8151, "MB"),
+            new("Memory", "Generic Memory", "Data", "Memory Used", "/ram/data/0", 18, "GB"),
+            new("Memory", "Generic Memory", "Data", "Memory Available", "/ram/data/1", 13, "GB"),
+        };
+        if (game is not null)
+        {
+            var id = "/fps/" + game.ToLowerInvariant();
+            r.Add(new("Game", game, "Fps", "FPS", id + "/fps", fps, "FPS"));
+            r.Add(new("Game", game, "Fps", "FPS 1% low", id + "/low1", fps * 0.7f, "FPS"));
+            r.Add(new("Game", game, "Stutter", "Stutters", id + "/stutters", stutters, "count"));
+        }
+        return new MetricSample(t, r);
+    }
+
+    /// <summary>Plays <paramref name="seconds"/> of a game at ~fps, with frames fed like PresentMon would.</summary>
+    private void Play(GameSessionRecorder rec, string game, int seconds, double fps, Func<int, (float CpuTemp, float CpuClock)>? cpu = null, int hitchEvery = 0)
+    {
+        for (var i = 0; i < seconds; i++)
+        {
+            _now = _now.AddSeconds(1);
+            var n = (int)fps;
+            for (var k = 0; k < n; k++)
+                rec.OnFrame(game, 100, hitchEvery > 0 && (i * n + k) % hitchEvery == 0 ? 120 : 1000 / fps);
+            var (ct, cc) = cpu?.Invoke(i) ?? (80f, 4600f);
+            Write(rec, Sample(_now, game, (float)fps, ct, cc));
+        }
+    }
+
+    private static void Write(GameSessionRecorder rec, MetricSample sample) => rec.WriteAsync(sample, default).AsTask().GetAwaiter().GetResult();
+
+    private void Idle(GameSessionRecorder rec, int seconds)
+    {
+        for (var i = 0; i < seconds; i++)
+        {
+            _now = _now.AddSeconds(1);
+            Write(rec, Sample(_now, null, null));
+        }
+    }
+
+    private GameSessionRecorder Recorder()
+    {
+        var rec = new GameSessionRecorder(Options(), utcNow: () => _now);
+        rec.Start();
+        return rec;
+    }
+
+    [Fact]
+    public void Histogram_percentiles_match_exact_values()
+    {
+        var h = new FrameHistogram();
+        var all = new List<double>();
+        var rnd = new Random(1);
+        for (var i = 0; i < 10_000; i++)
+        {
+            var ms = 6 + rnd.NextDouble() * 4 + (i % 200 == 0 ? 30 : 0) + (i == 5000 ? 400 : 0);
+            h.Add(ms);
+            all.Add(ms);
+        }
+        all.Sort();
+        double Exact(double p) => all[(int)Math.Ceiling(p * all.Count) - 1];
+        Assert.InRange(h.Percentile(0.5)!.Value, Exact(0.5) - 0.1, Exact(0.5) + 0.1);
+        Assert.InRange(h.Percentile(0.99)!.Value, Exact(0.99) - 0.1, Exact(0.99) + 0.1);
+        Assert.Equal(all[^1], h.Percentile(1.0)!.Value, 6);
+        Assert.Equal(all.Count(x => x > 30), h.CountAbove(30));
+        Assert.Equal(all.Count * 1000 / all.Sum(), h.AvgFps!.Value, 3);
+    }
+
+    [Fact]
+    public void Game_run_becomes_a_report_with_lows_and_files()
+    {
+        var rec = Recorder();
+        GameSession? saved = null;
+        rec.SessionSaved += (s, _) => saved = s;
+        Idle(rec, 5);
+        Play(rec, "Game.exe", 120, 100, hitchEvery: 500);
+        Assert.Null(saved);
+        Idle(rec, 25); // past EndAfter (20 s)
+
+        Assert.NotNull(saved);
+        var s = saved!;
+        Assert.Equal("Game.exe", s.Game);
+        Assert.Equal(EndReasons.GameClosed, s.EndReason);
+        Assert.InRange(s.DurationSeconds, 118, 120);
+        Assert.Equal("frames", s.Frames.Source);
+        Assert.Equal(12_000, s.Frames.Frames);
+        Assert.InRange(s.Frames.AvgFps!.Value, 90, 100);
+        Assert.InRange(s.Frames.Low1Fps!.Value, 99, 101); // 24 hitches in 12 000 frames = 0.2% < 1%
+        Assert.InRange(s.Frames.Low01Fps!.Value, 8, 9);   // 1000 / 120 ms
+        Assert.Equal(24, s.Frames.Hitches100Ms);
+        Assert.Equal("AMD Ryzen 9 8940HX", s.CpuName);
+        Assert.Null(s.Comparison);
+        Assert.Contains(s.Findings, f => f.Code == "gpu-bound");
+
+        var dir = Path.Combine(_dir, "Game");
+        Assert.True(File.Exists(Path.Combine(dir, s.Id + ".json")));
+        var md = File.ReadAllText(Path.Combine(dir, s.Id + ".md"));
+        Assert.Contains("## Findings", md);
+        Assert.Contains("## For the AI", md);
+        Assert.Contains("| Average FPS |", md);
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(_dir, SessionStore.ActiveFolder)));
+
+        var roundTrip = JsonSerializer.Deserialize<GameSession>(File.ReadAllText(Path.Combine(dir, s.Id + ".json")), GameSession.Json)!;
+        Assert.Equal(s.Frames.Low1Fps, roundTrip.Frames.Low1Fps);
+        Assert.Single(SessionStore.Scan([_dir]));
+    }
+
+    [Fact]
+    public void Short_runs_are_not_saved()
+    {
+        var rec = Recorder();
+        Play(rec, "Launcher.exe", 30, 60);
+        Idle(rec, 25);
+        Assert.Empty(SessionStore.Scan([_dir]));
+    }
+
+    [Fact]
+    public void Thermal_throttling_and_slowdown_vs_previous_runs_are_explained()
+    {
+        var rec = Recorder();
+        // Three normal runs.
+        for (var run = 0; run < 3; run++)
+        {
+            Play(rec, "Game.exe", 120, 100);
+            Idle(rec, 25);
+        }
+        // Hot run: CPU at 100 °C half the time with clocks down 25 %, FPS lower.
+        GameSession? hot = null;
+        rec.SessionSaved += (s, _) => hot = s;
+        Play(rec, "Game.exe", 120, 80, i => i % 2 == 0 ? (100f, 3450f) : (80f, 4600f));
+        Idle(rec, 25);
+
+        Assert.NotNull(hot);
+        var c = hot!.Comparison!;
+        Assert.Equal(3, c.PreviousRuns);
+        Assert.InRange(c.AvgFpsChangePercent!.Value, -21, -19);
+        var codes = hot.Findings.Select(f => f.Code).ToList();
+        Assert.Contains("cpu-thermal-throttling", codes);
+        Assert.Contains("slower-than-before", codes);
+        var slower = hot.Findings.Single(f => f.Code == "slower-than-before");
+        Assert.Contains("CPU max temperature 100", slower.Text);
+        Assert.Contains("CPU clock", slower.Text);
+        Assert.All(hot.Findings, f => Assert.False(string.IsNullOrWhiteSpace(f.TextRu)));
+        Assert.Equal(4, SessionStore.Scan([_dir]).Count);
+    }
+
+    [Fact]
+    public void Freeze_keeps_the_session_and_is_reported()
+    {
+        var rec = Recorder();
+        GameSession? saved = null;
+        rec.SessionSaved += (s, _) => saved = s;
+        Play(rec, "Game.exe", 90, 60);
+        // Game alive but no frames: FPS tracker reports 0 for up to a minute.
+        for (var i = 0; i < 12; i++)
+        {
+            _now = _now.AddSeconds(1);
+            Write(rec, Sample(_now, "Game.exe", 0));
+        }
+        Play(rec, "Game.exe", 30, 60);
+        rec.Stop();
+
+        Assert.NotNull(saved);
+        Assert.Equal(EndReasons.AgentStopped, saved!.EndReason);
+        Assert.Equal(12, saved.Frames.LongestFreezeSeconds);
+        Assert.Contains(saved.Findings, f => f.Code == "freeze");
+    }
+
+    [Fact]
+    public void Checkpoint_left_by_a_crash_becomes_an_interrupted_report()
+    {
+        var rec = Recorder();
+        Play(rec, "Game.exe", 150, 100); // checkpoints at 60 s and 120 s
+        Assert.Single(Directory.EnumerateFiles(Path.Combine(_dir, SessionStore.ActiveFolder)));
+        // In-progress run is visible to Bullet Monitor.
+        Assert.True(SessionStore.Scan([_dir]).Single().IsInProgress);
+
+        // BSOD: the agent never calls Stop. Next boot:
+        var after = new GameSessionRecorder(Options(), utcNow: () => _now);
+        GameSession? saved = null;
+        after.SessionSaved += (s, _) => saved = s;
+        after.Start();
+
+        Assert.NotNull(saved);
+        Assert.Equal(EndReasons.Interrupted, saved!.EndReason);
+        Assert.Equal("critical", saved.Findings[0].Severity);
+        Assert.Equal("ended-unexpectedly", saved.Findings[0].Code);
+        Assert.Empty(Directory.EnumerateFiles(Path.Combine(_dir, SessionStore.ActiveFolder)));
+        Assert.False(SessionStore.Scan([_dir]).Single().IsInProgress);
+    }
+
+    [Fact]
+    public void Without_frame_feed_uses_per_second_values()
+    {
+        var rec = Recorder();
+        for (var i = 0; i < 90; i++)
+        {
+            _now = _now.AddSeconds(1);
+            Write(rec, Sample(_now, "Game.exe", 60, stutters: 1));
+        }
+        GameSession? saved = null;
+        rec.SessionSaved += (s, _) => saved = s;
+        rec.Stop();
+        Assert.Equal("per-second", saved!.Frames.Source);
+        Assert.Equal(60, saved.Frames.AvgFps);
+        Assert.Equal(42, saved.Frames.Low1Fps);
+        Assert.Equal(90, saved.Frames.Stutters);
+    }
+
+    [Fact]
+    public void Other_game_does_not_end_or_mix_into_the_session()
+    {
+        var rec = Recorder();
+        GameSession? saved = null;
+        rec.SessionSaved += (s, _) => saved = s;
+        Play(rec, "Game.exe", 70, 100);
+        for (var i = 0; i < 200; i++) rec.OnFrame("Other.exe", 7, 5);
+        Play(rec, "Game.exe", 10, 100);
+        rec.Stop();
+        Assert.Equal(8_000, saved!.Frames.Frames);
+    }
+
+    [Fact]
+    public void Prune_keeps_newest()
+    {
+        var store = new SessionStore(_dir);
+        for (var i = 0; i < 5; i++)
+            store.Save(new GameSession { Id = $"2026121{i}-120000-Game", Game = "Game.exe", Start = T0.AddDays(i), End = T0.AddDays(i).AddHours(1) });
+        store.Prune("Game.exe", 2);
+        Assert.Equal(["20261214-120000-Game", "20261213-120000-Game"], store.LoadGame("Game.exe").Select(s => s.Id));
+        Assert.Equal(2, Directory.EnumerateFiles(store.GameFolder("Game.exe"), "*.md").Count());
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_dir, true); } catch (IOException) { }
+    }
+}

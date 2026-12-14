@@ -1,0 +1,46 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+  <!-- Фоновая служба: опрашивает сенсоры и пишет логи. Запускается как консоль (для разработки) или как Windows Service. -->
+  <PropertyGroup>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <RootNamespace>FiftyCal.Agent</RootNamespace>
+    <AssemblyName>FiftyCal.Agent</AssemblyName>
+    <OutputType>Exe</OutputType>
+    <UserSecretsId>fiftycal-agent</UserSecretsId>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Extensions.Hosting" Version="8.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Hosting.WindowsServices" Version="8.0.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FiftyCal.Core\FiftyCal.Core.csproj" />
+    <ProjectReference Include="..\FiftyCal.Sensors\FiftyCal.Sensors.csproj" />
+    <ProjectReference Include="..\FiftyCal.BlackBox\FiftyCal.BlackBox.csproj" />
+    <ProjectReference Include="..\FiftyCal.Fps\FiftyCal.Fps.csproj" />
+    <ProjectReference Include="..\FiftyCal.Sessions\FiftyCal.Sessions.csproj" />
+  </ItemGroup>
+
+  <!--
+    PresentMon (Intel, MIT license, https://github.com/GameTechDev/PresentMon) for FPS capture.
+    Downloaded once from the official GitHub release into .tools/ (not committed), checked by SHA-256,
+    and copied next to the agent as tools\PresentMon\PresentMon.exe. Build with -p:FetchPresentMon=false to skip.
+  -->
+  <PropertyGroup>
+    <PresentMonVersion>2.6.1</PresentMonVersion>
+    <PresentMonSha256>809C339627136CB618B1C702A330045614D90BED42A9A4C74F0D817D8142845A</PresentMonSha256>
+    <PresentMonUrl>https://github.com/GameTechDev/PresentMon/releases/download/v$(PresentMonVersion)/PresentMon-$(PresentMonVersion)-x64.exe</PresentMonUrl>
+    <PresentMonCacheDir>$(MSBuildThisFileDirectory)..\..\.tools\PresentMon-$(PresentMonVersion)\</PresentMonCacheDir>
+    <PresentMonCacheFile>$(PresentMonCacheDir)PresentMon.exe</PresentMonCacheFile>
+  </PropertyGroup>
+
+  <Target Name="FetchPresentMon" BeforeTargets="AssignTargetPaths" Condition="'$(FetchPresentMon)' != 'false'">
+    <DownloadFile Condition="!Exists('$(PresentMonCacheFile)')" SourceUrl="$(PresentMonUrl)" DestinationFolder="$(PresentMonCacheDir)" DestinationFileName="PresentMon.download" Retries="3" />
+    <GetFileHash Condition="!Exists('$(PresentMonCacheFile)')" Files="$(PresentMonCacheDir)PresentMon.download" Algorithm="SHA256">
+      <Output TaskParameter="Hash" PropertyName="_PresentMonHash" />
+    </GetFileHash>
+    <Error Condition="!Exists('$(PresentMonCacheFile)') And '$(_PresentMonHash)' != '$(PresentMonSha256)'" Text="PresentMon download has SHA-256 $(_PresentMonHash), expected $(PresentMonSha256). Delete .tools\ and rebuild, or build with -p:FetchPresentMon=false." />
+    <Move Condition="!Exists('$(PresentMonCacheFile)')" SourceFiles="$(PresentMonCacheDir)PresentMon.download" DestinationFiles="$(PresentMonCacheFile)" />
+    <ItemGroup>
+      <None Include="$(PresentMonCacheFile)" Link="tools\PresentMon\PresentMon.exe" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    </ItemGroup>
+  </Target>
+</Project>
