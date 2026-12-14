@@ -1,0 +1,211 @@
+{
+  "schema_version": "2.0",
+  "report_kind": "incident",
+  "report_id": "20261213-200159_app_crash",
+  "generated_at": "2026-12-13T20:02:05+00:00",
+  "tool": {
+    "name": "50cal-monitoring",
+    "component": "black box",
+    "version": "0.2.0"
+  },
+  "incident": {
+    "type": "app_crash",
+    "title": "Application crash",
+    "t0": "2026-12-13T20:01:59+00:00",
+    "trigger": "live_event",
+    "reason": "AppCrash: Application Error 1000",
+    "summary": "Application crash at 2026-12-13 20:01:59 +00:00. Most likely (guess, score 0.60): eldenring.exe crashed inside the GPU driver (nvwgf2umx.dll).",
+    "boot_t_s": -10800,
+    "process": "eldenring.exe"
+  },
+  "suspected_causes": [
+    {
+      "id": "app-gpu-driver:eldenring.exe",
+      "cause": "eldenring.exe crashed inside the GPU driver (nvwgf2umx.dll)",
+      "category": "gpu",
+      "confidence": "medium",
+      "score": 0.6,
+      "evidence_ids": [
+        "E2"
+      ],
+      "checks": [
+        "Clean-install the GPU driver (DDU) or try another version.",
+        "Remove GPU overclock/undervolt.",
+        "Disable overlays (Steam, Discord, RTSS) to rule them out."
+      ]
+    }
+  ],
+  "key_metrics": [
+    {
+      "id": "/amdcpu/0/load/0",
+      "hardware": "Ryzen 7 5800X",
+      "sensor": "CPU Total",
+      "type": "Load",
+      "unit": "%",
+      "min": 60,
+      "avg": 60,
+      "max": 60,
+      "last": 60,
+      "abnormal": false
+    },
+    {
+      "id": "/amdcpu/0/temperature/2",
+      "hardware": "Ryzen 7 5800X",
+      "sensor": "Core (Tctl/Tdie)",
+      "type": "Temperature",
+      "unit": "°C",
+      "min": 70,
+      "avg": 70,
+      "max": 70,
+      "last": 70,
+      "abnormal": false
+    },
+    {
+      "id": "/gpu-nvidia/0/load/0",
+      "hardware": "RTX 4070",
+      "sensor": "GPU Core",
+      "type": "Load",
+      "unit": "%",
+      "min": 92,
+      "avg": 92,
+      "max": 92,
+      "last": 92,
+      "abnormal": false
+    },
+    {
+      "id": "/gpu-nvidia/0/power/0",
+      "hardware": "RTX 4070",
+      "sensor": "GPU Package",
+      "type": "Power",
+      "unit": "W",
+      "min": 200,
+      "avg": 200,
+      "max": 200,
+      "last": 200,
+      "abnormal": false
+    },
+    {
+      "id": "/gpu-nvidia/0/temperature/0",
+      "hardware": "RTX 4070",
+      "sensor": "GPU Core",
+      "type": "Temperature",
+      "unit": "°C",
+      "min": 71,
+      "avg": 71,
+      "max": 71,
+      "last": 71,
+      "abnormal": false
+    },
+    {
+      "id": "/ram/load/0",
+      "hardware": "Generic Memory",
+      "sensor": "Memory",
+      "type": "Load",
+      "unit": "%",
+      "min": 60,
+      "avg": 60,
+      "max": 60,
+      "last": 60,
+      "abnormal": false
+    }
+  ],
+  "timeline": [
+    {
+      "t_s": -5400,
+      "source": "game",
+      "event": "eldenring.exe started"
+    },
+    {
+      "t_s": 0,
+      "source": "monitor",
+      "event": "Incident: AppCrash: Application Error 1000 (T0)"
+    },
+    {
+      "t_s": 0,
+      "source": "windows",
+      "event": "Application Error 1000 (Error): app eldenring.exe 1.16.0.0, module nvwgf2umx.dll 32.0.15.6614, exception 0xC0000005 (access violation (read/write of invalid memory)), offset 0x00000000009a1b2c, path C:\\Users\\<user>\\Games\\ELDEN RING\\Game\\eldenring.exe"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "E1",
+      "kind": "fact",
+      "source": "monitor",
+      "summary": "Report triggered by a live event at 2026-12-13 20:01:59 +00:00: AppCrash: Application Error 1000."
+    },
+    {
+      "id": "E2",
+      "kind": "fact",
+      "source": "windows event log",
+      "summary": "Application crash at 2026-12-13 20:01:59 +00:00: app eldenring.exe 1.16.0.0, module nvwgf2umx.dll 32.0.15.6614, exception 0xC0000005 (access violation (read/write of invalid memory)), offset 0x00000000009a1b2c, path C:\\Users\\<user>\\Games\\ELDEN RING\\Game\\eldenring.exe."
+    }
+  ],
+  "events": [
+    {
+      "log": "Application",
+      "provider": "Application Error",
+      "event_id": 1000,
+      "level": "Error",
+      "kind": "app_crash",
+      "count": 1,
+      "first_t_s": 0,
+      "last_t_s": 0,
+      "message": "app eldenring.exe 1.16.0.0, module nvwgf2umx.dll 32.0.15.6614, exception 0xC0000005 (access violation (read/write of invalid memory)), offset 0x00000000009a1b2c, path C:\\Users\\<user>\\Games\\ELDEN RING\\Game\\eldenring.exe",
+      "data": {
+        "AppName": "eldenring.exe",
+        "AppVersion": "1.16.0.0",
+        "ModuleName": "nvwgf2umx.dll",
+        "ModuleVersion": "32.0.15.6614",
+        "ExceptionCode": "c0000005",
+        "FaultingOffset": "0x00000000009a1b2c",
+        "AppPath": "C:\\Users\\<user>\\Games\\ELDEN RING\\Game\\eldenring.exe"
+      }
+    }
+  ],
+  "dumps": [],
+  "alerts": [],
+  "game_session": {
+    "game": "eldenring.exe",
+    "id": "20261213-183000_eldenring",
+    "start_t_s": -5400,
+    "end_t_s": -2,
+    "duration_s": 5398,
+    "end_reason": "in-progress",
+    "avg_fps": 58.9,
+    "low1_fps": 41,
+    "stutters": 95,
+    "freeze_seconds": 0,
+    "findings": [],
+    "report": "C:\\ProgramData\\FiftyCal\\sessions\\_active\\20261213-183000_eldenring.json"
+  },
+  "system": {
+    "os": "Microsoft Windows 10.0.26100",
+    "cpu": "Ryzen 7 5800X",
+    "gpus": [
+      "RTX 4070"
+    ],
+    "ram_gb": 31.3
+  },
+  "history": {
+    "same_type_last30_days": 0,
+    "all_last30_days": 0
+  },
+  "data_gaps": [],
+  "metrics_window": {
+    "from_t_s": -119,
+    "samples": 120,
+    "step_s": 3,
+    "omitted_sensors": 1,
+    "t_s": [],
+    "series": []
+  },
+  "notes": [
+    "Facts are what Windows and the sensors recorded. Hypotheses are heuristic guesses ranked by a rule-based score (0..1), not measured probabilities.",
+    "Times in the timeline and tables are seconds relative to T0; facts quote local time with UTC offset. BugCheck/Kernel-Power events are written by Windows after the reboot, so they come after T0.",
+    "Metrics come from the black box journal, flushed to disk every few seconds, so the last 1-2 seconds before a power loss may be missing."
+  ],
+  "for_ai": {
+    "answer_language": "Russian",
+    "instruction": "This report was generated by 50cal-monitoring, a background monitor on the user's PC. Evidence lists what Windows, crash dumps and sensors recorded. Suspected causes come from a simple local rule engine and may be wrong: verify them against the Evidence, Timeline and Key metrics, and say so if you disagree. Missing data (Data gaps) is unknown, not normal: do not rule out causes that depend on it. Answer with: (1) the most likely root cause and why, (2) concrete steps to fix it, ordered from safe and easy to risky, (3) what extra data would confirm it. Reply in Russian."
+  }
+}

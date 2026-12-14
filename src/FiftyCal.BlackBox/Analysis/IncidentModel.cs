@@ -65,4 +65,6 @@ public sealed record IncidentReport(
     IReadOnlyList<CrashDump> Dumps,
     MetricsWindow Metrics,
     IReadOnlyList<string> DataGaps,
-    IReadOnlyList<string> Notes);
+    IReadOnlyList<string> Notes,
+    bool? SystemRebooted = null,
+    DateTimeOffset? BootTime = null);

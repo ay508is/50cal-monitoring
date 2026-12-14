@@ -10,7 +10,8 @@ namespace FiftyCal.BlackBox.Analysis;
 /// </summary>
 public static class CrashCorrelator
 {
-    public const string SchemaVersion = "1.1";
+    /// <summary>Version of the report format written to report.json (see <see cref="Reporting.IncidentDocument"/>).</summary>
+    public const string SchemaVersion = Reporting.IncidentDocument.Version;
 
     // GUESS: well-known user-mode GPU driver modules (NVIDIA, AMD, Intel).
     private static readonly string[] GpuDriverModules =
@@ -230,7 +231,7 @@ public static class CrashCorrelator
         var notes = new List<string>
         {
             "Facts are what Windows and the sensors recorded. Hypotheses are heuristic guesses ranked by a rule-based score (0..1), not measured probabilities.",
-            "Times are local with UTC offset. BugCheck/Kernel-Power events are written by Windows after the reboot, so they can be later than the incident.",
+            "Times in the timeline and tables are seconds relative to T0; facts quote local time with UTC offset. BugCheck/Kernel-Power events are written by Windows after the reboot, so they come after T0.",
             "Metrics come from the black box journal, flushed to disk every few seconds, so the last 1-2 seconds before a power loss may be missing.",
         };
 
@@ -238,14 +239,14 @@ public static class CrashCorrelator
             notes.Add("Some sensors gave no data (see 'Data gaps'). Missing data is unknown, not normal: do not rule out causes that depend on it, e.g. CPU overheating when CPU temperature is missing.");
 
         return new IncidentReport(SchemaVersion, now, machine, osVersion, ctx.Trigger, ctx.Reason, type, ctx.IncidentTime,
-            summary, facts.Distinct().ToList(), ranked, ctx.Events, ctx.Dumps, ctx.Metrics, gaps, notes);
+            summary, facts.Distinct().ToList(), ranked, ctx.Events, ctx.Dumps, ctx.Metrics, gaps, notes, ctx.SystemRebooted, ctx.BootTime);
     }
 
     /// <summary>Facts read from one kernel dump: stop code, parameters, and which driver the faulting address belongs to.</summary>
     private static IEnumerable<string> DumpFacts(CrashDump d)
     {
         var a = d.Analysis!;
-        var file = Path.GetFileName(d.Path);
+        var file = d.Path[(d.Path.LastIndexOfAny(['\\', '/']) + 1)..];
         var what = d.Kind == DumpKind.LiveKernelReport ? "Live kernel report (Windows recovered, no BSOD)" : "Crash dump";
         var when = a.CrashTime is { } t ? $", crash time {Fmt(t)}" : "";
         yield return $"{what} {file} (read by the monitor): stop code {a.BugCheckCodeText} {a.BugCheckName}, parameters " +
@@ -275,7 +276,7 @@ public static class CrashCorrelator
             var a = d.Analysis!;
             var live = d.Kind == DumpKind.LiveKernelReport;
             var what = live ? $"Kernel event {a.BugCheckCodeText} {a.BugCheckName} (recovered, no BSOD)" : $"BSOD {a.BugCheckName}";
-            var file = Path.GetFileName(d.Path);
+            var file = d.Path[(d.Path.LastIndexOfAny(['\\', '/']) + 1)..];
             if (a.FaultingModule is { IsWindowsComponent: false } f)
             {
                 // The stop code itself points into this driver: the strongest signal a minidump gives without a debugger.

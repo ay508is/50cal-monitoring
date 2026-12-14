@@ -27,9 +27,14 @@ public sealed class WorkloadTests
     public async Task Memory_workload_passes_clean_memory()
     {
         var w = new MemoryWorkload(4 * 1024 * 1024, threads: 2, chunkBytes: 1024 * 1024);
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(700));
-        await w.RunAsync(cts.Token);
-        Assert.True(w.Passes >= 1);
+        // Workers run at idle priority, so on a busy CI runner (other test assemblies in parallel) a fixed 700 ms
+        // was sometimes not enough for one pass. Stop after the first full pass instead, with a generous cap.
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var run = w.RunAsync(cts.Token);
+        while (w.Passes < 1 && !run.IsCompleted && !cts.IsCancellationRequested) await Task.Delay(20);
+        cts.Cancel();
+        await run;
+        Assert.True(w.Passes >= 1, $"passes {w.Passes}");
         Assert.Equal(4 * 1024 * 1024, w.AllocatedBytes);
         Assert.Equal(0, w.Errors);
     }

@@ -68,9 +68,25 @@ public sealed class ReportScanner
         {
             using var doc = JsonDocument.Parse(File.ReadAllBytes(json));
             var root = doc.RootElement;
-            var time = root.TryGetProperty("incidentTime", out var t) && t.TryGetDateTimeOffset(out var dto)
-                ? dto
-                : new DateTimeOffset(File.GetLastWriteTimeUtc(json), TimeSpan.Zero);
+            var fileTime = new DateTimeOffset(File.GetLastWriteTimeUtc(json), TimeSpan.Zero);
+
+            // Формат v2 (snake_case, docs/report-format.md): всё про сбой в "incident".
+            if (root.TryGetProperty("incident", out var inc) && inc.ValueKind == JsonValueKind.Object)
+            {
+                return new ReportInfo(
+                    dir,
+                    Path.Combine(dir, "report.md"),
+                    Str(inc, "type") ?? "unknown",
+                    inc.TryGetProperty("t0", out var t0) && t0.TryGetDateTimeOffset(out var t0v) ? t0v : fileTime,
+                    Str(inc, "summary") ?? "",
+                    Str(inc, "reason") ?? "",
+                    CountKind(root, "evidence", "fact"),
+                    Count(root, "suspected_causes"),
+                    Culprit(root));
+            }
+
+            // Отчёты схемы 1.x (camelCase), написанные до перехода на v2.
+            var time = root.TryGetProperty("incidentTime", out var t) && t.TryGetDateTimeOffset(out var dto) ? dto : fileTime;
             return new ReportInfo(
                 dir,
                 Path.Combine(dir, "report.md"),
@@ -97,18 +113,33 @@ public sealed class ReportScanner
         if (!root.TryGetProperty("dumps", out var dumps) || dumps.ValueKind != JsonValueKind.Array) return null;
         foreach (var d in dumps.EnumerateArray())
         {
-            if (Str(d, "kind") is not ("KernelMinidump" or "KernelFullDump")) continue;
+            if (Str(d, "kind") is not ("KernelMinidump" or "KernelFullDump" or "kernel_minidump" or "kernel_full_dump")) continue;
             if (!d.TryGetProperty("analysis", out var a) || a.ValueKind != JsonValueKind.Object) continue;
-            var code = $"Код {Str(a, "bugCheckCodeText")} {Str(a, "bugCheckName")}";
-            if (a.TryGetProperty("faultingModule", out var f) && f.ValueKind == JsonValueKind.Object
-                && !(f.TryGetProperty("isWindowsComponent", out var w) && w.ValueKind == JsonValueKind.True))
+            var code = $"Код {Str(a, "bug_check_code_text", "bugCheckCodeText")} {Str(a, "bug_check_name", "bugCheckName")}";
+            if (Obj(a, "faulting_module", "faultingModule") is { } f
+                && !(Prop(f, "is_windows_component", "isWindowsComponent") is { ValueKind: JsonValueKind.True }))
                 return $"{code} · виновник: {Module(f)}";
-            if (a.TryGetProperty("stackDrivers", out var st) && st.ValueKind == JsonValueKind.Array && st.GetArrayLength() > 0)
+            if (Prop(a, "stack_drivers", "stackDrivers") is { ValueKind: JsonValueKind.Array } st && st.GetArrayLength() > 0)
                 return $"{code} · под подозрением: {Module(st[0])}";
             return code;
         }
         return null;
     }
+
+    /// <summary>Поле в v2 (snake_case) или в 1.x (camelCase).</summary>
+    private static JsonElement? Prop(JsonElement e, string v2, string v1) =>
+        e.TryGetProperty(v2, out var v) ? v : e.TryGetProperty(v1, out v) ? v : null;
+
+    private static JsonElement? Obj(JsonElement e, string v2, string v1) =>
+        Prop(e, v2, v1) is { ValueKind: JsonValueKind.Object } o ? o : null;
+
+    private static string? Str(JsonElement e, string v2, string v1) =>
+        Prop(e, v2, v1) is { ValueKind: JsonValueKind.String } s ? s.GetString() : null;
+
+    private static int CountKind(JsonElement e, string name, string kind) =>
+        e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array
+            ? v.EnumerateArray().Count(x => Str(x, "kind") == kind)
+            : 0;
 
     private static string Module(JsonElement m) =>
         Str(m, "description") is { } desc ? $"{Str(m, "module")} ({desc})" : Str(m, "module") ?? "?";
@@ -119,25 +150,43 @@ public sealed class ReportScanner
     private static int Count(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Array ? v.GetArrayLength() : 0;
 
-    public static string TypeTitle(string type) => type switch
+    /// <summary>Тип сбоя: v2 (bsod, gpu_tdr...) или 1.x (Bsod, GpuDriverTimeout...).</summary>
+    public static string TypeTitle(string type) => Normalize(type) switch
     {
-        "Bsod" => "Синий экран (BSOD)",
-        "PowerLossOrHardReset" => "Внезапное выключение",
-        "FreezeThenPowerButton" => "Зависание, выключение кнопкой",
-        "HardwareError" => "Аппаратная ошибка (WHEA)",
-        "GpuDriverTimeout" => "Сброс драйвера видеокарты",
-        "AppCrash" => "Падение программы",
-        "AppHang" => "Программа зависла",
-        "MonitorStoppedOnly" => "Мониторинг был остановлен",
-        "PlannedShutdown" => "Плановое выключение",
-        "ManualSnapshot" => "Снимок вручную",
+        "bsod" => "Синий экран (BSOD)",
+        "unexpected_shutdown" => "Внезапное выключение",
+        "system_freeze" => "Зависание, выключение кнопкой",
+        "hw_error" => "Аппаратная ошибка (WHEA)",
+        "gpu_tdr" => "Сброс драйвера видеокарты",
+        "app_crash" => "Падение программы",
+        "app_hang" => "Программа зависла",
+        "monitor_stopped" => "Мониторинг был остановлен",
+        "planned_shutdown" => "Плановое выключение",
+        "user_marked" => "Снимок вручную",
         _ => "Неизвестный сбой",
     };
 
-    public static Level TypeLevel(string type) => type switch
+    public static Level TypeLevel(string type) => Normalize(type) switch
     {
-        "Bsod" or "PowerLossOrHardReset" or "FreezeThenPowerButton" or "HardwareError" or "GpuDriverTimeout" => Level.Critical,
-        "AppCrash" or "AppHang" or "Unknown" => Level.Warning,
+        "bsod" or "unexpected_shutdown" or "system_freeze" or "hw_error" or "gpu_tdr" => Level.Critical,
+        "app_crash" or "app_hang" or "unknown" => Level.Warning,
         _ => Level.Offline,
+    };
+
+    /// <summary>Имена типов схемы 1.x переводит в имена v2.</summary>
+    public static string Normalize(string type) => type switch
+    {
+        "Bsod" => "bsod",
+        "PowerLossOrHardReset" => "unexpected_shutdown",
+        "FreezeThenPowerButton" => "system_freeze",
+        "HardwareError" => "hw_error",
+        "GpuDriverTimeout" => "gpu_tdr",
+        "AppCrash" => "app_crash",
+        "AppHang" => "app_hang",
+        "MonitorStoppedOnly" => "monitor_stopped",
+        "PlannedShutdown" => "planned_shutdown",
+        "ManualSnapshot" => "user_marked",
+        "Unknown" => "unknown",
+        _ => type,
     };
 }
