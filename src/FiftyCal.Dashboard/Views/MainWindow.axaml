@@ -111,6 +111,7 @@
             <v:GpuPage IsVisible="{Binding IsGpuPage}" />
             <v:MemoryPage IsVisible="{Binding IsMemoryPage}" />
             <v:NetworkPage IsVisible="{Binding IsNetworkPage}" />
+            <v:StressPage IsVisible="{Binding IsStressPage}" />
             <v:ReportsPage IsVisible="{Binding IsReportsPage}" />
             <v:SettingsPage IsVisible="{Binding IsSettingsPage}" />
           </Panel>

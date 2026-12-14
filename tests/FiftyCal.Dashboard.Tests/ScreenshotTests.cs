@@ -26,6 +26,7 @@ public sealed class ScreenshotTests : IDisposable
     [InlineData("gpu", 1440, 940)]
     [InlineData("memory", 1440, 940)]
     [InlineData("network", 1440, 940)]
+    [InlineData("stress", 1440, 1300)]
     [InlineData("reports", 1440, 940)]
     [InlineData("settings", 1440, 940)]
     [InlineData("settings", 1440, 1900)]

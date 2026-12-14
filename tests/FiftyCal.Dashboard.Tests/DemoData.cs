@@ -62,6 +62,8 @@ internal static class DemoData
             // Настройки оверлея во временной папке теста, а не в %LocalAppData% пользователя.
             Overlay = new OverlaySettingsViewModel(Path.Combine(reportsDir, "overlay.json")),
         };
+        // Стресс-тест: заключения и настройки тоже во временной папке.
+        vm.Stress = new StressViewModel(vm, Path.Combine(reportsDir, "stress"));
         var rnd = new Random(50);
         var start = Now - TimeSpan.FromSeconds(seconds);
         for (var i = 0; i < seconds; i++)
