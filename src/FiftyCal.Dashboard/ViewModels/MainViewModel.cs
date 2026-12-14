@@ -76,12 +76,14 @@ public sealed class MainViewModel : ObservableObject
             new("memory", "Память и диски", "Disk"),
             new("network", "Сеть", "Network"),
             new("sessions", "Игровые сессии", "Gamepad"),
+            new("stress", "Стресс-тест", "Zap"),
             new("reports", "Сбои", "Logs"),
             new("settings", "Настройки", "Settings"),
         ];
         _selectedNav = Nav[0];
         Update.Notify = text => Toast = text;
         OpenUpdatesCommand = new RelayCommand(() => Page = "settings");
+        Stress = new StressViewModel(this);
 
         SystemLoadSeries = [new("CPU", CpuLoadH, Palette.Accent), new("GPU", GpuLoadH, Palette.Steel, Fill: false)];
         TempSeries = [new("CPU", CpuTempH, Palette.Accent), new("GPU", GpuTempH, Palette.Steel, Fill: false)];
@@ -150,6 +152,9 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Раздел «Обновления»: статус от службы, кнопки «Проверить» и «Установить».</summary>
     public UpdateViewModel Update { get; } = new();
     public ICommand OpenUpdatesCommand { get; }
+
+    /// <summary>Страница «Стресс-тест»: нагрузка, авто-стоп по температуре, заключение для ИИ.</summary>
+    public StressViewModel Stress { get; set; }
     public ReportScanner Scanner => _scanner;
 
     /// <summary>Страница «Игровые сессии».</summary>
@@ -184,7 +189,7 @@ public sealed class MainViewModel : ObservableObject
                 _selectedNav = nav;
                 OnPropertyChanged(nameof(SelectedNav));
             }
-            foreach (var p in new[] { nameof(IsDashboardPage), nameof(IsCpuPage), nameof(IsGpuPage), nameof(IsMemoryPage), nameof(IsNetworkPage), nameof(IsReportsPage), nameof(IsSessionsPage), nameof(IsSettingsPage), nameof(PageTitle) })
+            foreach (var p in new[] { nameof(IsDashboardPage), nameof(IsCpuPage), nameof(IsGpuPage), nameof(IsMemoryPage), nameof(IsNetworkPage), nameof(IsReportsPage), nameof(IsSessionsPage), nameof(IsSettingsPage), nameof(IsStressPage), nameof(PageTitle) })
                 OnPropertyChanged(p);
         }
     }
@@ -198,6 +203,7 @@ public sealed class MainViewModel : ObservableObject
     public bool IsReportsPage => Page == "reports";
     public bool IsSessionsPage => Page == "sessions";
     public bool IsSettingsPage => Page == "settings";
+    public bool IsStressPage => Page == "stress";
 
     public ICommand NavigateCommand { get; }
     public ICommand OpenReportCommand { get; }
@@ -238,6 +244,7 @@ public sealed class MainViewModel : ObservableObject
         if (connected == IsConnected) return;
         if (connected) _everConnected = true;
         IsConnected = connected;
+        Stress.OnConnectionChanged();
         AddEvent(new EventViewModel(now, connected ? Level.Ok : Level.Critical,
             connected ? "Служба мониторинга подключена" : "Связь со службой мониторинга потеряна"));
         if (!connected)
@@ -406,6 +413,7 @@ public sealed class MainViewModel : ObservableObject
     public void Apply(LiveSnapshot s)
     {
         if (IsSettingsPage) Overlay.ApplyLive(s);
+        Stress.Observe(s);
         var t = s.T;
         var st = Alerts;
         if (!IsConnected) SetConnected(true, t);

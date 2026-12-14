@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Стресс-тест стабильности: короткая нагрузка CPU / RAM / GPU с проверкой результатов вычислений,
+    авто-стоп по температуре и заключение в формате для ИИ. Запускается из окна Bullet Monitor (в его процессе,
+    с правами пользователя); датчики берёт из того же снимка LiveSnapshot, что приходит от службы.
+    CPU и RAM работают везде (тестируются в CI на Linux), GPU — только Windows (Direct3D 11 compute через Vortice).
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>FiftyCal.Stress</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Vortice.Direct3D11" Version="3.9.0" />
+    <PackageReference Include="Vortice.D3DCompiler" Version="3.9.0" />
+    <PackageReference Include="System.Diagnostics.EventLog" Version="8.0.1" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\FiftyCal.Core\FiftyCal.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <EmbeddedResource Include="Workloads\GpuShader.hlsl" LogicalName="FiftyCal.Stress.GpuShader.hlsl" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="FiftyCal.Stress.Tests" />
+  </ItemGroup>
+</Project>

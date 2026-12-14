@@ -1,0 +1,202 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FiftyCal.Dashboard.Controls"
+             xmlns:v="using:FiftyCal.Dashboard.Views"
+             xmlns:local="using:FiftyCal.Dashboard"
+             x:Class="FiftyCal.Dashboard.Views.StressPage">
+  <!-- DataContext = MainViewModel: плитки датчиков берутся оттуда, всё про тест — из Stress. -->
+  <StackPanel Spacing="16">
+
+    <!-- Шапка: что это и большая кнопка -->
+    <Border Classes="card">
+      <DockPanel>
+        <c:StrokeIcon DockPanel.Dock="Left" Data="{StaticResource Icon.Zap}" Width="28" Height="28" Foreground="{StaticResource AccentBrush}" Margin="0,0,14,0" VerticalAlignment="Center" />
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="16,0,0,0">
+          <Button Classes="ghost" Command="{Binding Stress.OpenFolderCommand}" ToolTip.Tip="Папка с заключениями">
+            <c:StrokeIcon Data="{StaticResource Icon.Folder}" Width="16" Height="16" />
+          </Button>
+          <Button Classes="primary" MinWidth="170" IsVisible="{Binding Stress.IsIdle}" IsEnabled="{Binding Stress.CanStart}"
+                  Command="{Binding Stress.StartStopCommand}" Content="Запустить тест" />
+          <Button Classes="secondary" MinWidth="170" IsVisible="{Binding Stress.IsRunning}"
+                  Command="{Binding Stress.StartStopCommand}" BorderBrush="{StaticResource CritBrush}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Rectangle Width="10" Height="10" Fill="{StaticResource CritBrush}" VerticalAlignment="Center" />
+              <TextBlock Text="Остановить" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <TextBlock Classes="cardTitle" Text="Стресс-тест стабильности" />
+          <TextBlock Classes="dim" TextWrapping="Wrap"
+                     Text="Несколько минут полной нагрузки на процессор, память и видеокарту с проверкой каждого результата. Если железо ошибается в вычислениях, перегревается или сбрасывает драйвер, тест это покажет и напишет заключение для ИИ. Если температура дойдёт до предела, тест остановится сам." />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Grid ColumnDefinitions="*,16,1.3*">
+      <!-- Настройки -->
+      <Border Classes="card" IsEnabled="{Binding Stress.IsIdle}">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="cardTitle" Text="Параметры" />
+          <Grid ColumnDefinitions="*,Auto">
+            <ComboBox ItemsSource="{Binding Stress.PlanTitles}" SelectedIndex="{Binding Stress.PlanIndex}" HorizontalAlignment="Stretch" />
+            <TextBlock Grid.Column="1" Classes="dim" Text="{Binding Stress.PlanDurationText}" VerticalAlignment="Center" Margin="12,0,0,0" />
+          </Grid>
+          <UniformGrid Columns="2">
+            <CheckBox Content="Процессор" IsChecked="{Binding Stress.IncludeCpu}" />
+            <CheckBox Content="Оперативная память" IsChecked="{Binding Stress.IncludeMemory}" />
+            <CheckBox Content="Видеокарта" IsChecked="{Binding Stress.IncludeGpu}" />
+            <CheckBox Content="CPU + GPU вместе" IsChecked="{Binding Stress.IncludeCombined}" />
+          </UniformGrid>
+          <TextBlock Classes="section" Text="Авто-стоп по температуре" Margin="0,4,0,0" />
+          <Grid ColumnDefinitions="*,120" RowDefinitions="Auto,Auto">
+            <TextBlock Text="Процессор, °C" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Column="1" Value="{Binding Stress.CpuMaxC}" Minimum="60" Maximum="105" Increment="1" FormatString="0" Margin="0,4" />
+            <TextBlock Grid.Row="1" Text="Видеокарта, °C" VerticalAlignment="Center" />
+            <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding Stress.GpuMaxC}" Minimum="60" Maximum="100" Increment="1" FormatString="0" Margin="0,4" />
+          </Grid>
+          <TextBlock Classes="dim" TextWrapping="Wrap" FontSize="11.5"
+                     Text="Стоп, если температура держится выше предела 10 с или превышает его на 5 °C. Ноутбучные Ryzen и Intel штатно греются до 95–100 °C." />
+          <ItemsControl ItemsSource="{Binding Stress.Preflight}" IsVisible="{Binding Stress.HasPreflight}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid ColumnDefinitions="Auto,*" Margin="0,4,0,0">
+                  <c:StrokeIcon Data="{StaticResource Icon.Alert}" Foreground="{Binding Brush}" Width="16" Height="16" VerticalAlignment="Top" Margin="0,1,8,0" />
+                  <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="12.5" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <!-- Ход теста -->
+      <Border Grid.Column="2" Classes="card">
+        <Grid RowDefinitions="Auto,Auto,Auto,*,Auto">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="cardTitle" Text="Ход теста" />
+            <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding Stress.ElapsedText}" />
+          </Grid>
+          <ProgressBar Grid.Row="1" Classes="thin" Maximum="100" Value="{Binding Stress.TotalProgress}" Margin="0,12,0,4" />
+          <Grid Grid.Row="2" ColumnDefinitions="*,Auto" Margin="0,4,0,8">
+            <TextBlock Text="{Binding Stress.StageText}" FontSize="13" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+              <TextBlock Classes="dim" Text="ошибок:" VerticalAlignment="Center" />
+              <TextBlock Text="{Binding Stress.ErrorsText}" Foreground="{Binding Stress.ErrorsBrush}" FontSize="16" FontWeight="Bold" />
+            </StackPanel>
+          </Grid>
+          <ItemsControl Grid.Row="3" ItemsSource="{Binding Stress.Stages}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid ColumnDefinitions="Auto,*,Auto,90" Margin="0,5">
+                  <Ellipse Classes="dot" Fill="{Binding Brush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+                  <TextBlock Grid.Column="1" Text="{Binding Title}" FontSize="13" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Classes="dim" Text="{Binding DurationText}" VerticalAlignment="Center" Margin="12,0" />
+                  <TextBlock Grid.Column="3" Text="{Binding StateText}" Foreground="{Binding Brush}" FontSize="12.5" VerticalAlignment="Center" TextAlignment="Right" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+          <StackPanel Grid.Row="4" Spacing="2" Margin="0,8,0,0">
+            <TextBlock Classes="dim" Text="{Binding Stress.DevicesText}" TextWrapping="Wrap" FontSize="11.5" />
+            <TextBlock Classes="dim" Text="{Binding Stress.StatusText}" FontSize="11.5" />
+          </StackPanel>
+        </Grid>
+      </Border>
+    </Grid>
+
+    <!-- Заключение -->
+    <Border Classes="card" Padding="0" ClipToBounds="True" IsVisible="{Binding Stress.HasResult}">
+      <DockPanel>
+        <Border DockPanel.Dock="Left" Width="4" Background="{Binding Stress.VerdictBrush}" />
+        <StackPanel Margin="20,16" Spacing="10">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" IsVisible="{Binding Stress.HasReport}">
+              <Button Classes="primary" Command="{Binding Stress.CopyCommand}">Скопировать для ИИ</Button>
+              <Button Classes="secondary" Command="{Binding Stress.OpenCommand}">Открыть</Button>
+              <Button Classes="ghost" Command="{Binding Stress.RevealCommand}" ToolTip.Tip="Показать в папке">
+                <c:StrokeIcon Data="{StaticResource Icon.Folder}" Width="16" Height="16" />
+              </Button>
+            </StackPanel>
+            <StackPanel Spacing="2">
+              <TextBlock Text="{Binding Stress.VerdictTitle}" Foreground="{Binding Stress.VerdictBrush}" FontSize="20" FontWeight="Bold" />
+              <TextBlock Classes="dim" Text="{Binding Stress.VerdictSub}" />
+            </StackPanel>
+          </DockPanel>
+          <ItemsControl ItemsSource="{Binding Stress.Findings}">
+            <ItemsControl.ItemTemplate>
+              <DataTemplate>
+                <Grid ColumnDefinitions="Auto,*" Margin="0,4">
+                  <Ellipse Classes="dot" Fill="{Binding Brush}" VerticalAlignment="Top" Margin="0,5,10,0" />
+                  <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap" FontSize="13" Foreground="#D5D9DE" />
+                </Grid>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Датчики сейчас -->
+    <UniformGrid Columns="4">
+      <v:MetricTile DataContext="{Binding CpuTemp}" Margin="0,0,12,0" />
+      <v:MetricTile DataContext="{Binding CpuClock}" Margin="0,0,12,0" />
+      <v:MetricTile DataContext="{Binding GpuTemp}" Margin="0,0,12,0" />
+      <v:MetricTile DataContext="{Binding GpuLoad}" />
+    </UniformGrid>
+
+    <UniformGrid Columns="2">
+      <Border Classes="card" Height="240" Margin="0,0,12,0">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="cardTitle" Text="Температуры во время теста, °C" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+              <TextBlock Classes="dim" Text="— CPU" Foreground="{StaticResource AccentBrush}" />
+              <TextBlock Classes="dim" Text="— GPU" Foreground="{StaticResource SteelBrush}" />
+            </StackPanel>
+          </Grid>
+          <c:LineChart Grid.Row="1" Margin="0,10,0,0" Series="{Binding Stress.TempSeries}" Revision="{Binding Stress.Revision}"
+                       WindowSeconds="{Binding Stress.ChartSeconds}" YMin="20" YMax="110" />
+        </Grid>
+      </Border>
+      <Border Classes="card" Height="240">
+        <Grid RowDefinitions="Auto,*">
+          <Grid ColumnDefinitions="*,Auto">
+            <TextBlock Classes="cardTitle" Text="Частоты во время теста, МГц" />
+            <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="12">
+              <TextBlock Classes="dim" Text="— CPU" Foreground="#FFA94D" />
+              <TextBlock Classes="dim" Text="— GPU" Foreground="{StaticResource CopperBrush}" />
+            </StackPanel>
+          </Grid>
+          <c:LineChart Grid.Row="1" Margin="0,10,0,0" Series="{Binding Stress.ClockSeries}" Revision="{Binding Stress.Revision}"
+                       WindowSeconds="{Binding Stress.ChartSeconds}" YMin="0" />
+        </Grid>
+      </Border>
+    </UniformGrid>
+
+    <!-- Прошлые прогоны -->
+    <Border Classes="card" IsVisible="{Binding Stress.HasHistory}">
+      <StackPanel Spacing="8">
+        <TextBlock Classes="cardTitle" Text="Прошлые тесты" />
+        <ItemsControl ItemsSource="{Binding Stress.History}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="150,*,Auto,Auto" Margin="0,3">
+                <TextBlock Classes="dim" Text="{Binding When}" VerticalAlignment="Center" />
+                <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                  <Ellipse Classes="dot" Fill="{Binding Brush}" />
+                  <TextBlock Text="{Binding Verdict}" FontSize="13" />
+                  <TextBlock Classes="dim" Text="{Binding Plan}" />
+                </StackPanel>
+                <Button Grid.Column="2" Classes="ghost" Margin="0,0,6,0" Content="Скопировать для ИИ"
+                        Command="{Binding $parent[ItemsControl].DataContext.Stress.CopyCommand}" CommandParameter="{Binding MarkdownPath}" />
+                <Button Grid.Column="3" Classes="ghost" Content="Открыть"
+                        Command="{Binding $parent[ItemsControl].DataContext.Stress.OpenCommand}" CommandParameter="{Binding MarkdownPath}" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>
