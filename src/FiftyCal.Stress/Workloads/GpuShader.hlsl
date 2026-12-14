@@ -5,7 +5,7 @@ cbuffer Params : register(b0)
 {
     uint Iterations; // длина цепочки на поток (подбирается так, чтобы один вызов шёл 20–60 мс: без риска TDR)
     uint Count;      // элементов в буфере видеопамяти
-    uint Pass;       // номер прохода: меняет шаблон
+    uint PassNo;     // номер прохода: меняет шаблон (имя Pass зарезервировано в fxc)
     uint Stride;     // сколько потоков в вызове (шаг цикла по буферу)
 };
 
@@ -52,7 +52,7 @@ void alu(uint3 id : SV_DispatchThreadID)
 void fill(uint3 id : SV_DispatchThreadID)
 {
     for (uint i = id.x; i < Count; i += Stride)
-        Mem[i] = Pattern(i, Pass);
+        Mem[i] = Pattern(i, PassNo);
 }
 
 [numthreads(256, 1, 1)]
@@ -60,6 +60,6 @@ void verify(uint3 id : SV_DispatchThreadID)
 {
     uint bad = 0;
     for (uint i = id.x; i < Count; i += Stride)
-        if (Mem[i] != Pattern(i, Pass)) bad++;
+        if (Mem[i] != Pattern(i, PassNo)) bad++;
     if (bad != 0) InterlockedAdd(Err[0], bad);
 }
