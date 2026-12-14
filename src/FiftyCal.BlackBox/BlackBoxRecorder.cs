@@ -34,6 +34,7 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
     private readonly TimeProvider _time;
     private readonly Func<DateTimeOffset> _bootTime;
     private readonly Func<SystemCapabilities> _capabilities;
+    private readonly Func<string, KernelDumpInfo?> _readDump;
     private readonly ILogger _log;
     private readonly RingBuffer<MetricSample> _ring;
     private FlightJournal? _journal;
@@ -51,8 +52,10 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
         ILogger<BlackBoxRecorder>? logger = null,
         TimeProvider? time = null,
         Func<DateTimeOffset>? bootTime = null,
-        Func<SystemCapabilities>? capabilities = null)
+        Func<SystemCapabilities>? capabilities = null,
+        Func<string, KernelDumpInfo?>? readDump = null)
     {
+        _readDump = readDump ?? (path => KernelDumpReader.TryRead(path));
         _capabilities = capabilities ?? SystemCapabilities.Detect;
         _options = options;
         _events = events;
@@ -234,6 +237,7 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
     /// <summary>Marks the session as cleanly ended. Call on normal shutdown. Never throws.</summary>
     public void Stop()
     {
+        try { _lateDumpCts.Cancel(); } catch (ObjectDisposedException) { }
         try
         {
             if (_watcher is not null) _watcher.EventArrived -= OnLiveEvent;
@@ -279,14 +283,60 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
             Dumps: FindDumps(lastSeen - _options.EventLookBefore, now),
             Metrics: MetricsSummarizer.Summarize(samples, _options.MetricWindow, _options.Thresholds, _options.MaxSeriesPoints),
             DataGaps: Gaps(samples));
-        return Publish(ctx);
+        var files = Publish(ctx);
+        if (rebooted && !ctx.Dumps.Any(d => d.Analysis is not null) && _options.LateDumpWait > TimeSpan.Zero)
+            WatchForLateDump(ctx, files.Directory, lastSeen);
+        return files;
     }
 
-    private IncidentReportFiles Publish(IncidentContext ctx)
+    /// <summary>
+    /// After a BSOD Windows copies the minidump to C:\Windows\Minidump (and logs BugCheck 1001) during the next boot,
+    /// often after the monitor service has already started. Keep looking for a while and rewrite the report when they appear.
+    /// </summary>
+    private void WatchForLateDump(IncidentContext ctx, string reportDir, DateTimeOffset lastSeen)
+    {
+        var token = _lateDumpCts.Token;
+        var known = ctx.Events.Count(e => e.Kind == EventKind.BugCheck);
+        LateDumpTask = Task.Run(async () =>
+        {
+            var deadline = _time.GetUtcNow() + _options.LateDumpWait;
+            try
+            {
+                while (_time.GetUtcNow() < deadline)
+                {
+                    await Task.Delay(_options.LateDumpPollInterval, _time, token).ConfigureAwait(false);
+                    var now = _time.GetUtcNow();
+                    var dumps = FindDumps(lastSeen - _options.EventLookBefore, now);
+                    var events = QueryEvents(lastSeen - _options.EventLookBefore, now);
+                    var newDump = dumps.Any(d => d.Analysis is not null);
+                    var newBugCheck = events.Count(e => e.Kind == EventKind.BugCheck) > known;
+                    if (!newDump && !newBugCheck) continue;
+
+                    await _reportLock.WaitAsync(token).ConfigureAwait(false);
+                    try { Publish(ctx with { Events = events, Dumps = dumps }, reportDir); }
+                    finally { _reportLock.Release(); }
+                    _log.LogWarning("Black box: crash dump / BugCheck event appeared after start; report {Dir} updated", reportDir);
+                    if (newDump) return;
+                    known = events.Count(e => e.Kind == EventKind.BugCheck);
+                }
+            }
+            catch (OperationCanceledException) { }
+            catch (Exception e) { _log.LogError(e, "Black box: waiting for a late crash dump failed"); }
+        });
+    }
+
+    /// <summary>Background check for a minidump that Windows writes after the monitor started (for tests).</summary>
+    internal Task? LateDumpTask { get; private set; }
+
+    private readonly CancellationTokenSource _lateDumpCts = new();
+
+    private IncidentReportFiles Publish(IncidentContext ctx, string? existingDirectory = null)
     {
         var report = CrashCorrelator.Analyze(ctx, Environment.MachineName, RuntimeInformation.OSDescription, _time.GetUtcNow());
         var dir = _dataDir ?? throw new InvalidOperationException("Black box has no writable folder for reports.");
-        var files = ReportWriter.Write(report, Path.Combine(dir, "reports"));
+        var files = existingDirectory is not null
+            ? ReportWriter.Rewrite(report, existingDirectory)
+            : ReportWriter.Write(report, Path.Combine(dir, "reports"));
         _log.LogWarning("Black box: incident report written: {Summary} -> {Path}", report.Summary, files.MarkdownPath);
         try { IncidentRecorded?.Invoke(files); }
         catch (Exception e) { _log.LogError(e, "Black box: IncidentRecorded handler failed"); }
@@ -329,7 +379,26 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
 
     private IReadOnlyList<CrashDump> FindDumps(DateTimeOffset from, DateTimeOffset to)
     {
-        try { return _dumps.Find(from, to); }
+        IReadOnlyList<CrashDump> found;
+        try { found = _dumps.Find(from, to); }
         catch (Exception e) { _log.LogWarning(e, "Black box: dump search failed"); return Array.Empty<CrashDump>(); }
+        return found.Select(AnalyzeDump).ToList();
+    }
+
+    /// <summary>Reads the stop code and the faulting driver from kernel dumps. Never throws.</summary>
+    private CrashDump AnalyzeDump(CrashDump d)
+    {
+        if (!d.IsKernelDump || d.Analysis is not null) return d;
+        try
+        {
+            var info = _readDump(d.Path);
+            if (info is null) _log.LogWarning("Black box: could not read crash dump {Path} (not a 64-bit kernel dump, or no access)", d.Path);
+            return d with { Analysis = info };
+        }
+        catch (Exception e)
+        {
+            _log.LogWarning(e, "Black box: crash dump {Path} could not be parsed", d.Path);
+            return d;
+        }
     }
 }

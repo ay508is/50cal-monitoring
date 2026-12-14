@@ -33,5 +33,7 @@ public sealed class ReportViewModel(Services.ReportInfo info)
     public string TimeText => Info.IncidentTime.ToLocalTime().ToString("dd.MM.yyyy HH:mm:ss");
     public string Summary => string.IsNullOrWhiteSpace(Info.Summary) ? Info.Reason : Info.Summary;
     public string Counts => $"фактов: {Info.Facts} · гипотез: {Info.Hypotheses}";
+    public string? Culprit => Info.Culprit;
+    public bool HasCulprit => !string.IsNullOrEmpty(Info.Culprit);
     public IBrush LevelBrush => new SolidColorBrush(Palette.For(Info.Level));
 }

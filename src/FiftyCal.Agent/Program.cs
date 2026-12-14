@@ -18,6 +18,15 @@ if (!Microsoft.Extensions.Hosting.WindowsServices.WindowsServiceHelpers.IsWindow
     catch (IOException) { }
 }
 
+// Разбор уже существующих дампов BSOD без запуска мониторинга: FiftyCal.Agent.exe --analyze-dumps [файл или папка]
+var dumpArg = Array.IndexOf(args, FiftyCal.BlackBox.Reporting.DumpCommand.Switch);
+if (dumpArg >= 0)
+{
+    var target = dumpArg + 1 < args.Length ? args[dumpArg + 1] : null;
+    Console.WriteLine(FiftyCal.BlackBox.Reporting.DumpCommand.Run(target));
+    return;
+}
+
 var builder = Host.CreateApplicationBuilder(args);
 
 // Если процесс запущен диспетчером служб, работаем как Windows Service; иначе как обычная консоль.

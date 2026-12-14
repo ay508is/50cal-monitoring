@@ -11,7 +11,8 @@ public sealed record ReportInfo(
     string Summary,
     string Reason,
     int Facts,
-    int Hypotheses)
+    int Hypotheses,
+    string? Culprit = null)
 {
     public string TypeTitle => ReportScanner.TypeTitle(Type);
     public Level Level => ReportScanner.TypeLevel(Type);
@@ -78,13 +79,39 @@ public sealed class ReportScanner
                 Str(root, "summary") ?? "",
                 Str(root, "reason") ?? "",
                 Count(root, "facts"),
-                Count(root, "hypotheses"));
+                Count(root, "hypotheses"),
+                Culprit(root));
         }
         catch (Exception ex) when (ex is IOException or JsonException or UnauthorizedAccessException)
         {
             return null;
         }
     }
+
+    /// <summary>
+    /// «Код 0x000000D1 DRIVER_IRQL_NOT_LESS_OR_EQUAL · виновник: rtwlane.sys (Realtek Wi-Fi driver)» из разбора minidump (схема 1.1+).
+    /// Драйвер берётся из адреса в коде остановки; если его нет, из стека (тогда «под подозрением»).
+    /// </summary>
+    internal static string? Culprit(JsonElement root)
+    {
+        if (!root.TryGetProperty("dumps", out var dumps) || dumps.ValueKind != JsonValueKind.Array) return null;
+        foreach (var d in dumps.EnumerateArray())
+        {
+            if (Str(d, "kind") is not ("KernelMinidump" or "KernelFullDump")) continue;
+            if (!d.TryGetProperty("analysis", out var a) || a.ValueKind != JsonValueKind.Object) continue;
+            var code = $"Код {Str(a, "bugCheckCodeText")} {Str(a, "bugCheckName")}";
+            if (a.TryGetProperty("faultingModule", out var f) && f.ValueKind == JsonValueKind.Object
+                && !(f.TryGetProperty("isWindowsComponent", out var w) && w.ValueKind == JsonValueKind.True))
+                return $"{code} · виновник: {Module(f)}";
+            if (a.TryGetProperty("stackDrivers", out var st) && st.ValueKind == JsonValueKind.Array && st.GetArrayLength() > 0)
+                return $"{code} · под подозрением: {Module(st[0])}";
+            return code;
+        }
+        return null;
+    }
+
+    private static string Module(JsonElement m) =>
+        Str(m, "description") is { } desc ? $"{Str(m, "module")} ({desc})" : Str(m, "module") ?? "?";
 
     private static string? Str(JsonElement e, string name) =>
         e.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() : null;

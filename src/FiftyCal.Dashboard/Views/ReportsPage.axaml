@@ -54,6 +54,7 @@
                   <TextBlock Text="{Binding Title}" FontSize="15" FontWeight="SemiBold" />
                   <TextBlock Classes="dim" Text="{Binding TimeText}" VerticalAlignment="Center" />
                 </StackPanel>
+                <TextBlock Text="{Binding Culprit}" IsVisible="{Binding HasCulprit}" FontSize="13" FontWeight="SemiBold" TextWrapping="Wrap" />
                 <TextBlock Text="{Binding Summary}" FontSize="13" TextWrapping="Wrap" Foreground="#D5D9DE" MaxHeight="58" TextTrimming="CharacterEllipsis" />
                 <TextBlock Classes="dim" Text="{Binding Counts}" />
               </StackPanel>

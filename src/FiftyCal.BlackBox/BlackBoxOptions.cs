@@ -41,6 +41,14 @@ public sealed class BlackBoxOptions
     /// <summary>Delay before a live event becomes a report, so that follow-up events and dumps are included.</summary>
     public TimeSpan LiveReportDelay { get; set; } = TimeSpan.FromSeconds(5);
 
+    /// <summary>
+    /// After a reboot with no crash dump yet, how long to keep looking for a minidump that Windows writes late in the boot.
+    /// GUESS: dumps usually appear within a minute after logon; 5 minutes covers slow disks. Zero disables.
+    /// </summary>
+    public TimeSpan LateDumpWait { get; set; } = TimeSpan.FromMinutes(5);
+
+    public TimeSpan LateDumpPollInterval { get; set; } = TimeSpan.FromSeconds(15);
+
     public Thresholds Thresholds { get; set; } = new();
 
     /// <summary>DataDirectory with environment variables expanded (%ProgramData% etc.), relative paths resolved from the exe folder.</summary>

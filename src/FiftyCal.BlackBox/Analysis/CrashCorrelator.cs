@@ -10,7 +10,7 @@ namespace FiftyCal.BlackBox.Analysis;
 /// </summary>
 public static class CrashCorrelator
 {
-    public const string SchemaVersion = "1.0";
+    public const string SchemaVersion = "1.1";
 
     // GUESS: well-known user-mode GPU driver modules (NVIDIA, AMD, Intel).
     private static readonly string[] GpuDriverModules =
@@ -89,10 +89,15 @@ public static class CrashCorrelator
         if (storage.Count > 0) facts.Add($"{storage.Count} storage error event(s): {string.Join("; ", storage.Take(3).Select(Short))}.");
         if (lowMem.Count > 0) facts.Add($"Windows reported low virtual memory (Resource-Exhaustion 2004) at {Fmt(lowMem[0].Time)}.");
         foreach (var d in ctx.Dumps) facts.Add($"Crash dump: {d.Path} ({d.Kind}, {d.Created.ToLocalTime():yyyy-MM-dd HH:mm:ss}, {d.SizeBytes / 1024} KB).");
+        // Kernel dumps read by the monitor itself. A minidump/MEMORY.DMP means a BSOD; a LiveKernelReport is a recovered kernel event (no BSOD).
+        var bsodDumps = ctx.Dumps.Where(d => d.Analysis is { BugCheckCode: > 0 } && d.Kind is DumpKind.KernelMinidump or DumpKind.KernelFullDump).ToList();
+        var liveDumps = ctx.Dumps.Where(d => d.Analysis is { BugCheckCode: > 0 } && d.Kind == DumpKind.LiveKernelReport).ToList();
+        foreach (var d in bsodDumps.Concat(liveDumps)) facts.AddRange(DumpFacts(d));
         foreach (var f in GroupFlags(flagged)) facts.Add($"Sensor: {f}.");
         foreach (var u in ctx.Metrics.Sensors.Where(s => s.Unreliable is not null))
             facts.Add($"Unreliable reading (ignored in analysis): {u.Label}: {u.Unreliable}.");
         if (ctx.Metrics.SampleCount == 0) facts.Add("No metrics were recorded before the incident.");
+        foreach (var d in bsodDumps) stopCode ??= d.Analysis!.BugCheckCode;
         var gaps = ctx.DataGaps ?? Array.Empty<string>();
 
 
@@ -120,10 +125,13 @@ public static class CrashCorrelator
             if (info.Category == CauseCategory.Gpu && (tdr.Count > 0 || liveKernel.Count > 0)) { conf += 0.15; evidence.Add("GPU timeouts were logged before the BSOD"); }
             if (info.Category == CauseCategory.CpuOrPlatform && wheaFatal.Count > 0) { conf += 0.15; evidence.Add("WHEA fatal error logged"); }
             var steps = new List<string> { info.Hint };
-            if (ctx.Dumps.Any(d => d.Kind is DumpKind.KernelMinidump or DumpKind.KernelFullDump))
+            var namedDriver = bsodDumps.Any(d => d.Analysis!.FaultingModule is { IsWindowsComponent: false } || d.Analysis.StackDrivers.Count > 0);
+            if (ctx.Dumps.Any(d => d.Kind is DumpKind.KernelMinidump or DumpKind.KernelFullDump) && !namedDriver)
                 steps.Add("Open the minidump in WinDbg and run `!analyze -v` to get the exact faulting driver (MODULE_NAME / IMAGE_NAME).");
             hyp.Add(new Hypothesis($"bsod-{info.Category}".ToLowerInvariant(), $"BSOD {info.Name}: {CategoryText(info.Category)}", info.Category, conf, evidence, steps));
         }
+
+        AddDumpDriverHypotheses(bsodDumps, liveDumps, hyp);
 
         if (type is IncidentType.PowerLossOrHardReset or IncidentType.FreezeThenPowerButton)
         {
@@ -232,6 +240,67 @@ public static class CrashCorrelator
         return new IncidentReport(SchemaVersion, now, machine, osVersion, ctx.Trigger, ctx.Reason, type, ctx.IncidentTime,
             summary, facts.Distinct().ToList(), ranked, ctx.Events, ctx.Dumps, ctx.Metrics, gaps, notes);
     }
+
+    /// <summary>Facts read from one kernel dump: stop code, parameters, and which driver the faulting address belongs to.</summary>
+    private static IEnumerable<string> DumpFacts(CrashDump d)
+    {
+        var a = d.Analysis!;
+        var file = Path.GetFileName(d.Path);
+        var what = d.Kind == DumpKind.LiveKernelReport ? "Live kernel report (Windows recovered, no BSOD)" : "Crash dump";
+        var when = a.CrashTime is { } t ? $", crash time {Fmt(t)}" : "";
+        yield return $"{what} {file} (read by the monitor): stop code {a.BugCheckCodeText} {a.BugCheckName}, parameters " +
+                     $"{string.Join(", ", a.Parameters.Select(p => $"0x{p:X}"))}{when}, Windows build {a.OsBuild}, {a.DumpType} dump, {a.LoadedModules} drivers loaded.";
+        if (a.FaultingModule is { } f)
+            yield return $"In {file}, {f.Source} 0x{f.Address:X} lies inside {f.Module}+0x{f.Offset:X}" +
+                         (f.IsWindowsComponent ? " (a Windows component; the driver that called it is not named by this address)." : $"{DriverLabel(f)}.");
+        if (a.StackDrivers.Count > 0)
+            yield return $"Non-Windows drivers on the crashing thread's stack in {file} (raw scan, most frequent first): " +
+                         string.Join("; ", a.StackDrivers.Select(s => s.Module + DriverLabel(s))) + ".";
+        foreach (var l in a.Limitations) yield return $"{file}: {l}";
+    }
+
+    private static string DriverLabel(DumpCulprit c)
+    {
+        var parts = new List<string>();
+        if (c.Description is not null) parts.Add(c.Description);
+        if (c.InstalledCompany is not null) parts.Add(c.InstalledCompany);
+        if (c.InstalledVersion is not null) parts.Add($"installed version {c.InstalledVersion}");
+        return parts.Count == 0 ? "" : $" ({string.Join(", ", parts)})";
+    }
+
+    private static void AddDumpDriverHypotheses(List<CrashDump> bsodDumps, List<CrashDump> liveDumps, HypothesisSet hyp)
+    {
+        foreach (var d in bsodDumps.Concat(liveDumps))
+        {
+            var a = d.Analysis!;
+            var live = d.Kind == DumpKind.LiveKernelReport;
+            var what = live ? $"Kernel event {a.BugCheckCodeText} {a.BugCheckName} (recovered, no BSOD)" : $"BSOD {a.BugCheckName}";
+            var file = Path.GetFileName(d.Path);
+            if (a.FaultingModule is { IsWindowsComponent: false } f)
+            {
+                // The stop code itself points into this driver: the strongest signal a minidump gives without a debugger.
+                hyp.Add(new($"dump-driver:{f.Module.ToLowerInvariant()}", $"{what} was caused by {f.Module}{DriverLabel(f)}", CategoryOf(f.Module), live ? 0.7 : 0.85,
+                    new[] { $"{file}: {f.Source} = 0x{f.Address:X}, inside {f.Module}+0x{f.Offset:X}" },
+                    DriverCatalog.Advice(f.Module).Append($"Confirm with WinDbg `!analyze -v` on {d.Path} if the advice does not help.").ToList()));
+                continue;
+            }
+            // No address in the stop code (or it is in Windows itself): fall back to the stack. Weaker: stale values happen.
+            var top = a.StackDrivers.FirstOrDefault();
+            if (top is null) continue;
+            var evidence = new List<string> { $"{file}: {top.Source}" };
+            if (a.FaultingModule is { } nt) evidence.Add($"The stop code points into {nt.Module} (Windows), so the caller is the suspect");
+            hyp.Add(new($"dump-driver:{top.Module.ToLowerInvariant()}", $"{what}: {top.Module}{DriverLabel(top)} was active on the crashing thread", CategoryOf(top.Module), live ? 0.5 : 0.6,
+                evidence, DriverCatalog.Advice(top.Module).Append($"Confirm with WinDbg `!analyze -v` on {d.Path}: a raw stack scan can name a driver that was only passing through.").ToList()));
+        }
+    }
+
+    private static CauseCategory CategoryOf(string module) => DriverCatalog.KindOf(module) switch
+    {
+        DriverKind.Gpu => CauseCategory.Gpu,
+        DriverKind.Storage => CauseCategory.Storage,
+        DriverKind.Windows => CauseCategory.Software,
+        _ => CauseCategory.Driver,
+    };
 
     private static void AddAppCrashHypotheses(List<SystemEvent> crashes, HypothesisSet hyp)
     {
