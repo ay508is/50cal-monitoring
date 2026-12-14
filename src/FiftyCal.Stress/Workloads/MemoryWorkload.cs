@@ -48,47 +48,68 @@ public sealed class MemoryWorkload : StressWorkload
 
     public override Task RunAsync(CancellationToken ct) => StartWorker(() => Run(ct), "stress-ram");
 
-    private void Run(CancellationToken ct)
+    /// <summary>
+    /// Память берётся мимо сборщика мусора (NativeMemory): гигабайты массивов в куче .NET вызывали бы полные сборки,
+    /// которые замораживают окно. Каждый поток (с минимальным приоритетом) гоняет свою долю блоков: запись, проверка.
+    /// </summary>
+    private unsafe void Run(CancellationToken ct)
     {
-        var chunks = new List<byte[]>();
+        var chunks = new List<IntPtr>();
         try
         {
-            try
+            for (long got = 0; got < _targetBytes && !ct.IsCancellationRequested; got += _chunkBytes)
             {
-                for (long got = 0; got < _targetBytes && !ct.IsCancellationRequested; got += _chunkBytes)
-                    chunks.Add(GC.AllocateUninitializedArray<byte>(_chunkBytes));
-            }
-            catch (OutOfMemoryException)
-            {
-                // Берём сколько дали; если совсем мало — это уже само по себе находка.
+                void* p;
+                try { p = System.Runtime.InteropServices.NativeMemory.Alloc((nuint)_chunkBytes); }
+                catch (OutOfMemoryException) { break; } // берём сколько дали; если мало — это само по себе находка
+                chunks.Add((IntPtr)p);
             }
             AllocatedBytes = (long)chunks.Count * _chunkBytes;
-            Device = $"{AllocatedBytes / (1024 * 1024)} МБ, {_threads} потоков";
+            var threads = Math.Max(1, Math.Min(_threads, chunks.Count));
+            Device = $"{AllocatedBytes / (1024 * 1024)} МБ, {threads} потоков";
             if (chunks.Count == 0)
             {
                 Failure = "не удалось выделить память для теста";
                 return;
             }
 
-            var options = new ParallelOptions { MaxDegreeOfParallelism = _threads, CancellationToken = ct };
-            for (ulong pass = 0; !ct.IsCancellationRequested; pass++)
+            var passes = new long[threads];
+            var workers = new Thread[threads];
+            for (var t = 0; t < threads; t++)
             {
-                var p = pass;
-                Parallel.For(0, chunks.Count, options, i => Fill(chunks[i], i, p));
-                if (AfterFill is { } hook) for (var i = 0; i < chunks.Count; i++) hook(chunks[i], i);
-                Parallel.For(0, chunks.Count, options, i => Verify(chunks[i], i, p));
-                Interlocked.Increment(ref _passes);
+                var id = t;
+                workers[t] = new Thread(() =>
+                {
+                    SetIdlePriority();
+                    for (ulong pass = 0; !ct.IsCancellationRequested; pass++)
+                    {
+                        for (var i = id; i < chunks.Count && !ct.IsCancellationRequested; i += threads)
+                            Fill(Words(chunks[i]), i, pass);
+                        if (ct.IsCancellationRequested) break;
+                        if (AfterFill is { } hook)
+                            for (var i = id; i < chunks.Count; i += threads) hook(Words(chunks[i]), i);
+                        for (var i = id; i < chunks.Count && !ct.IsCancellationRequested; i += threads)
+                            Verify(Words(chunks[i]), i, pass);
+                        if (!ct.IsCancellationRequested) Interlocked.Increment(ref passes[id]);
+                        Volatile.Write(ref _passes, passes.Min());
+                    }
+                }) { IsBackground = true, Name = $"stress-ram-{t}" };
+                workers[t].Start();
             }
-        }
-        catch (OperationCanceledException)
-        {
+            foreach (var w in workers) w.Join();
+            Volatile.Write(ref _passes, passes.Min());
         }
         finally
         {
+            foreach (var p in chunks) System.Runtime.InteropServices.NativeMemory.Free((void*)p);
             chunks.Clear();
-            GC.Collect(GC.MaxGeneration, GCCollectionMode.Forced, blocking: true); // вернуть память системе до следующего этапа
         }
     }
+
+    private unsafe Span<ulong> Words(IntPtr chunk) => new((void*)chunk, _chunkBytes / sizeof(ulong));
+
+    /// <summary>Для тестов: вызывается после записи шаблона, до проверки.</summary>
+    internal delegate void ChunkHook(Span<ulong> words, int chunk);
 
     internal static ulong Pattern(ulong pass, long chunk, long index)
     {
@@ -102,15 +123,13 @@ public sealed class MemoryWorkload : StressWorkload
         };
     }
 
-    private static void Fill(byte[] chunk, int chunkIndex, ulong pass)
+    private static void Fill(Span<ulong> words, int chunkIndex, ulong pass)
     {
-        var words = MemoryMarshal.Cast<byte, ulong>(chunk.AsSpan());
         for (var i = 0; i < words.Length; i++) words[i] = Pattern(pass, chunkIndex, i);
     }
 
-    private void Verify(byte[] chunk, int chunkIndex, ulong pass)
+    private void Verify(Span<ulong> words, int chunkIndex, ulong pass)
     {
-        var words = MemoryMarshal.Cast<byte, ulong>(chunk.AsSpan());
         long bad = 0;
         string? first = null;
         for (var i = 0; i < words.Length; i++)
@@ -126,10 +145,8 @@ public sealed class MemoryWorkload : StressWorkload
         if (bad > 0) ReportErrors(bad, first!);
     }
 
-    /// <summary>Для тестов: вызывается после записи шаблона, до проверки.</summary>
-    internal Action<byte[], int>? AfterFill { get; set; }
+    internal ChunkHook? AfterFill { get; set; }
 
     /// <summary>Для тестов: испортить слово, будто ячейка памяти сбойнула.</summary>
-    internal static void Corrupt(byte[] chunk, int wordIndex) =>
-        MemoryMarshal.Cast<byte, ulong>(chunk.AsSpan())[wordIndex] ^= 1UL << 17;
+    internal static void Corrupt(Span<ulong> words, int wordIndex) => words[wordIndex] ^= 1UL << 17;
 }

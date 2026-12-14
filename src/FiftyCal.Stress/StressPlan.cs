@@ -66,7 +66,7 @@ public sealed record StressLimits
     public float HoldSeconds { get; init; } = 10;
     public float HardMarginC { get; init; } = 5;
     /// <summary>Без новых показаний от службы дольше этого тест останавливается: защищать нечем.</summary>
-    public float SensorTimeoutSeconds { get; init; } = 10;
+    public float SensorTimeoutSeconds { get; init; } = 15;
     /// <summary>На батарее ниже этого заряда тест останавливается.</summary>
     public float MinBatteryPercent { get; init; } = 20;
 }
