@@ -16,6 +16,7 @@
     <ProjectReference Include="..\FiftyCal.Sensors\FiftyCal.Sensors.csproj" />
     <ProjectReference Include="..\FiftyCal.BlackBox\FiftyCal.BlackBox.csproj" />
     <ProjectReference Include="..\FiftyCal.Fps\FiftyCal.Fps.csproj" />
+    <ProjectReference Include="..\FiftyCal.Sessions\FiftyCal.Sessions.csproj" />
   </ItemGroup>
 
   <!--

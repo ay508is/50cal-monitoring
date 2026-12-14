@@ -57,7 +57,9 @@ internal static class DemoData
     public static MainViewModel CreateViewModel(string reportsDir, int seconds = 600)
     {
         WriteReports(reportsDir);
-        var vm = new MainViewModel(new DashboardSettings { ChartMinutes = 5 }, new ReportScanner([reportsDir]))
+        var sessions = Path.Combine(reportsDir, "sessions");
+        DemoSessions.Write(sessions);
+        var vm = new MainViewModel(new DashboardSettings { ChartMinutes = 5 }, new ReportScanner([reportsDir]), sessions: new SessionScanner([sessions]))
         {
             // Настройки оверлея во временной папке теста, а не в %LocalAppData% пользователя.
             Overlay = new OverlaySettingsViewModel(Path.Combine(reportsDir, "overlay.json")),
@@ -72,6 +74,7 @@ internal static class DemoData
             vm.ApplyNetwork(t, (float)(burst * (0.6 + rnd.NextDouble() * 0.6)), (float)(180e3 * (0.5 + rnd.NextDouble())), "Wi-Fi");
         }
         vm.ApplyReports(vm.Scanner.Scan());
+        vm.Sessions.Apply(vm.Sessions.Scanner.Scan());
         return vm;
     }
 

@@ -14,6 +14,7 @@
 | `src/FiftyCal.Overlay` | Оверлей поверх игры (FPS, CPU/GPU, RAM/VRAM, батарея). Данные берёт у службы по named pipe. См. [docs/overlay.md](docs/overlay.md). |
 | `src/FiftyCal.Dashboard` | Главное окно **Bullet Monitor**: датчики, графики, FPS, события и отчёты о сбоях. Данные от службы по тому же named pipe. См. [docs/dashboard.md](docs/dashboard.md). |
 | `src/FiftyCal.Core/Alerts` | Предупреждения до сбоя: перегрев, троттлинг, нехватка RAM/VRAM, WHEA, TDR, ошибки диска. Уведомления из трея, строка в оверлее, плашка в окне, лог `alerts-*.jsonl`. См. [docs/alerts.md](docs/alerts.md). |
+| `src/FiftyCal.Sessions` | Отчёт на каждый запуск игры: средний FPS, 1% / 0.1% low, статтеры, пики температур, троттлинг, сравнение с прошлыми запусками. См. [docs/sessions.md](docs/sessions.md). |
 | `tests/FiftyCal.Core.Tests` | Тесты xUnit. |
 
 ## Требования

@@ -39,6 +39,7 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
     private readonly Func<int, WindowState> _windowState;
     private readonly Dictionary<(int Pid, string Swap), Chain> _chains = new();
     private readonly object _lock = new();
+    private IFrameObserver[] _observers = [];
     private int? _primaryPid;
     private int? _frozenPrimaryPid; // the game that was primary and then stopped presenting (possible hang)
 
@@ -58,14 +59,22 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
     /// <summary>Current time on the tracker's clock, ms.</summary>
     public double NowMs => _clockMs();
 
+    /// <summary>Adds a receiver of every game frame (game session reports). Call before capture starts.</summary>
+    public void AddObserver(IFrameObserver observer)
+    {
+        lock (_lock) _observers = [.. _observers, observer];
+    }
+
     /// <summary>Records one frame. <paramref name="timeMs"/> must be on the tracker's clock.</summary>
     public void Add(in FrameRecord frame, double timeMs)
     {
         if (_classifier.IsExcluded(frame.Application)) return;
+        IFrameObserver[] observers;
         lock (_lock)
         {
             // Browsers, IDEs, Electron apps: no FPS in logs, black box or overlay.
             if (!_classifier.IsGame(frame.Application, frame.ProcessId, frame.PresentMode)) return;
+            observers = _observers;
             var key = (frame.ProcessId, frame.SwapChain ?? "");
             if (!_chains.TryGetValue(key, out var chain))
                 _chains[key] = chain = new Chain(frame.Application, frame.ProcessId);
@@ -75,6 +84,11 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
             chain.LastArrivalMs = _clockMs();
             chain.Frames.Enqueue((timeMs, frame.FrameTimeMs));
             chain.Prune(timeMs - _options.LowsWindow.TotalMilliseconds);
+        }
+        foreach (var o in observers)
+        {
+            try { o.OnFrame(frame.Application, frame.ProcessId, frame.FrameTimeMs); }
+            catch (Exception) { /* an observer must never break FPS capture */ }
         }
     }
 

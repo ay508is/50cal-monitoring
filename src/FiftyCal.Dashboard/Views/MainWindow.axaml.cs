@@ -22,6 +22,8 @@ public sealed partial class MainWindow : Window
     private DateTimeOffset _toastUntil;
     private DateTimeOffset _lastUpdateRead;
     private bool _scanning;
+    private bool _scanningSessions;
+    private DateTimeOffset _lastSessionScan;
 
     public MainWindow() : this(new MainViewModel(DashboardSettings.Load(), new ReportScanner(), Core.Alerts.AlertSettings.Load()))
     {
@@ -34,10 +36,13 @@ public sealed partial class MainWindow : Window
         _scanner = vm.Scanner;
         DataContext = vm;
         vm.CopyToClipboard = text => Clipboard?.SetTextAsync(text) ?? Task.CompletedTask;
+        vm.Sessions.CopyToClipboard = vm.CopyToClipboard;
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.Toast) && vm.Toast is not null)
                 _toastUntil = DateTimeOffset.UtcNow.AddSeconds(4);
+            if (e.PropertyName == nameof(MainViewModel.Page) && vm.IsSessionsPage)
+                _lastSessionScan = default; // открыли страницу: пересканировать сразу
         };
 
         var title = this.FindControl<Panel>("TitleBar")!;
@@ -99,6 +104,8 @@ public sealed partial class MainWindow : Window
             ViewModel.Update.Refresh();
         }
 
+        ScanSessions(now);
+
         if (!_scanning && now - _lastScan > TimeSpan.FromSeconds(10))
         {
             _scanning = true;
@@ -109,6 +116,21 @@ public sealed partial class MainWindow : Window
                 if (t.IsCompletedSuccessfully) ViewModel.ApplyReports(t.Result);
             }));
         }
+    }
+
+    /// <summary>Отчёты по сессиям: при открытии окна, при переходе на страницу и раз в 30 с, пока она открыта.</summary>
+    private void ScanSessions(DateTimeOffset now)
+    {
+        if (_scanningSessions) return;
+        var due = _lastSessionScan == default || (ViewModel.IsSessionsPage && now - _lastSessionScan > TimeSpan.FromSeconds(30));
+        if (!due) return;
+        _scanningSessions = true;
+        _lastSessionScan = now;
+        Task.Run(ViewModel.Sessions.Scanner.Scan).ContinueWith(t => Dispatcher.UIThread.Post(() =>
+        {
+            _scanningSessions = false;
+            if (t.IsCompletedSuccessfully) ViewModel.Sessions.Apply(t.Result);
+        }));
     }
 
     protected override void OnClosed(EventArgs e)

@@ -38,6 +38,25 @@ public class TrackerTests
         Assert.Equal("Hardware: Independent Flip", c.PresentMode);
     }
 
+    private sealed class CountingObserver : FiftyCal.Core.Abstractions.IFrameObserver
+    {
+        public readonly Dictionary<string, int> Frames = new();
+        public void OnFrame(string processName, int processId, double frameTimeMs) =>
+            Frames[processName] = Frames.GetValueOrDefault(processName) + 1;
+    }
+
+    [Fact]
+    public void ObserversGetEveryGameFrameButNotExcludedApps()
+    {
+        var t = Tracker();
+        var o = new CountingObserver();
+        t.AddObserver(o);
+        Run(t, "Game.exe", 1, 100, 2);
+        Run(t, "dwm.exe", 3, 100, 2);
+        Assert.InRange(o.Frames["Game.exe"], 199, 201);
+        Assert.False(o.Frames.ContainsKey("dwm.exe"));
+    }
+
     [Fact]
     public void FullscreenGameBeatsWindowedVideo()
     {
