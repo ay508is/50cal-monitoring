@@ -8,40 +8,70 @@
     <StackPanel Spacing="16" Margin="0,0,12,0">
       <Border Classes="card">
         <StackPanel Spacing="14">
-          <TextBlock Classes="cardTitle" Text="Пороги предупреждений" />
-          <TextBlock Classes="dim" TextWrapping="Wrap" Text="Когда показатель доходит до порога, точка и число становятся жёлтыми или красными, а в «Событиях» появляется запись. Для батареи пороги снизу." />
+          <TextBlock Classes="cardTitle" Text="Пороги и предупреждения" />
+          <TextBlock Classes="dim" TextWrapping="Wrap" Text="Когда показатель держится за порогом, плитка желтеет или краснеет, в «Событиях» появляется запись, а значок оверлея в трее показывает уведомление Windows. В игре на весь экран оверлей на 20 секунд выводит строку с предупреждением. Пороги общие для окна и оверлея." />
+          <WrapPanel>
+            <ToggleSwitch IsChecked="{Binding Alerts.Enabled}" OnContent="Предупреждать о проблемах" OffContent="Предупреждать о проблемах" Margin="0,0,16,0" />
+            <ToggleSwitch IsChecked="{Binding Alerts.Toasts}" OnContent="Уведомления Windows" OffContent="Уведомления Windows" Margin="0,0,16,0" />
+            <ToggleSwitch IsChecked="{Binding Alerts.OverlayBanner}" OnContent="Строка поверх игры" OffContent="Строка поверх игры" />
+          </WrapPanel>
           <Grid ColumnDefinitions="*,120,120,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
             <TextBlock Grid.Column="1" Classes="dim" Text="Внимание" />
             <TextBlock Grid.Column="2" Classes="dim" Text="Критично" />
-          <TextBlock Grid.Row="1" Text="Температура CPU" VerticalAlignment="Center" FontSize="13" />
-          <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding Settings.CpuTempWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
-          <NumericUpDown Grid.Row="1" Grid.Column="2" Value="{Binding Settings.CpuTempCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
-          <TextBlock Grid.Row="1" Grid.Column="3" Classes="dim" Text="°C" VerticalAlignment="Center" />
-          <TextBlock Grid.Row="2" Text="Температура GPU" VerticalAlignment="Center" FontSize="13" />
-          <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding Settings.GpuTempWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
-          <NumericUpDown Grid.Row="2" Grid.Column="2" Value="{Binding Settings.GpuTempCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
-          <TextBlock Grid.Row="2" Grid.Column="3" Classes="dim" Text="°C" VerticalAlignment="Center" />
-          <TextBlock Grid.Row="3" Text="Hot spot GPU" VerticalAlignment="Center" FontSize="13" />
-          <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding Settings.GpuHotSpotWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
-          <NumericUpDown Grid.Row="3" Grid.Column="2" Value="{Binding Settings.GpuHotSpotCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
-          <TextBlock Grid.Row="3" Grid.Column="3" Classes="dim" Text="°C" VerticalAlignment="Center" />
-          <TextBlock Grid.Row="4" Text="Оперативная память" VerticalAlignment="Center" FontSize="13" />
-          <NumericUpDown Grid.Row="4" Grid.Column="1" Value="{Binding Settings.RamWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
-          <NumericUpDown Grid.Row="4" Grid.Column="2" Value="{Binding Settings.RamCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
-          <TextBlock Grid.Row="4" Grid.Column="3" Classes="dim" Text="%" VerticalAlignment="Center" />
-          <TextBlock Grid.Row="5" Text="Видеопамять" VerticalAlignment="Center" FontSize="13" />
-          <NumericUpDown Grid.Row="5" Grid.Column="1" Value="{Binding Settings.VramWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
-          <NumericUpDown Grid.Row="5" Grid.Column="2" Value="{Binding Settings.VramCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
-          <TextBlock Grid.Row="5" Grid.Column="3" Classes="dim" Text="%" VerticalAlignment="Center" />
-          <TextBlock Grid.Row="6" Text="Температура дисков" VerticalAlignment="Center" FontSize="13" />
-          <NumericUpDown Grid.Row="6" Grid.Column="1" Value="{Binding Settings.DiskTempWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
-          <NumericUpDown Grid.Row="6" Grid.Column="2" Value="{Binding Settings.DiskTempCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
-          <TextBlock Grid.Row="6" Grid.Column="3" Classes="dim" Text="°C" VerticalAlignment="Center" />
-          <TextBlock Grid.Row="7" Text="Заряд батареи (ниже)" VerticalAlignment="Center" FontSize="13" />
-          <NumericUpDown Grid.Row="7" Grid.Column="1" Value="{Binding Settings.BatteryWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
-          <NumericUpDown Grid.Row="7" Grid.Column="2" Value="{Binding Settings.BatteryCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
-          <TextBlock Grid.Row="7" Grid.Column="3" Classes="dim" Text="%" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="1" Text="Температура CPU" VerticalAlignment="Center" FontSize="13" />
+            <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding Alerts.CpuTempWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <NumericUpDown Grid.Row="1" Grid.Column="2" Value="{Binding Alerts.CpuTempCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <TextBlock Grid.Row="1" Grid.Column="3" Classes="dim" Text="°C" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="2" Text="Температура GPU" VerticalAlignment="Center" FontSize="13" />
+            <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding Alerts.GpuTempWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <NumericUpDown Grid.Row="2" Grid.Column="2" Value="{Binding Alerts.GpuTempCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <TextBlock Grid.Row="2" Grid.Column="3" Classes="dim" Text="°C" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="3" Text="Hot spot GPU" VerticalAlignment="Center" FontSize="13" />
+            <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding Alerts.GpuHotSpotWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <NumericUpDown Grid.Row="3" Grid.Column="2" Value="{Binding Alerts.GpuHotSpotCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <TextBlock Grid.Row="3" Grid.Column="3" Classes="dim" Text="°C" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="4" Text="Оперативная память" VerticalAlignment="Center" FontSize="13" />
+            <NumericUpDown Grid.Row="4" Grid.Column="1" Value="{Binding Alerts.RamWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <NumericUpDown Grid.Row="4" Grid.Column="2" Value="{Binding Alerts.RamCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <TextBlock Grid.Row="4" Grid.Column="3" Classes="dim" Text="%" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="5" Text="Видеопамять" VerticalAlignment="Center" FontSize="13" />
+            <NumericUpDown Grid.Row="5" Grid.Column="1" Value="{Binding Alerts.VramWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <NumericUpDown Grid.Row="5" Grid.Column="2" Value="{Binding Alerts.VramCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <TextBlock Grid.Row="5" Grid.Column="3" Classes="dim" Text="%" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="6" Text="Температура дисков" VerticalAlignment="Center" FontSize="13" />
+            <NumericUpDown Grid.Row="6" Grid.Column="1" Value="{Binding Alerts.DiskTempWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <NumericUpDown Grid.Row="6" Grid.Column="2" Value="{Binding Alerts.DiskTempCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <TextBlock Grid.Row="6" Grid.Column="3" Classes="dim" Text="°C" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="7" Text="Заряд батареи (ниже)" VerticalAlignment="Center" FontSize="13" />
+            <NumericUpDown Grid.Row="7" Grid.Column="1" Value="{Binding Alerts.BatteryWarn}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <NumericUpDown Grid.Row="7" Grid.Column="2" Value="{Binding Alerts.BatteryCrit}" Minimum="0" Maximum="200" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <TextBlock Grid.Row="7" Grid.Column="3" Classes="dim" Text="%" VerticalAlignment="Center" />
           </Grid>
+          <Grid ColumnDefinitions="*,120,Auto" RowDefinitions="Auto,Auto,Auto,Auto,Auto">
+            <TextBlock Grid.Row="0" Text="Диск заполнен (выше)" VerticalAlignment="Center" FontSize="13" />
+            <NumericUpDown Grid.Row="0" Grid.Column="1" Value="{Binding Alerts.DiskFullWarn}" Minimum="0" Maximum="100" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <TextBlock Grid.Row="0" Grid.Column="2" Classes="dim" Text="%" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="1" Text="Ресурс SSD (ниже)" VerticalAlignment="Center" FontSize="13" />
+            <NumericUpDown Grid.Row="1" Grid.Column="1" Value="{Binding Alerts.SsdLifeWarn}" Minimum="0" Maximum="100" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <TextBlock Grid.Row="1" Grid.Column="2" Classes="dim" Text="%" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="2" Text="Падение частоты = троттлинг" VerticalAlignment="Center" FontSize="13" />
+            <NumericUpDown Grid.Row="2" Grid.Column="1" Value="{Binding Alerts.ThrottleDropPercent}" Minimum="5" Maximum="80" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <TextBlock Grid.Row="2" Grid.Column="2" Classes="dim" Text="%" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="3" Text="Держится за порогом" VerticalAlignment="Center" FontSize="13" />
+            <NumericUpDown Grid.Row="3" Grid.Column="1" Value="{Binding Alerts.HoldSeconds}" Minimum="0" Maximum="600" Increment="5" FormatString="0" Margin="0,4,12,4" />
+            <TextBlock Grid.Row="3" Grid.Column="2" Classes="dim" Text="с" VerticalAlignment="Center" />
+            <TextBlock Grid.Row="4" Text="Не повторять чаще" VerticalAlignment="Center" FontSize="13" />
+            <NumericUpDown Grid.Row="4" Grid.Column="1" Value="{Binding Alerts.CooldownMinutes}" Minimum="0" Maximum="1440" Increment="1" FormatString="0" Margin="0,4,12,4" />
+            <TextBlock Grid.Row="4" Grid.Column="2" Classes="dim" Text="мин" VerticalAlignment="Center" />
+          </Grid>
+          <TextBlock Classes="dim" Text="Что ещё отслеживать" />
+          <WrapPanel>
+            <CheckBox IsChecked="{Binding Alerts.Throttling}" Content="Троттлинг CPU и GPU" Margin="0,0,16,4" />
+            <CheckBox IsChecked="{Binding Alerts.Whea}" Content="Аппаратные ошибки WHEA" Margin="0,0,16,4" />
+            <CheckBox IsChecked="{Binding Alerts.GpuDriver}" Content="Сбросы драйвера GPU (TDR)" Margin="0,0,16,4" />
+            <CheckBox IsChecked="{Binding Alerts.StorageErrors}" Content="Ошибки диска" Margin="0,0,16,4" />
+            <CheckBox IsChecked="{Binding Alerts.LowMemory}" Content="Нехватка памяти" Margin="0,0,16,4" />
+          </WrapPanel>
           <Button Classes="primary" HorizontalAlignment="Left" Command="{Binding SaveSettingsCommand}">Сохранить</Button>
         </StackPanel>
       </Border>

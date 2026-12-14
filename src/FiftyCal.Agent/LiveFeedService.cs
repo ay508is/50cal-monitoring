@@ -16,11 +16,13 @@ public sealed class LiveFeedService : BackgroundService, IMetricSink
 {
     private readonly LiveFeedServer _server;
     private readonly IFrameStatsSource? _frames;
+    private readonly SystemEventFeed? _events;
     private readonly ILogger<LiveFeedService> _logger;
 
-    public LiveFeedService(IEnumerable<IFrameStatsSource> frames, ILogger<LiveFeedService> logger)
+    public LiveFeedService(IEnumerable<IFrameStatsSource> frames, ILogger<LiveFeedService> logger, SystemEventFeed? events = null)
     {
         _frames = frames.FirstOrDefault();
+        _events = events;
         _logger = logger;
         _server = new LiveFeedServer(OperatingSystem.IsWindows() ? CreateSecuredPipe : null, logger);
     }
@@ -39,7 +41,8 @@ public sealed class LiveFeedService : BackgroundService, IMetricSink
         FrameStats? frames = null;
         try { frames = _frames?.Current; }
         catch (Exception ex) { _logger.LogDebug(ex, "Источник FPS бросил исключение"); }
-        await _server.PublishAsync(LiveSnapshotBuilder.Build(sample, frames));
+        // Свежие WHEA/TDR/ошибки диска едут в каждом снимке: по ним оверлей и окно предупреждают до сбоя.
+        await _server.PublishAsync(LiveSnapshotBuilder.Build(sample, frames) with { Events = _events?.Recent(sample.Timestamp) });
     }
 
     /// <summary>

@@ -72,6 +72,31 @@ public sealed class ScreenshotTests : IDisposable
         window.Close();
     }
 
+    /// <summary>Плашка предупреждения над страницей: CPU держит 100 °C и сбрасывает частоту.</summary>
+    [AvaloniaFact]
+    public void Renders_alert_banner()
+    {
+        var vm = DemoData.CreateViewModel(_reports);
+        var t = DemoData.Now;
+        for (var i = 1; i <= 40; i++)
+            vm.Apply(new Core.Live.LiveSnapshot { T = t.AddSeconds(i), CpuName = "AMD Ryzen 9 8940HX", CpuTemp = 100, CpuLoad = 95, CpuClockMhz = 3100, GpuTemp = 78, GpuLoad = 97 });
+        Assert.True(vm.HasActiveAlert);
+        Assert.Contains(vm.Events, e => e.Title == "CPU перегревается");
+
+        var window = new MainWindow(vm) { Width = 1440, Height = 940 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        if (OutDir is { } dir)
+        {
+            Directory.CreateDirectory(dir);
+            frame!.Save(System.IO.Path.Combine(dir, "alert-banner.png"));
+        }
+        window.Close();
+    }
+
     /// <summary>Иконка приложения: рисуется тем же кодом, что логотип в окне. Сохраняется только по запросу.</summary>
     [AvaloniaFact]
     public void Renders_app_icon()

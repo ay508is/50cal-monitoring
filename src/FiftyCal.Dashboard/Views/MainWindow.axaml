@@ -96,13 +96,30 @@
           </Button>
         </Grid>
 
-        <Border Grid.Row="1" IsVisible="{Binding ShowAgentHint}" Margin="28,0,28,12" Padding="14,10" CornerRadius="8"
+        <StackPanel Grid.Row="1">
+        <Border IsVisible="{Binding ShowAgentHint}" Margin="28,0,28,12" Padding="14,10" CornerRadius="8"
                 Background="#2A1512" BorderBrush="#5A2620" BorderThickness="1">
           <StackPanel Orientation="Horizontal" Spacing="10">
             <c:StrokeIcon Data="{StaticResource Icon.Alert}" Foreground="{StaticResource CritBrush}" Width="18" Height="18" />
             <TextBlock Text="{Binding AgentHint}" TextWrapping="Wrap" FontSize="13" VerticalAlignment="Center" />
           </StackPanel>
         </Border>
+        <!-- Предупреждение до сбоя: самое серьёзное из текущих (перегрев, троттлинг, память). -->
+        <Border IsVisible="{Binding HasActiveAlert}" Margin="28,0,28,12" Padding="14,10" CornerRadius="8"
+                Background="{Binding ActiveAlertBackground}" BorderBrush="{Binding ActiveAlertBrush}" BorderThickness="1">
+          <Grid ColumnDefinitions="Auto,*">
+            <c:StrokeIcon Data="{StaticResource Icon.Alert}" Foreground="{Binding ActiveAlertBrush}" Width="18" Height="18" VerticalAlignment="Top" Margin="0,2,10,0" />
+            <StackPanel Grid.Column="1" Spacing="3">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <TextBlock Text="{Binding ActiveAlert.Title}" FontWeight="Bold" FontSize="14" />
+                <TextBlock Classes="dim" Text="{Binding MoreAlertsText}" VerticalAlignment="Center" />
+              </StackPanel>
+              <TextBlock Text="{Binding ActiveAlert.Message}" FontSize="13" TextWrapping="Wrap" />
+              <TextBlock Classes="dim" Text="{Binding ActiveAlert.Advice}" TextWrapping="Wrap" />
+            </StackPanel>
+          </Grid>
+        </Border>
+        </StackPanel>
 
         <ScrollViewer Grid.Row="2" HorizontalScrollBarVisibility="Disabled">
           <Panel Margin="28,0,28,24">

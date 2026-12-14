@@ -60,6 +60,23 @@ public sealed record LiveSnapshot
     public IReadOnlyList<DiskSnapshot>? Disks { get; init; }
     /// <summary>Вентиляторы, которые видит LibreHardwareMonitor (на ноутбуках часто пусто).</summary>
     public IReadOnlyList<FanSnapshot>? Fans { get; init; }
+
+    /// <summary>
+    /// Свежие системные события, которые предвещают сбой: WHEA (аппаратные ошибки), сброс драйвера GPU (TDR),
+    /// ошибки диска, нехватка памяти. Агент держит последние ~15 минут, клиенты сами отбрасывают уже виденные по времени.
+    /// </summary>
+    public IReadOnlyList<SystemEventSnapshot>? Events { get; init; }
+}
+
+/// <summary>Системное событие Windows в живом канале. Kind: WheaCorrected, WheaFatal, GpuTdr, GpuDriverError, StorageError, LowMemory.</summary>
+public sealed record SystemEventSnapshot
+{
+    public DateTimeOffset Time { get; init; }
+    public string Kind { get; init; } = "";
+    /// <summary>Источник (провайдер журнала) и код события, например "Microsoft-Windows-WHEA-Logger 19".</summary>
+    public string? Source { get; init; }
+    /// <summary>Первая строка текста события, обрезанная.</summary>
+    public string? Text { get; init; }
 }
 
 /// <summary>Один накопитель. Любое поле может быть null.</summary>

@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using FiftyCal.Core.Alerts;
 using FiftyCal.Core.Live;
 
 namespace FiftyCal.Overlay;
@@ -19,6 +20,11 @@ internal sealed class OverlayApp : ApplicationContext
     private readonly Task _client;
     private readonly FileSystemWatcher? _watcher;
     private readonly System.Windows.Forms.Timer _reloadDebounce = new() { Interval = 300 };
+
+    /// <summary>Предупреждения до сбоя: тот же движок, что в Bullet Monitor, пороги из alerts.json.</summary>
+    private readonly AlertEngine _alerts = new(AlertSettings.Load());
+    private static readonly TimeSpan AlertBannerTime = TimeSpan.FromSeconds(20);
+    private AlertNotice? _lastNotice;
 
     public OverlayApp()
     {
@@ -45,16 +51,22 @@ internal sealed class OverlayApp : ApplicationContext
             var fresh = OverlayConfig.Load();
             _form.ApplyConfig(fresh);
             _tray.Text = $"50cal overlay ({fresh.Hotkey})";
+            _alerts.Settings = AlertSettings.Load();
         };
         try
         {
             var dir = Path.GetDirectoryName(OverlayConfig.DefaultFilePath)!;
             Directory.CreateDirectory(dir);
-            _watcher = new FileSystemWatcher(dir, Path.GetFileName(OverlayConfig.DefaultFilePath))
+            // overlay.json и alerts.json (пороги предупреждений) лежат рядом, следим за обоими.
+            _watcher = new FileSystemWatcher(dir, "*.json")
             {
                 NotifyFilter = NotifyFilters.LastWrite | NotifyFilters.FileName | NotifyFilters.Size,
             };
-            FileSystemEventHandler onChange = (_, _) => _form.BeginInvoke(() => { _reloadDebounce.Stop(); _reloadDebounce.Start(); });
+            FileSystemEventHandler onChange = (_, e) =>
+            {
+                if (!IsWatched(e.Name)) return;
+                _form.BeginInvoke(() => { _reloadDebounce.Stop(); _reloadDebounce.Start(); });
+            };
             _watcher.Changed += onChange;
             _watcher.Created += onChange;
             _watcher.Renamed += (s, e) => onChange(s, e);
@@ -69,7 +81,45 @@ internal sealed class OverlayApp : ApplicationContext
         _ = _form.Handle;
 
         var client = new LiveFeedClient();
-        _client = Task.Run(() => client.RunAsync(_form.PostSnapshot, _form.PostConnection, _cts.Token));
+        _client = Task.Run(() => client.RunAsync(OnSnapshot, _form.PostConnection, _cts.Token));
+        _tray.BalloonTipClicked += (_, _) => OpenDashboard(_lastNotice is null ? "settings" : "dashboard");
+    }
+
+    private static bool IsWatched(string? name) =>
+        string.Equals(name, Path.GetFileName(OverlayConfig.DefaultFilePath), StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, Path.GetFileName(AlertSettings.DefaultFilePath), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Фоновый поток клиента: снимок в оверлей, затем проверка предупреждений в UI-потоке.</summary>
+    private void OnSnapshot(LiveSnapshot s)
+    {
+        _form.PostSnapshot(s);
+        if (!_form.IsHandleCreated) return;
+        _form.BeginInvoke(() => Notify(_alerts.Feed(s)));
+    }
+
+    /// <summary>
+    /// Уведомление Windows (через значок в трее) + строка поверх игры. Если сработало несколько правил сразу,
+    /// показываем самое серьёзное, остальные перечисляем одной строкой: Windows всё равно покажет только одно.
+    /// </summary>
+    private void Notify(IReadOnlyList<AlertNotice> notices)
+    {
+        if (notices.Count == 0) return;
+        var st = _alerts.Settings;
+        var main = notices.OrderByDescending(n => n.Level).First();
+        _lastNotice = main;
+
+        if (st.Toasts)
+        {
+            var text = main.Message;
+            if (!string.IsNullOrEmpty(main.Advice)) text += "\n" + main.Advice;
+            var others = notices.Where(n => n != main).Select(n => n.Title).ToList();
+            if (others.Count > 0) text = "Ещё: " + string.Join(", ", others) + ".\n" + text;
+            // Балун/тост Windows обрезает длинный текст сам, но не больше ~250 символов.
+            if (text.Length > 250) text = text[..249] + "…";
+            _tray.ShowBalloonTip(15000, main.Title, text, main.Level == AlertLevel.Critical ? ToolTipIcon.Error : ToolTipIcon.Warning);
+        }
+        if (st.OverlayBanner)
+            _form.ShowAlert(OverlayLayout.AlertRow(main), AlertBannerTime);
     }
 
     /// <summary>
@@ -153,9 +203,26 @@ internal sealed class OverlayApp : ApplicationContext
             bg.DropDownItems.Add(Check(title, Math.Abs(cfg.BackgroundOpacity - op) < 0.02f, () => Change(c => c.BackgroundOpacity = op)));
         menu.Items.Add(bg);
 
+        var alerts = new ToolStripMenuItem("Предупреждения");
+        var ast = _alerts.Settings;
+        alerts.DropDownItems.Add(Check("Предупреждать о проблемах", ast.Enabled, () => ChangeAlerts(a => a.Enabled = !a.Enabled)));
+        alerts.DropDownItems.Add(Check("Уведомления Windows", ast.Toasts, () => ChangeAlerts(a => a.Toasts = !a.Toasts)));
+        alerts.DropDownItems.Add(Check("Строка поверх игры", ast.OverlayBanner, () => ChangeAlerts(a => a.OverlayBanner = !a.OverlayBanner)));
+        alerts.DropDownItems.Add(new ToolStripSeparator());
+        alerts.DropDownItems.Add("Пороги в Bullet Monitor…", null, (_, _) => OpenDashboard("settings"));
+        menu.Items.Add(alerts);
+
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Все настройки в Bullet Monitor…", null, (_, _) => OpenDashboard());
+        menu.Items.Add("Все настройки в Bullet Monitor…", null, (_, _) => OpenDashboard("settings"));
         menu.Items.Add("Выход", null, (_, _) => ExitThread());
+    }
+
+    private void ChangeAlerts(Action<AlertSettings> edit)
+    {
+        var a = _alerts.Settings.Clone();
+        edit(a);
+        a.Save();
+        _alerts.Settings = a;
     }
 
     private static ToolStripMenuItem Check(string title, bool on, Action click)
@@ -165,13 +232,13 @@ internal sealed class OverlayApp : ApplicationContext
         return item;
     }
 
-    private void OpenDashboard()
+    private void OpenDashboard(string page)
     {
         var dash = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Dashboard", "FiftyCal.Dashboard.exe"));
         try
         {
             if (File.Exists(dash))
-                Process.Start(new ProcessStartInfo(dash, "--page settings") { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(dash, "--page " + page) { UseShellExecute = true });
             else
                 Process.Start(new ProcessStartInfo(OverlayConfig.DefaultFilePath) { UseShellExecute = true });
         }

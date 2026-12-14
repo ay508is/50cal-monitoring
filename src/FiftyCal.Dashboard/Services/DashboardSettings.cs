@@ -3,7 +3,7 @@ using System.Text.Json.Serialization;
 
 namespace FiftyCal.Dashboard.Services;
 
-/// <summary>Настройки окна: %LocalAppData%\FiftyCal\dashboard.json. Пороги подобраны под игровой ноутбук.</summary>
+/// <summary>Настройки окна: %LocalAppData%\FiftyCal\dashboard.json.</summary>
 public sealed class DashboardSettings
 {
     public static string FilePath => Path.Combine(
@@ -13,22 +13,7 @@ public sealed class DashboardSettings
     public int ChartMinutes { get; set; } = 5;
     public bool AlwaysOnTop { get; set; }
 
-    // Ryzen 9 8940HX: Tjmax 100 °C, под нагрузкой в ноутбуке 90+ это норма.
-    public double CpuTempWarn { get; set; } = 90;
-    public double CpuTempCrit { get; set; } = 98;
-    // RTX 5070 Laptop: троттлинг около 87 °C.
-    public double GpuTempWarn { get; set; } = 82;
-    public double GpuTempCrit { get; set; } = 88;
-    public double GpuHotSpotWarn { get; set; } = 95;
-    public double GpuHotSpotCrit { get; set; } = 105;
-    public double RamWarn { get; set; } = 85;
-    public double RamCrit { get; set; } = 95;
-    public double VramWarn { get; set; } = 90;
-    public double VramCrit { get; set; } = 98;
-    public double DiskTempWarn { get; set; } = 65;
-    public double DiskTempCrit { get; set; } = 75;
-    public double BatteryWarn { get; set; } = 20;
-    public double BatteryCrit { get; set; } = 10;
+    // Пороги переехали в alerts.json (FiftyCal.Core.Alerts.AlertSettings): их читает и оверлей для уведомлений.
 
     public static DashboardSettings Load()
     {

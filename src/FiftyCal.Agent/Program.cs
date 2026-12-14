@@ -52,6 +52,12 @@ builder.Services.AddSingleton<IFrameStatsSource>(sp => sp.GetRequiredService<Fra
 builder.Services.AddSingleton<IReadingContributor>(sp => sp.GetRequiredService<FrameTracker>());
 builder.Services.AddHostedService<PresentMonRunner>();
 
+// Предупреждения до сбоя: системные события (WHEA, TDR, диск) для live-канала и лог alerts-*.jsonl.
+builder.Services.AddSingleton<SystemEventFeed>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SystemEventFeed>());
+builder.Services.AddSingleton<AlertLogService>();
+builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<AlertLogService>());
+
 // Live-канал для оверлея (FiftyCal.Overlay): named pipe, пишет только когда оверлей подключён.
 builder.Services.AddSingleton<LiveFeedService>();
 builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<LiveFeedService>());
