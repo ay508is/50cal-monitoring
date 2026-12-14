@@ -18,6 +18,8 @@ internal sealed class OverlayForm : Form
     private readonly System.Windows.Forms.Timer _tick = new() { Interval = 1000 };
 
     private LiveSnapshot? _snapshot;
+    private OverlayRow? _alertRow;
+    private DateTime _alertUntilUtc;
     private DateTime _lastSnapshotUtc;
     private bool _connected;
     private bool _wanted;
@@ -98,6 +100,16 @@ internal sealed class OverlayForm : Form
         base.WndProc(ref m);
     }
 
+    /// <summary>Показать строку предупреждения поверх игры на <paramref name="duration"/>. Только из UI-потока.</summary>
+    public void ShowAlert(OverlayRow row, TimeSpan duration)
+    {
+        _alertRow = row;
+        _alertUntilUtc = DateTime.UtcNow + duration;
+        Redraw();
+    }
+
+    private bool AlertShown => _alertRow is not null && DateTime.UtcNow < _alertUntilUtc;
+
     public void Toggle()
     {
         _wanted = !_wanted;
@@ -132,7 +144,8 @@ internal sealed class OverlayForm : Form
     private void OnTick()
     {
         // Перерисовка нужна, только чтобы заметить «нет данных» и переехать на монитор игры.
-        if (_connected && IsStale) Redraw();
+        if (_alertRow is not null && !AlertShown) { _alertRow = null; Redraw(); }
+        else if (_connected && IsStale) Redraw();
         else if (Visible && MovedToAnotherScreen()) Redraw();
         else if (Visible) ReassertTopmost();
     }
@@ -147,6 +160,7 @@ internal sealed class OverlayForm : Form
         }
 
         var rows = OverlayLayout.Build(_snapshot, _connected, IsStale, _cfg.EffectiveMetrics);
+        if (AlertShown) rows = [_alertRow!, .. rows];
         var scale = DeviceDpi / 96f;
         var screen = TargetScreen();
         var stretch = _cfg.Layout == OverlayLayoutMode.Line && _cfg.StretchLine ? screen.Bounds.Width : 0;

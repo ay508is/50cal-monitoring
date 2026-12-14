@@ -13,6 +13,7 @@
 | `src/FiftyCal.Agent` | Фоновая служба: консоль для разработки или Windows Service. |
 | `src/FiftyCal.Overlay` | Оверлей поверх игры (FPS, CPU/GPU, RAM/VRAM, батарея). Данные берёт у службы по named pipe. См. [docs/overlay.md](docs/overlay.md). |
 | `src/FiftyCal.Dashboard` | Главное окно **Bullet Monitor**: датчики, графики, FPS, события и отчёты о сбоях. Данные от службы по тому же named pipe. См. [docs/dashboard.md](docs/dashboard.md). |
+| `src/FiftyCal.Core/Alerts` | Предупреждения до сбоя: перегрев, троттлинг, нехватка RAM/VRAM, WHEA, TDR, ошибки диска. Уведомления из трея, строка в оверлее, плашка в окне, лог `alerts-*.jsonl`. См. [docs/alerts.md](docs/alerts.md). |
 | `tests/FiftyCal.Core.Tests` | Тесты xUnit. |
 
 ## Требования

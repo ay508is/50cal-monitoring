@@ -74,6 +74,19 @@ public static class OverlayLayout
         _ => null,
     };
 
+    /// <summary>
+    /// Строка предупреждения для оверлея: «⚠ CPU перегревается · 100 °C». В полноэкранной игре всплывающее
+    /// уведомление Windows не видно, поэтому оверлей на несколько секунд ставит эту строку первой.
+    /// </summary>
+    public static OverlayRow AlertRow(Alerts.AlertNotice n)
+    {
+        var text = n.Title;
+        // Первое число с единицей из сообщения, если оно короткое: «100 °C», «97%».
+        var m = System.Text.RegularExpressions.Regex.Match(n.Message, @"\d+(?:[.,]\d+)?\s?(?:°C|%|ГГц|МГц)");
+        if (m.Success) text += " · " + m.Value;
+        return new("!", [new(text, n.Level == Alerts.AlertLevel.Critical ? OverlaySeverity.Critical : OverlaySeverity.Warn)]);
+    }
+
     private static OverlayCell UsedOf(float used, float? total)
     {
         if (total is not { } t || t <= 0)

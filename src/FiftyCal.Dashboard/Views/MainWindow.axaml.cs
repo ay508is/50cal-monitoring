@@ -23,7 +23,7 @@ public sealed partial class MainWindow : Window
     private DateTimeOffset _lastUpdateRead;
     private bool _scanning;
 
-    public MainWindow() : this(new MainViewModel(DashboardSettings.Load(), new ReportScanner()))
+    public MainWindow() : this(new MainViewModel(DashboardSettings.Load(), new ReportScanner(), Core.Alerts.AlertSettings.Load()))
     {
     }
 

@@ -17,10 +17,10 @@ public sealed class ViewModelTests : IDisposable
     public void Applies_snapshot_and_colors_by_thresholds()
     {
         var vm = Vm();
-        vm.Apply(new LiveSnapshot { T = T0, CpuTemp = 93, GpuTemp = 70, RamUsedGb = 16, RamTotalGb = 32, CpuLoad = 40 });
+        vm.Apply(new LiveSnapshot { T = T0, CpuTemp = 96, GpuTemp = 70, RamUsedGb = 16, RamTotalGb = 32, CpuLoad = 40 });
 
         Assert.True(vm.IsConnected);
-        Assert.Equal("93", vm.CpuTemp.Text);
+        Assert.Equal("96", vm.CpuTemp.Text);
         Assert.Equal(Level.Warning, vm.CpuTemp.Level);
         Assert.Equal(Level.Ok, vm.GpuTemp.Level);
         Assert.Equal(Level.Offline, vm.GpuHotSpot.Level);
@@ -33,9 +33,13 @@ public sealed class ViewModelTests : IDisposable
     public void Writes_event_once_when_level_rises()
     {
         var vm = Vm();
-        for (var i = 0; i < 5; i++)
-            vm.Apply(new LiveSnapshot { T = T0.AddSeconds(i), GpuTemp = 84 });
-        vm.Apply(new LiveSnapshot { T = T0.AddSeconds(6), GpuTemp = 90 });
+        // Порог 85 °C, выдержка 15 с: короткий пик не пишется, долгий нагрев пишется один раз, потом «критично».
+        for (var i = 0; i < 60; i++)
+            vm.Apply(new LiveSnapshot { T = T0.AddSeconds(i), GpuTemp = 87 });
+        Assert.True(vm.HasActiveAlert);
+        Assert.Equal("Видеокарта перегревается", vm.ActiveAlert!.Title);
+        for (var i = 60; i < 90; i++)
+            vm.Apply(new LiveSnapshot { T = T0.AddSeconds(i), GpuTemp = 92 });
 
         var gpuEvents = vm.Events.Where(e => e.Title.Contains("Видеокарта")).ToList();
         Assert.Equal(2, gpuEvents.Count); // внимание, потом критично; не на каждом тике

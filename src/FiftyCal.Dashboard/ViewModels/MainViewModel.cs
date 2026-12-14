@@ -3,6 +3,7 @@ using System.Globalization;
 using System.Windows.Input;
 using Avalonia;
 using Avalonia.Media;
+using FiftyCal.Core.Alerts;
 using FiftyCal.Core.Live;
 using FiftyCal.Dashboard.Controls;
 using FiftyCal.Dashboard.Services;
@@ -39,6 +40,9 @@ public sealed class MainViewModel : ObservableObject
     private const int MaxEvents = 200;
 
     private readonly ReportScanner _scanner;
+    private readonly AlertEngine _engine;
+    private AlertNotice? _activeAlert;
+    private int _moreAlerts;
     private readonly HashSet<string> _knownReports = [];
     private readonly Dictionary<string, (Level Level, DateTimeOffset Time)> _alertRaised = [];
     /// <summary>Тот же уровень по тому же показателю не повторяется в «Событиях» чаще этого.</summary>
@@ -55,9 +59,11 @@ public sealed class MainViewModel : ObservableObject
     private string? _toast;
     private bool _hasBattery, _hasGame;
 
-    public MainViewModel(DashboardSettings settings, ReportScanner scanner)
+    public MainViewModel(DashboardSettings settings, ReportScanner scanner, AlertSettings? alerts = null)
     {
         Settings = settings;
+        Alerts = alerts ?? new AlertSettings();
+        _engine = new AlertEngine(Alerts);
         _scanner = scanner;
         _rangeIndex = Math.Max(0, Array.IndexOf(RangeMinutes, settings.ChartMinutes));
 
@@ -125,11 +131,16 @@ public sealed class MainViewModel : ObservableObject
         SaveSettingsCommand = new RelayCommand(() =>
         {
             Settings.Save();
-            Toast = "Настройки сохранены";
+            // alerts.json читает и оверлей: он подхватит новые пороги сразу.
+            Toast = Alerts.Save() ? "Настройки сохранены" : "Не удалось сохранить пороги в " + AlertSettings.DefaultFilePath;
+            _engine.Settings = Alerts;
         });
     }
 
     public DashboardSettings Settings { get; }
+
+    /// <summary>Пороги и предупреждения (alerts.json, общий с оверлеем). По ним же красятся плитки.</summary>
+    public AlertSettings Alerts { get; }
 
     /// <summary>Раздел «Оверлей» в настройках: пишет overlay.json, оверлей применяет сразу.</summary>
     public OverlaySettingsViewModel Overlay { get; set; } = new();
@@ -390,7 +401,7 @@ public sealed class MainViewModel : ObservableObject
     {
         if (IsSettingsPage) Overlay.ApplyLive(s);
         var t = s.T;
-        var st = Settings;
+        var st = Alerts;
         if (!IsConnected) SetConnected(true, t);
 
         CpuName = s.CpuName ?? "CPU";
@@ -454,7 +465,7 @@ public sealed class MainViewModel : ObservableObject
         SystemLoadText = s.CpuLoad is null && s.GpuLoad is null ? "—" : $"{load:0}%";
         TempTrendText = s.CpuTemp is null && s.GpuTemp is null ? "—" : $"{Math.Max(s.CpuTemp ?? 0, s.GpuTemp ?? 0):0} °C";
 
-        CheckAlerts(t);
+        CheckAlerts(s);
         UpdateCounts(t);
         Revision++;
     }
@@ -485,7 +496,7 @@ public sealed class MainViewModel : ObservableObject
             var vm = Disks[i];
             vm.TempText = d.TempC is { } tc ? $"{tc:0} °C" : "—";
             vm.TempBrush = new SolidColorBrush(Palette.For(d.TempC is null ? Level.Offline
-                : DashboardSettings.Above(d.TempC, Settings.DiskTempWarn, Settings.DiskTempCrit)));
+                : DashboardSettings.Above(d.TempC, Alerts.DiskTempWarn, Alerts.DiskTempCrit)));
             vm.UsedPercent = d.UsedPercent ?? 0;
             vm.UsedText = d.UsedPercent is { } u ? $"занято {u:0}%" : "—";
             vm.ActivityText = d.ActivityPercent is { } a ? $"активность {a:0}%" : "";
@@ -493,16 +504,39 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    private void CheckAlerts(DateTimeOffset t)
+    /// <summary>
+    /// Предупреждения до сбоя: тот же движок, что в оверлее (выдержка, гистерезис, без повторов), плюс WHEA/TDR из службы.
+    /// Новые попадают в «События», самое серьёзное из текущих висит плашкой над страницей.
+    /// </summary>
+    private void CheckAlerts(LiveSnapshot s)
     {
-        Alert("cpu-temp", CpuTemp, t, v => $"CPU нагрелся до {v:0} °C");
-        Alert("gpu-temp", GpuTemp, t, v => $"Видеокарта нагрелась до {v:0} °C");
-        Alert("gpu-hot", GpuHotSpot, t, v => $"Hot spot видеокарты {v:0} °C");
-        Alert("ram", Ram, t, _ => $"Оперативная память почти заполнена ({Ram.Percent:0}%)");
-        Alert("vram", Vram, t, _ => $"Видеопамять почти заполнена ({Vram.Percent:0}%)");
-        Alert("battery", Battery, t, v => $"Батарея разряжена до {v:0}%");
-        Alert("stutter", Stutters, t, v => $"Статтеры в {GameName}: {v:0} за 10 с");
+        foreach (var n in _engine.Feed(s))
+            AddEvent(new EventViewModel(n.Time, n.Level == AlertLevel.Critical ? Level.Critical : Level.Warning, n.Title, n.Message));
+        ActiveAlert = _engine.Worst;
+        MoreAlerts = Math.Max(0, _engine.Active.Count - 1);
+        // Статтеры не предвещают сбой, но в «Событиях» полезны.
+        Alert("stutter", Stutters, s.T, v => $"Статтеры в {GameName}: {v:0} за 10 с");
     }
+
+    public AlertNotice? ActiveAlert
+    {
+        get => _activeAlert;
+        private set
+        {
+            if (_activeAlert == value) return;
+            _activeAlert = value;
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(HasActiveAlert));
+            OnPropertyChanged(nameof(ActiveAlertBrush));
+            OnPropertyChanged(nameof(ActiveAlertBackground));
+        }
+    }
+
+    public bool HasActiveAlert => _activeAlert is not null;
+    public int MoreAlerts { get => _moreAlerts; private set { if (Set(ref _moreAlerts, value)) OnPropertyChanged(nameof(MoreAlertsText)); } }
+    public string MoreAlertsText => _moreAlerts > 0 ? $"и ещё {_moreAlerts}" : "";
+    public IBrush ActiveAlertBrush => new SolidColorBrush(_activeAlert?.Level == AlertLevel.Critical ? Palette.Crit : Palette.Warn);
+    public IBrush ActiveAlertBackground => new SolidColorBrush(_activeAlert?.Level == AlertLevel.Critical ? Color.Parse("#2A1512") : Color.Parse("#2A2112"));
 
     /// <summary>
     /// Событие пишется, когда показатель доходит до порога. Пока он «болтается» около порога, тот же уровень
