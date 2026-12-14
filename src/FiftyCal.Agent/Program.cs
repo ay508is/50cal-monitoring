@@ -7,6 +7,7 @@ using FiftyCal.Core.Options;
 using FiftyCal.Fps;
 using FiftyCal.Fps.PresentMon;
 using FiftyCal.Sensors;
+using FiftyCal.Sessions;
 using Microsoft.Extensions.Options;
 
 // Русские строки в логе: без этого при перенаправлении stdout в файл консоль Windows отдаёт их в OEM 866.
@@ -51,6 +52,14 @@ builder.Services.AddSingleton(sp => new FrameTracker(sp.GetRequiredService<IOpti
 builder.Services.AddSingleton<IFrameStatsSource>(sp => sp.GetRequiredService<FrameTracker>());
 builder.Services.AddSingleton<IReadingContributor>(sp => sp.GetRequiredService<FrameTracker>());
 builder.Services.AddHostedService<PresentMonRunner>();
+
+// Отчёт на каждый запуск игры: средний FPS, 1% low, статтеры, пики температур, сравнение с прошлыми запусками.
+builder.Services.Configure<SessionOptions>(builder.Configuration.GetSection(SessionOptions.SectionName));
+builder.Services.AddSingleton(sp => new GameSessionRecorder(
+    sp.GetRequiredService<IOptions<SessionOptions>>().Value,
+    sp.GetRequiredService<ILogger<GameSessionRecorder>>()));
+builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<GameSessionRecorder>());
+builder.Services.AddHostedService<GameSessionService>();
 
 // Live-канал для оверлея (FiftyCal.Overlay): named pipe, пишет только когда оверлей подключён.
 builder.Services.AddSingleton<LiveFeedService>();

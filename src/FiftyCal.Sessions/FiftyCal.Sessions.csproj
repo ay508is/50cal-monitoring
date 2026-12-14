@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Game session reports: one report per game run (average FPS, 1% / 0.1% low, stutters, freezes,
+    temperature and load peaks, thermal throttling) compared with previous runs of the same game.
+    Written by the agent, read by Bullet Monitor. Plain net8.0 so it builds and is tested anywhere.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>FiftyCal.Sessions</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FiftyCal.Core\FiftyCal.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FiftyCal.Sessions.Tests" />
+  </ItemGroup>
+
+</Project>
