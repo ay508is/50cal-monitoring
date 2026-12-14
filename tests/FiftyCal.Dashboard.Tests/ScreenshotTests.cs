@@ -5,6 +5,7 @@ using Avalonia.Headless;
 using Avalonia.Headless.XUnit;
 using Avalonia.Media;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using FiftyCal.Dashboard.Controls;
 using FiftyCal.Dashboard.Views;
 
@@ -50,6 +51,24 @@ public sealed class ScreenshotTests : IDisposable
             Directory.CreateDirectory(dir);
             frame.Save(System.IO.Path.Combine(dir, $"{page}-{width}x{height}.png"));
         }
+        window.Close();
+    }
+
+    /// <summary>Страница сессий видна только на своей вкладке (раньше рисовалась поверх всех страниц).</summary>
+    [AvaloniaTheory]
+    [InlineData("dashboard", false)]
+    [InlineData("cpu", false)]
+    [InlineData("reports", false)]
+    [InlineData("sessions", true)]
+    public void Sessions_page_is_visible_only_on_its_tab(string page, bool visible)
+    {
+        var vm = DemoData.CreateViewModel(_reports, seconds: 30);
+        vm.Page = page;
+        var window = new MainWindow(vm) { Width = 1440, Height = 940 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        var sessions = window.GetVisualDescendants().OfType<SessionsPage>().Single();
+        Assert.Equal(visible, sessions.IsEffectivelyVisible);
         window.Close();
     }
 
