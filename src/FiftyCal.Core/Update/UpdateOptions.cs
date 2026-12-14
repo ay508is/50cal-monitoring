@@ -44,7 +44,7 @@ public sealed class UpdateOptions
 /// </summary>
 public static class UpdateKeys
 {
-    public const string ReleasePublicKey = "";
+    public const string ReleasePublicKey = "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEiiN5sgAEs8OGCaUU0WsUpo5omypMGLFkVki9Ejwo+cQvWiPNB90c9TD+l7nxqyhgnLhG9H90VgzTMtKJW1k1qA==";
 }
 
 /// <summary>Команды Bullet Monitor → служба по named pipe <see cref="PipeName"/>: одна строка запроса, одна строка ответа.</summary>
