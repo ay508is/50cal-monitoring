@@ -208,7 +208,7 @@
     {
       "t_s": 95,
       "source": "dump",
-      "event": "KernelMinidump written: C:\\Windows\\Minidump\\121326-15187-01.dmp"
+      "event": "KernelMinidump written: 121326-15187-01.dmp"
     },
     {
       "t_s": 110,
@@ -263,19 +263,19 @@
       "id": "E8",
       "kind": "fact",
       "source": "crash dump",
-      "summary": "Crash dump C:\\Windows\\Minidump\\121326-15187-01.dmp (read by the monitor): stop code 0x00000116 VIDEO_TDR_FAILURE, parameters 0xFFFFB00012345010, 0xFFFFF804701F2A30, 0xFFFFFFFFC000009A, 0x4, crash time 2026-12-13 20:02:00 +00:00, Windows build 26100, Small (minidump) dump, 4 drivers loaded."
+      "summary": "Crash dump 121326-15187-01.dmp (read by the monitor): stop code 0x00000116 VIDEO_TDR_FAILURE, parameters 0xFFFFB00012345010, 0xFFFFF804701F2A30, 0xFFFFFFFFC000009A, 0x4, crash time 2026-12-13 20:02:00 +00:00, Windows build 26100, Small (minidump) dump, 4 drivers loaded."
     },
     {
       "id": "E9",
       "kind": "fact",
       "source": "crash dump",
-      "summary": "In C:\\Windows\\Minidump\\121326-15187-01.dmp, bugcheck parameter 2 (pointer into the responsible display driver) 0xFFFFF804701F2A30 lies inside nvlddmkm.sys+0x1F2A30 (NVIDIA graphics driver)."
+      "summary": "In 121326-15187-01.dmp, bugcheck parameter 2 (pointer into the responsible display driver) 0xFFFFF804701F2A30 lies inside nvlddmkm.sys+0x1F2A30 (NVIDIA graphics driver)."
     },
     {
       "id": "E10",
       "kind": "fact",
       "source": "crash dump",
-      "summary": "Non-Windows drivers on the crashing thread's stack in C:\\Windows\\Minidump\\121326-15187-01.dmp (raw scan, most frequent first): nvlddmkm.sys (NVIDIA graphics driver)."
+      "summary": "Non-Windows drivers on the crashing thread's stack in 121326-15187-01.dmp (raw scan, most frequent first): nvlddmkm.sys (NVIDIA graphics driver)."
     },
     {
       "id": "E11",
@@ -287,7 +287,7 @@
       "id": "E12",
       "kind": "observation",
       "source": "rule engine (derived)",
-      "summary": "C:\\Windows\\Minidump\\121326-15187-01.dmp: bugcheck parameter 2 (pointer into the responsible display driver) = 0xFFFFF804701F2A30, inside nvlddmkm.sys+0x1F2A30"
+      "summary": "121326-15187-01.dmp: bugcheck parameter 2 (pointer into the responsible display driver) = 0xFFFFF804701F2A30, inside nvlddmkm.sys+0x1F2A30"
     },
     {
       "id": "E13",

@@ -246,7 +246,7 @@ public static class CrashCorrelator
     private static IEnumerable<string> DumpFacts(CrashDump d)
     {
         var a = d.Analysis!;
-        var file = Path.GetFileName(d.Path);
+        var file = d.Path[(d.Path.LastIndexOfAny(['\\', '/']) + 1)..];
         var what = d.Kind == DumpKind.LiveKernelReport ? "Live kernel report (Windows recovered, no BSOD)" : "Crash dump";
         var when = a.CrashTime is { } t ? $", crash time {Fmt(t)}" : "";
         yield return $"{what} {file} (read by the monitor): stop code {a.BugCheckCodeText} {a.BugCheckName}, parameters " +
@@ -276,7 +276,7 @@ public static class CrashCorrelator
             var a = d.Analysis!;
             var live = d.Kind == DumpKind.LiveKernelReport;
             var what = live ? $"Kernel event {a.BugCheckCodeText} {a.BugCheckName} (recovered, no BSOD)" : $"BSOD {a.BugCheckName}";
-            var file = Path.GetFileName(d.Path);
+            var file = d.Path[(d.Path.LastIndexOfAny(['\\', '/']) + 1)..];
             if (a.FaultingModule is { IsWindowsComponent: false } f)
             {
                 // The stop code itself points into this driver: the strongest signal a minidump gives without a debugger.

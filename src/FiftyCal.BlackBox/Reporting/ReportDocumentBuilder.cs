@@ -205,7 +205,7 @@ public static partial class ReportDocumentBuilder
                 timeline.Add(new TimelineEntry { TS = ge, Source = "game", Event = $"{game.Game} session ended ({game.EndReason})" });
         }
         foreach (var d in dumps)
-            timeline.Add(new TimelineEntry { TS = d.CreatedTS, Source = "dump", Event = $"{d.Kind} written: {Path.GetFileName(d.Path)}" });
+            timeline.Add(new TimelineEntry { TS = d.CreatedTS, Source = "dump", Event = $"{d.Kind} written: {FileName(d.Path)}" });
         if (r.Trigger == IncidentTrigger.PreviousSessionEndedUnexpectedly)
             timeline.Add(new TimelineEntry { TS = 0, Source = "monitor", Event = "Last metrics recorded by the black box (T0)" });
         else
@@ -323,6 +323,9 @@ public static partial class ReportDocumentBuilder
 
     // ---------------- helpers ----------------
 
+    /// <summary>File name of a Windows path on any OS (Path.GetFileName on Linux does not split at '\\').</summary>
+    private static string FileName(string path) => path[(path.LastIndexOfAny(['\\', '/']) + 1)..];
+
     private static string? Flatten(string? s, int max)
     {
         if (string.IsNullOrWhiteSpace(s)) return null;
@@ -360,7 +363,7 @@ public static partial class ReportDocumentBuilder
                 EventKind.ManagedCrash => EventText.ParseManaged(e).GetValueOrDefault("Application"),
                 _ => null,
             };
-            if (!string.IsNullOrWhiteSpace(app)) return Path.GetFileName(app.Trim());
+            if (!string.IsNullOrWhiteSpace(app)) return FileName(app.Trim());
         }
         return null;
     }

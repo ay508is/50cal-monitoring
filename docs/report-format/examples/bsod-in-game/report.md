@@ -58,7 +58,7 @@ Window T-119s to T+0s, 120 samples. Abnormal sensors first (⚠). 1 sensors omit
 | T+0s | monitor | Last metrics recorded by the black box (T0) |
 | T+60s | monitor | Windows started again |
 | T+75s | windows | Microsoft-Windows-Kernel-Power 41 (Critical): rebooted without clean shutdown, BugcheckCode 278, PowerButtonTimestamp 0 |
-| T+95s | dump | KernelMinidump written: C:\Windows\Minidump\121326-15187-01.dmp |
+| T+95s | dump | KernelMinidump written: 121326-15187-01.dmp |
 | T+110s | windows | Microsoft-Windows-WER-SystemErrorReporting 1001 (Error): bugcheck, 0x00000116 (0xffffb00012345010, 0xfffff804711f2a30, 0xffffffffc000009a, 0x0000000000000004), dump C:\Windows\Minidump\121326-15187-01.dmp |
 
 ## Evidence
@@ -71,11 +71,11 @@ Facts were recorded by Windows, crash dumps or sensors. Observations were derive
 - **E5** (fact, windows event log): 2 corrected WHEA hardware error(s) in the window: Microsoft-Windows-WHEA-Logger 17 at 19:56:59: ErrorSource=PCI Express; Microsoft-Windows-WHEA-Logger 17 at 19:59:59: ErrorSource=PCI Express.
 - **E6** (fact, windows event log): 1 GPU driver timeout/error event(s) (Display 4101 / GPU driver): Display 4101 at 20:01:18: display driver stopped responding and recovered, driver nvlddmkm.
 - **E7** (fact, crash dump): Crash dump: C:\Windows\Minidump\121326-15187-01.dmp (KernelMinidump, 2026-12-13 20:03:34, 2343 KB).
-- **E8** (fact, crash dump): Crash dump C:\Windows\Minidump\121326-15187-01.dmp (read by the monitor): stop code 0x00000116 VIDEO_TDR_FAILURE, parameters 0xFFFFB00012345010, 0xFFFFF804701F2A30, 0xFFFFFFFFC000009A, 0x4, crash time 2026-12-13 20:02:00 +00:00, Windows build 26100, Small (minidump) dump, 4 drivers loaded.
-- **E9** (fact, crash dump): In C:\Windows\Minidump\121326-15187-01.dmp, bugcheck parameter 2 (pointer into the responsible display driver) 0xFFFFF804701F2A30 lies inside nvlddmkm.sys+0x1F2A30 (NVIDIA graphics driver).
-- **E10** (fact, crash dump): Non-Windows drivers on the crashing thread's stack in C:\Windows\Minidump\121326-15187-01.dmp (raw scan, most frequent first): nvlddmkm.sys (NVIDIA graphics driver).
+- **E8** (fact, crash dump): Crash dump 121326-15187-01.dmp (read by the monitor): stop code 0x00000116 VIDEO_TDR_FAILURE, parameters 0xFFFFB00012345010, 0xFFFFF804701F2A30, 0xFFFFFFFFC000009A, 0x4, crash time 2026-12-13 20:02:00 +00:00, Windows build 26100, Small (minidump) dump, 4 drivers loaded.
+- **E9** (fact, crash dump): In 121326-15187-01.dmp, bugcheck parameter 2 (pointer into the responsible display driver) 0xFFFFF804701F2A30 lies inside nvlddmkm.sys+0x1F2A30 (NVIDIA graphics driver).
+- **E10** (fact, crash dump): Non-Windows drivers on the crashing thread's stack in 121326-15187-01.dmp (raw scan, most frequent first): nvlddmkm.sys (NVIDIA graphics driver).
 - **E11** (fact, sensors): Sensor: GPU temperature reached 87.9 °C (limit 87) [RTX 4070 / GPU Core].
-- **E12** (observation, rule engine (derived)): C:\Windows\Minidump\121326-15187-01.dmp: bugcheck parameter 2 (pointer into the responsible display driver) = 0xFFFFF804701F2A30, inside nvlddmkm.sys+0x1F2A30
+- **E12** (observation, rule engine (derived)): 121326-15187-01.dmp: bugcheck parameter 2 (pointer into the responsible display driver) = 0xFFFFF804701F2A30, inside nvlddmkm.sys+0x1F2A30
 - **E13** (observation, rule engine (derived)): Stop code 0x00000116 VIDEO_TDR_FAILURE
 - **E14** (observation, rule engine (derived)): GPU timeouts were logged before the BSOD
 
