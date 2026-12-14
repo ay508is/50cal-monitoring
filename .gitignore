@@ -488,5 +488,7 @@ logs/
 
 # Сборка установщика
 installer/out/
+installer/out-update/
+*.pem
 # Скачанные при сборке инструменты (PresentMon)
 .tools/

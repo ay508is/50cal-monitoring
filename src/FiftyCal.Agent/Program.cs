@@ -4,6 +4,7 @@ using FiftyCal.Core;
 using FiftyCal.Core.Abstractions;
 using FiftyCal.Core.Logging;
 using FiftyCal.Core.Options;
+using FiftyCal.Core.Update;
 using FiftyCal.Fps;
 using FiftyCal.Fps.PresentMon;
 using FiftyCal.Sensors;
@@ -56,6 +57,10 @@ builder.Services.AddHostedService<PresentMonRunner>();
 builder.Services.AddSingleton<LiveFeedService>();
 builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<LiveFeedService>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<LiveFeedService>());
+
+// Автообновление через GitHub Releases: проверка подписи, тихая установка, когда нет игры, команды от Bullet Monitor.
+builder.Services.Configure<UpdateOptions>(builder.Configuration.GetSection(UpdateOptions.SectionName));
+builder.Services.AddHostedService<UpdateService>();
 
 // BlackBoxService регистрируется раньше MonitoringWorker: сначала разбор прошлой сессии, потом запись метрик.
 builder.Services.AddHostedService<BlackBoxService>();

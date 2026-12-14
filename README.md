@@ -48,6 +48,8 @@ dotnet run --project src/FiftyCal.Agent --launch-profile "FiftyCal.Agent (Fake s
 
 Удаление через «Приложения» в параметрах Windows: служба и оверлей удаляются, логи и отчёты только по вашему согласию. PawnIO остаётся, потому что им пользуются и другие программы.
 
+Дальше программа обновляется сама из [релизов](https://github.com/ay508is/50cal-monitoring/releases): служба проверяет подпись, скачивает новую версию и тихо ставит её, когда не идёт игра (или по кнопке в Bullet Monitor → Настройки → Обновления). Подробно, и как выпустить версию: [docs/updates.md](docs/updates.md).
+
 Тихая установка: `FiftyCal-Setup-<версия>.exe /VERYSILENT /SUPPRESSMSGBOXES`. Лог установки: `/LOG="C:\temp\fiftycal-setup.log"`.
 
 Собрать установщик локально (нужны .NET 8 SDK и Inno Setup 6.3+, `winget install JRSoftware.InnoSetup`):

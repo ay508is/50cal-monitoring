@@ -14,13 +14,15 @@
 param(
     [string]$Version,
     [string]$Configuration = "Release",
+    # Папка результата внутри installer/ (проверка автообновления в CI собирает вторую версию рядом, не затирая первую).
+    [string]$OutName = "out",
     [string]$PawnIoUrl = "https://github.com/namazso/PawnIO.Setup/releases/latest/download/PawnIO_setup.exe",
     [switch]$SkipPawnIoSignatureCheck
 )
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
-$out = Join-Path $PSScriptRoot "out"
+$out = Join-Path $PSScriptRoot $OutName
 
 if (-not $Version) {
     [xml]$props = Get-Content (Join-Path $root "Directory.Build.props")
@@ -79,7 +81,7 @@ if (-not $iscc) {
 if (-not $iscc) { throw "Не найден Inno Setup 6. Установите: winget install JRSoftware.InnoSetup" }
 Write-Host "ISCC: $iscc"
 
-& $iscc "/DAppVersion=$Version" "/DOutDir=out" (Join-Path $PSScriptRoot "FiftyCal.iss")
+& $iscc "/DAppVersion=$Version" "/DOutDir=$OutName" (Join-Path $PSScriptRoot "FiftyCal.iss")
 if ($LASTEXITCODE -ne 0) { throw "ISCC завершился с кодом $LASTEXITCODE" }
 
 $setup = Join-Path $out "FiftyCal-Setup-$Version.exe"

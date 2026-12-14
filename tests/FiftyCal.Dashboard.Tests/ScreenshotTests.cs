@@ -72,6 +72,33 @@ public sealed class ScreenshotTests : IDisposable
         window.Close();
     }
 
+    /// <summary>Доступно обновление: плашка в меню и карточка «Обновления» в настройках.</summary>
+    [AvaloniaFact]
+    public void Renders_update_ready()
+    {
+        var vm = DemoData.CreateViewModel(_reports);
+        vm.Page = "settings";
+        vm.Update.Apply(new FiftyCal.Core.Update.UpdateStatus
+        {
+            State = FiftyCal.Core.Update.UpdateState.Ready, CurrentVersion = "0.2.0", AvailableVersion = "0.3.0", AutoInstall = true,
+            Notes = "Анализ BSOD по minidump, предупреждения до сбоя, отчёты по играм.",
+            ReleaseUrl = "https://github.com/ay508is/50cal-monitoring/releases/tag/v0.3.0",
+        });
+        var window = new MainWindow(vm) { Width = 1440, Height = 1100 };
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+        var frame = window.CaptureRenderedFrame();
+        Assert.NotNull(frame);
+        Assert.True(vm.Update.CanInstall);
+        if (OutDir is { } dir)
+        {
+            Directory.CreateDirectory(dir);
+            frame!.Save(System.IO.Path.Combine(dir, "settings-update-ready.png"));
+        }
+        window.Close();
+    }
+
     /// <summary>Иконка приложения: рисуется тем же кодом, что логотип в окне. Сохраняется только по запросу.</summary>
     [AvaloniaFact]
     public void Renders_app_icon()

@@ -20,6 +20,7 @@ public sealed partial class MainWindow : Window
     private DateTimeOffset _lastSnapshot;
     private DateTimeOffset _lastScan;
     private DateTimeOffset _toastUntil;
+    private DateTimeOffset _lastUpdateRead;
     private bool _scanning;
 
     public MainWindow() : this(new MainViewModel(DashboardSettings.Load(), new ReportScanner()))
@@ -91,6 +92,12 @@ public sealed partial class MainWindow : Window
 
         if (ViewModel.Toast is not null && now > _toastUntil)
             ViewModel.Toast = null;
+
+        if (now - _lastUpdateRead > TimeSpan.FromSeconds(2))
+        {
+            _lastUpdateRead = now;
+            ViewModel.Update.Refresh();
+        }
 
         if (!_scanning && now - _lastScan > TimeSpan.FromSeconds(10))
         {

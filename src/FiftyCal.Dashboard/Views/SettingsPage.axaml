@@ -76,6 +76,22 @@
           </WrapPanel>
         </StackPanel>
       </Border>
+      <Border Classes="card" DataContext="{Binding Update}">
+        <StackPanel Spacing="12">
+          <TextBlock Classes="cardTitle" Text="Обновления" />
+          <TextBlock Text="{Binding StatusText}" TextWrapping="Wrap" FontSize="13" />
+          <TextBlock Classes="dim" Text="{Binding Notes}" TextWrapping="Wrap" MaxHeight="120"
+                     IsVisible="{Binding Notes, Converter={x:Static local:Converters.NotEmpty}}" />
+          <ToggleSwitch IsChecked="{Binding AutoInstall}" OnContent="Ставить обновления сами, когда нет игры" OffContent="Ставить обновления сами, когда нет игры" />
+          <WrapPanel>
+            <Button Classes="primary" Command="{Binding InstallCommand}" IsEnabled="{Binding CanInstall}" Margin="0,0,8,8" Content="Установить" />
+            <Button Classes="secondary" Command="{Binding CheckCommand}" IsEnabled="{Binding !IsBusy}" Margin="0,0,8,8" Content="Проверить" />
+            <Button Classes="ghost" Command="{Binding OpenReleaseCommand}" Margin="0,0,8,8" Content="Что нового" />
+          </WrapPanel>
+          <TextBlock Classes="dim" TextWrapping="Wrap" FontSize="12"
+                     Text="Обновления берутся из релизов на GitHub. Служба проверяет подпись и SHA-256 установщика и ставит его тихо: служба, оверлей и это окно перезапустятся сами." />
+        </StackPanel>
+      </Border>
       <Border Classes="card">
         <StackPanel Spacing="6">
           <StackPanel Orientation="Horizontal" Spacing="12">

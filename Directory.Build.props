@@ -8,6 +8,6 @@
     <EnableWindowsTargeting>true</EnableWindowsTargeting>
     <Company>50cal</Company>
     <Product>50cal monitoring</Product>
-    <Version>0.1.0</Version>
+    <Version>0.2.0</Version>
   </PropertyGroup>
 </Project>

@@ -1,0 +1,132 @@
+using System.Diagnostics;
+using System.Windows.Input;
+using FiftyCal.Core.Update;
+
+namespace FiftyCal.Dashboard.ViewModels;
+
+/// <summary>
+/// Карточка «Обновления» в настройках и плашка в боковом меню. Состояние читается из status.json службы,
+/// команды (проверить, установить, автоустановка) уходят службе по named pipe.
+/// </summary>
+public sealed class UpdateViewModel : ObservableObject
+{
+    private readonly Func<string, Task<string>> _send;
+    private UpdateStatus? _status;
+    private bool _busy, _autoInstall = true, _applying;
+
+    public UpdateViewModel(Func<string, Task<string>>? send = null)
+    {
+        _send = send ?? (cmd => UpdateCommandClient.SendAsync(cmd));
+        CheckCommand = new RelayCommand(() => Run(UpdateProtocol.Check));
+        InstallCommand = new RelayCommand(() => Run(UpdateProtocol.Install));
+        OpenReleaseCommand = new RelayCommand(() =>
+        {
+            var url = _status?.ReleaseUrl ?? "https://github.com/ay508is/50cal-monitoring/releases";
+            if (!url.StartsWith("https://github.com/", StringComparison.Ordinal)) return;
+            try { Process.Start(new ProcessStartInfo(url) { UseShellExecute = true }); }
+            catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException) { }
+        });
+    }
+
+    public static string StatusPath => UpdateProtocol.StatusPath(UpdateProtocol.DefaultDirectory);
+
+    /// <summary>Сообщение пользователю (всплывашка окна).</summary>
+    public Action<string>? Notify { get; set; }
+
+    public ICommand CheckCommand { get; }
+    public ICommand InstallCommand { get; }
+    public ICommand OpenReleaseCommand { get; }
+
+    public UpdateState? State => _status?.State;
+    public bool IsBusy { get => _busy; private set { if (Set(ref _busy, value)) OnPropertyChanged(nameof(CanInstall)); } }
+    public bool CanInstall => !_busy && _status?.State == UpdateState.Ready;
+    public bool HasUpdate => _status?.State is UpdateState.Ready or UpdateState.Downloading or UpdateState.Installing;
+    public string? AvailableVersion => _status?.AvailableVersion;
+    public string BadgeText => _status?.State switch
+    {
+        UpdateState.Installing => "Обновляется до " + _status.AvailableVersion,
+        UpdateState.Downloading => "Скачивается " + _status.AvailableVersion,
+        _ => "Доступна версия " + _status?.AvailableVersion,
+    };
+    public string? Notes => string.IsNullOrWhiteSpace(_status?.Notes) ? null : _status!.Notes;
+
+    public bool AutoInstall
+    {
+        get => _autoInstall;
+        set
+        {
+            if (!Set(ref _autoInstall, value) || _applying) return;
+            Run(value ? UpdateProtocol.AutoOn : UpdateProtocol.AutoOff, quiet: true);
+        }
+    }
+
+    public string StatusText
+    {
+        get
+        {
+            var s = _status;
+            if (s is null) return "Служба ещё не проверяла обновления";
+            return s.State switch
+            {
+                UpdateState.Idle => "Первая проверка через пару минут после запуска службы",
+                UpdateState.Checking => "Проверяю…",
+                UpdateState.UpToDate => "Установлена последняя версия" + Checked(s),
+                UpdateState.Downloading => $"Скачиваю {s.AvailableVersion}" + (s.Progress is { } p ? $": {p:P0}" : "…"),
+                UpdateState.Ready when s.FailedVersion == s.AvailableVersion =>
+                    $"Версия {s.AvailableVersion} не установилась в прошлый раз. {s.Message} Можно попробовать ещё раз.",
+                UpdateState.Ready => $"Готова версия {s.AvailableVersion}. " + (s.AutoInstall
+                    ? "Установится сама, когда не будет игры, или нажмите «Установить»."
+                    : "Нажмите «Установить»."),
+                UpdateState.Installing => $"Устанавливаю {s.InstallingVersion ?? s.AvailableVersion}. Служба и окна перезапустятся сами.",
+                UpdateState.Installed => $"Обновлено до {s.CurrentVersion}",
+                UpdateState.Failed => s.Message ?? "Ошибка обновления",
+                UpdateState.Disabled => "Автообновление выключено в настройках службы",
+                _ => s.State.ToString(),
+            };
+        }
+    }
+
+    private static string Checked(UpdateStatus s) =>
+        s.LastCheckUtc is { } t ? ", проверено " + t.ToLocalTime().ToString("dd.MM HH:mm") : "";
+
+    /// <summary>Перечитать status.json (окно вызывает раз в пару секунд).</summary>
+    public void Refresh() => Apply(UpdateStatus.TryRead(StatusPath));
+
+    public void Apply(UpdateStatus? status)
+    {
+        if (status == _status) return;
+        _status = status;
+        _applying = true;
+        try
+        {
+            if (status is not null && !_busy) AutoInstall = status.AutoInstall;
+        }
+        finally
+        {
+            _applying = false;
+        }
+        OnPropertyChanged(nameof(State));
+        OnPropertyChanged(nameof(StatusText));
+        OnPropertyChanged(nameof(CanInstall));
+        OnPropertyChanged(nameof(HasUpdate));
+        OnPropertyChanged(nameof(AvailableVersion));
+        OnPropertyChanged(nameof(BadgeText));
+        OnPropertyChanged(nameof(Notes));
+    }
+
+    private async void Run(string command, bool quiet = false)
+    {
+        if (IsBusy) return;
+        IsBusy = true;
+        try
+        {
+            var reply = await _send(command);
+            if (!quiet || reply != UpdateProtocol.Ok) Notify?.Invoke(reply == UpdateProtocol.Ok ? "Готово" : reply);
+        }
+        finally
+        {
+            IsBusy = false;
+            Refresh();
+        }
+    }
+}

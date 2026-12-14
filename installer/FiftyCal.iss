@@ -12,6 +12,9 @@
 ;   4. Регистрирует и запускает службу "FiftyCal Monitor" (автозапуск, перезапуск при падении).
 ;   5. Если есть оверлей: автозапуск при входе в Windows и ярлык в меню «Пуск».
 ;   6. Если есть главное окно: ярлык «Bullet Monitor» в меню «Пуск» (и на рабочем столе по желанию).
+; Автообновление: служба сама скачивает новый FiftyCal-Setup из релиза GitHub, проверяет подпись и запускает его с
+;   /VERYSILENT /SUPPRESSMSGBOXES /NORESTART /NOCANCEL /SP- /UPDATE=1. Выбранные при первой установке задачи
+;   (автозапуск оверлея, значок) Inno Setup запоминает сам. Закрытые оверлей и Bullet Monitor открывает снова новая служба.
 ; Удаление останавливает и удаляет службу, оверлей и автозапуск. Логи и отчёты удаляются только по согласию.
 ; PawnIO при удалении не трогаем: им пользуются и другие программы (FanControl, LibreHardwareMonitor и т.п.).
 
@@ -134,6 +137,10 @@ const
   SidAdmins = '*S-1-5-32-544';
   SidUsers = '*S-1-5-32-545';
 
+var
+  // Служба была остановлена этой установкой: если установка сорвётся, её нужно запустить обратно.
+  ServiceStoppedBySetup: Boolean;
+
 function IsPawnIoInstalled: Boolean;
 begin
   Result := RegKeyExists(HKLM64, 'SYSTEM\CurrentControlSet\Services\PawnIO')
@@ -177,8 +184,11 @@ begin
   RunHidden(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM {#OverlayExe}');
   RunHidden(ExpandConstant('{sys}\taskkill.exe'), '/F /T /IM {#DashboardExe}');
   if ServiceExists then
+  begin
     // net stop ждёт, пока служба действительно остановится (sc stop возвращается сразу).
     RunHidden(ExpandConstant('{sys}\net.exe'), 'stop "' + ServiceName + '"');
+    ServiceStoppedBySetup := True;
+  end;
 end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
@@ -288,6 +298,15 @@ begin
     SecureDataDir;
     InstallService;
   end;
+end;
+
+{ Конец установки. При успехе служба уже запущена в InstallService (повторный sc start просто вернёт 1056).
+  Если установка сорвалась или её отменили после остановки службы (например, автообновление, запущенное службой),
+  запускаем прежнюю службу обратно, чтобы мониторинг не остался выключенным. }
+procedure DeinitializeSetup;
+begin
+  if ServiceStoppedBySetup and ServiceExists then
+    Sc('start "' + ServiceName + '"');
 end;
 
 procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);

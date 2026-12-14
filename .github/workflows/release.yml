@@ -1,0 +1,105 @@
+name: Release
+
+# Публикация новой версии для автообновления.
+# Запуск: Actions → Release → Run workflow (версия, например 0.3.0), или push тега v0.3.0.
+# Собирает установщик, подписывает update.json ключом из секрета UPDATE_SIGNING_KEY и создаёт релиз v<версия>
+# с двумя файлами: FiftyCal-Setup-<версия>.exe и update.json. Установленные программы найдут его сами.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Версия, например 0.3.0 (должна быть больше прошлой)"
+        required: true
+      notes:
+        description: "Коротко, что нового (покажется в Bullet Monitor)"
+        required: false
+      prerelease:
+        description: "Пре-релиз (автообновление его не увидит)"
+        type: boolean
+        default: false
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Версия
+        id: v
+        shell: pwsh
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+        run: |
+          $v = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME } else { $env:INPUT_VERSION }
+          $v = $v.Trim().TrimStart('v')
+          if ($v -notmatch '^\d+\.\d+\.\d+$') { throw "Версия должна быть вида 1.2.3, а не '$v'" }
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Версия $v"
+
+      - name: Версия новее последнего релиза
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+        run: |
+          $latest = gh release view --repo $env:GITHUB_REPOSITORY --json tagName --jq .tagName 2>$null
+          if ($LASTEXITCODE -ne 0 -or -not $latest) { Write-Host "Релизов ещё нет"; exit 0 }
+          if ([version]$env:VERSION -le [version]$latest.TrimStart('v')) { throw "Версия $env:VERSION не новее последнего релиза $latest" }
+          Write-Host "Последний релиз $latest"
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+
+      - name: Тесты
+        run: dotnet test -c Release
+
+      - name: Inno Setup
+        run: choco upgrade innosetup -y --no-progress
+
+      - name: Сборка установщика
+        shell: pwsh
+        run: ./installer/build.ps1 -Version ${{ steps.v.outputs.version }}
+
+      - name: Подпись update.json
+        shell: pwsh
+        env:
+          UPDATE_SIGNING_KEY: ${{ secrets.UPDATE_SIGNING_KEY }}
+          VERSION: ${{ steps.v.outputs.version }}
+          NOTES: ${{ github.event.inputs.notes }}
+        run: |
+          $setup = "installer/out/FiftyCal-Setup-$env:VERSION.exe"
+          $base = "https://github.com/$env:GITHUB_REPOSITORY/releases"
+          ./installer/New-UpdateManifest.ps1 -Setup $setup -Version $env:VERSION -OutFile installer/out/update.json `
+            -Url "$base/download/v$env:VERSION/FiftyCal-Setup-$env:VERSION.exe" -ReleaseUrl "$base/tag/v$env:VERSION" -Notes $env:NOTES
+
+      - name: Релиз на GitHub
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.v.outputs.version }}
+          NOTES: ${{ github.event.inputs.notes }}
+          PRERELEASE: ${{ github.event.inputs.prerelease }}
+        run: |
+          $body = @"
+          $env:NOTES
+
+          **Установка:** скачайте FiftyCal-Setup-$env:VERSION.exe и запустите. Уже установленные программы обновятся сами (когда не идёт игра) или по кнопке «Установить» в Bullet Monitor → Настройки → Обновления.
+          "@
+          $ghArgs = @("release", "create", "v$env:VERSION",
+            "installer/out/FiftyCal-Setup-$env:VERSION.exe", "installer/out/update.json",
+            "--repo", $env:GITHUB_REPOSITORY, "--title", "50cal monitoring $env:VERSION",
+            "--notes", $body, "--generate-notes", "--target", $env:GITHUB_SHA)
+          if ($env:PRERELEASE -eq "true") { $ghArgs += "--prerelease" }
+          gh @ghArgs
+          if ($LASTEXITCODE -ne 0) { throw "gh release create завершился с кодом $LASTEXITCODE" }

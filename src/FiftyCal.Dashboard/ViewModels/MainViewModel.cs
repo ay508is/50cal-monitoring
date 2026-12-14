@@ -72,6 +72,8 @@ public sealed class MainViewModel : ObservableObject
             new("settings", "Настройки", "Settings"),
         ];
         _selectedNav = Nav[0];
+        Update.Notify = text => Toast = text;
+        OpenUpdatesCommand = new RelayCommand(() => Page = "settings");
 
         SystemLoadSeries = [new("CPU", CpuLoadH, Palette.Accent), new("GPU", GpuLoadH, Palette.Steel, Fill: false)];
         TempSeries = [new("CPU", CpuTempH, Palette.Accent), new("GPU", GpuTempH, Palette.Steel, Fill: false)];
@@ -131,6 +133,10 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>Раздел «Оверлей» в настройках: пишет overlay.json, оверлей применяет сразу.</summary>
     public OverlaySettingsViewModel Overlay { get; set; } = new();
+
+    /// <summary>Раздел «Обновления»: статус от службы, кнопки «Проверить» и «Установить».</summary>
+    public UpdateViewModel Update { get; } = new();
+    public ICommand OpenUpdatesCommand { get; }
     public ReportScanner Scanner => _scanner;
     public string Version => "версия " + (typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "?");
     public IReadOnlyList<NavItem> Nav { get; }
