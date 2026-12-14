@@ -16,7 +16,7 @@ public sealed class SessionAccumulator
     private double _stutterTicks;
     private int _ticks, _batteryTicks, _batteryKnown, _freeze, _freezeRun, _longestFreeze;
     private int _cpuHot, _gpuHot;
-    private readonly Agg _cpuClockHot = new(), _cpuClockCool = new(), _gpuClockHot = new(), _gpuClockCool = new();
+    private readonly Agg _cpuClockHot = new(), _cpuClockCool = new(), _cpuClockWarm = new(), _gpuClockHot = new(), _gpuClockCool = new(), _gpuClockWarm = new();
     private double? _vramTotal, _ramTotal;
 
     public SessionAccumulator(string game, DateTimeOffset start, SessionOptions options)
@@ -92,12 +92,20 @@ public sealed class SessionAccumulator
             if (hw.CpuTemp is { } c && hw.CpuClockMhz is { } cf)
             {
                 if (c >= _o.CpuHotC) { _cpuHot++; _cpuClockHot.Add(cf); }
-                else if (c < _o.CpuHotC - 10) _cpuClockCool.Add(cf);
+                else
+                {
+                    _cpuClockWarm.Add(cf);
+                    if (c < _o.CpuHotC - 10) _cpuClockCool.Add(cf);
+                }
             }
             if (hw.GpuTemp is { } gpt && hw.GpuClockMhz is { } gf)
             {
                 if (gpt >= _o.GpuHotC) { _gpuHot++; _gpuClockHot.Add(gf); }
-                else if (gpt < _o.GpuHotC - 10) _gpuClockCool.Add(gf);
+                else
+                {
+                    _gpuClockWarm.Add(gf);
+                    if (gpt < _o.GpuHotC - 10) _gpuClockCool.Add(gf);
+                }
             }
         }
 
@@ -180,10 +188,10 @@ public sealed class SessionAccumulator
             VramUsedMb = S("vram", 0), VramTotalMb = R1(_vramTotal), RamUsedGb = S("ram"), RamTotalGb = R1(_ramTotal),
             CpuHotSeconds = _cpuHot,
             CpuClockWhenHotMhz = R0(_cpuClockHot.AvgOrNull),
-            CpuClockWhenCoolMhz = R0(_cpuClockCool.AvgOrNull),
+            CpuClockWhenCoolMhz = R0(Reference(_cpuClockCool, _cpuClockWarm)),
             GpuHotSeconds = _gpuHot,
             GpuClockWhenHotMhz = R0(_gpuClockHot.AvgOrNull),
-            GpuClockWhenCoolMhz = R0(_gpuClockCool.AvgOrNull),
+            GpuClockWhenCoolMhz = R0(Reference(_gpuClockCool, _gpuClockWarm)),
             OnBatteryShare = _batteryKnown > 0 ? Math.Round((double)_batteryTicks / _batteryKnown, 2) : null,
         };
 
@@ -203,6 +211,12 @@ public sealed class SessionAccumulator
             Timeline = _buckets.Where(b => b.Any).Select(b => b.ToPoint()).ToList(),
         };
     }
+
+    /// <summary>
+    /// Clock to compare the hot seconds with: seconds well below the limit if there are enough of them,
+    /// otherwise any seconds below the limit (a laptop that sits at 88–100 °C all game has no "cool" seconds).
+    /// </summary>
+    private static double? Reference(Agg cool, Agg belowLimit) => cool.N >= 30 ? cool.AvgOrNull : belowLimit.N >= 10 ? belowLimit.AvgOrNull : null;
 
     private Stat? S(string key, int digits = 1) =>
         _hw.TryGetValue(key, out var a) && a.N > 0

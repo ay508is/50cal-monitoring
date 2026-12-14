@@ -27,6 +27,8 @@ public sealed class ScreenshotTests : IDisposable
     [InlineData("memory", 1440, 940)]
     [InlineData("network", 1440, 940)]
     [InlineData("reports", 1440, 940)]
+    [InlineData("sessions", 1440, 940)]
+    [InlineData("sessions", 1440, 1500)]
     [InlineData("settings", 1440, 940)]
     [InlineData("settings", 1440, 1900)]
     public void Renders_page(string page, int width, int height)

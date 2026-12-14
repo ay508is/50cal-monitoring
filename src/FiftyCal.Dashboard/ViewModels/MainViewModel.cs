@@ -55,10 +55,11 @@ public sealed class MainViewModel : ObservableObject
     private string? _toast;
     private bool _hasBattery, _hasGame;
 
-    public MainViewModel(DashboardSettings settings, ReportScanner scanner)
+    public MainViewModel(DashboardSettings settings, ReportScanner scanner, SessionScanner? sessions = null)
     {
         Settings = settings;
         _scanner = scanner;
+        Sessions = new SessionsViewModel(sessions ?? new SessionScanner(), text => Toast = text);
         _rangeIndex = Math.Max(0, Array.IndexOf(RangeMinutes, settings.ChartMinutes));
 
         Nav =
@@ -68,6 +69,7 @@ public sealed class MainViewModel : ObservableObject
             new("gpu", "Видеокарта", "Gpu"),
             new("memory", "Память и диски", "Disk"),
             new("network", "Сеть", "Network"),
+            new("sessions", "Игровые сессии", "Gamepad"),
             new("reports", "Сбои", "Logs"),
             new("settings", "Настройки", "Settings"),
         ];
@@ -132,6 +134,9 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Раздел «Оверлей» в настройках: пишет overlay.json, оверлей применяет сразу.</summary>
     public OverlaySettingsViewModel Overlay { get; set; } = new();
     public ReportScanner Scanner => _scanner;
+
+    /// <summary>Страница «Игровые сессии».</summary>
+    public SessionsViewModel Sessions { get; }
     public string Version => "версия " + (typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "?");
     public IReadOnlyList<NavItem> Nav { get; }
 
@@ -162,7 +167,7 @@ public sealed class MainViewModel : ObservableObject
                 _selectedNav = nav;
                 OnPropertyChanged(nameof(SelectedNav));
             }
-            foreach (var p in new[] { nameof(IsDashboardPage), nameof(IsCpuPage), nameof(IsGpuPage), nameof(IsMemoryPage), nameof(IsNetworkPage), nameof(IsReportsPage), nameof(IsSettingsPage), nameof(PageTitle) })
+            foreach (var p in new[] { nameof(IsDashboardPage), nameof(IsCpuPage), nameof(IsGpuPage), nameof(IsMemoryPage), nameof(IsNetworkPage), nameof(IsReportsPage), nameof(IsSessionsPage), nameof(IsSettingsPage), nameof(PageTitle) })
                 OnPropertyChanged(p);
         }
     }
@@ -174,6 +179,7 @@ public sealed class MainViewModel : ObservableObject
     public bool IsMemoryPage => Page == "memory";
     public bool IsNetworkPage => Page == "network";
     public bool IsReportsPage => Page == "reports";
+    public bool IsSessionsPage => Page == "sessions";
     public bool IsSettingsPage => Page == "settings";
 
     public ICommand NavigateCommand { get; }

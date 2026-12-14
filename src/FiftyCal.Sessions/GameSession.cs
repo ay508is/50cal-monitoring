@@ -100,7 +100,10 @@ public sealed record HardwareSummary
     public Stat? RamUsedGb { get; init; }
     public double? RamTotalGb { get; init; }
 
-    /// <summary>Seconds with CPU at or above the hot limit, and average CPU clock in hot vs cool (below limit − 10 °C) seconds.</summary>
+    /// <summary>
+    /// Seconds with CPU at or above the hot limit, and average CPU clock in hot vs cooler seconds
+    /// (below limit − 10 °C, or just below the limit when the CPU was never that cool).
+    /// </summary>
     public int CpuHotSeconds { get; init; }
     public double? CpuClockWhenHotMhz { get; init; }
     public double? CpuClockWhenCoolMhz { get; init; }
