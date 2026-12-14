@@ -87,7 +87,7 @@ public sealed class WorkloadTests
         var w = new GpuWorkload(aluThreads: 16384, vramBytes: 8 * 1024 * 1024, useWarp: true);
         using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(6));
         await w.RunAsync(cts.Token);
-        Assert.Null(w.Failure);
+        Assert.True(w.Failure is null, w.Failure); // полный текст ошибки компилятора шейдера в логе CI
         Assert.True(w.VramPasses >= 1, $"VRAM passes {w.VramPasses}");
         Assert.True(w.AluChecks > 0);
         Assert.Equal(0, w.Errors);
