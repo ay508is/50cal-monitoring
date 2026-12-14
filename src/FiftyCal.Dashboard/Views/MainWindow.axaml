@@ -111,7 +111,11 @@
             <v:GpuPage IsVisible="{Binding IsGpuPage}" />
             <v:MemoryPage IsVisible="{Binding IsMemoryPage}" />
             <v:NetworkPage IsVisible="{Binding IsNetworkPage}" />
-            <v:SessionsPage IsVisible="{Binding IsSessionsPage}" DataContext="{Binding Sessions}" />
+            <!-- IsVisible на обёртке: у самой страницы DataContext = Sessions, и привязка IsSessionsPage на ней не находилась,
+                 из-за чего страница сессий рисовалась поверх всех остальных. -->
+            <Panel IsVisible="{Binding IsSessionsPage}">
+              <v:SessionsPage DataContext="{Binding Sessions}" />
+            </Panel>
             <v:ReportsPage IsVisible="{Binding IsReportsPage}" />
             <v:SettingsPage IsVisible="{Binding IsSettingsPage}" />
           </Panel>
