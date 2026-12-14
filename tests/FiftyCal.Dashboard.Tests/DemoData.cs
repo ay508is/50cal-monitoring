@@ -79,17 +79,24 @@ internal static class DemoData
     {
         Write(dir, "2026-12-12_23-14-05_GpuDriverTimeout", "GpuDriverTimeout", Now.AddHours(-21).AddMinutes(-28),
             "Драйвер видеокарты NVIDIA перестал отвечать и был перезапущен (TDR, Display event 4101). За 40 с до сбоя GPU была загружена на 99 %, hot spot 97 °C.");
+        Write(dir, "2026-12-12_20-41-10_Bsod", "Bsod", Now.AddDays(-1),
+            "Синий экран DRIVER_IRQL_NOT_LESS_OR_EQUAL. Адрес сбоя из minidump указывает в драйвер Wi-Fi rtwlane.sys.",
+            """
+            , "dumps": [{ "path": "C:\\Windows\\Minidump\\121226-9921-01.dmp", "kind": "KernelMinidump",
+                "analysis": { "bugCheckCodeText": "0x000000D1", "bugCheckName": "DRIVER_IRQL_NOT_LESS_OR_EQUAL",
+                  "faultingModule": { "module": "rtwlane.sys", "description": "Realtek Wi-Fi driver", "isWindowsComponent": false } } }]
+            """);
         Write(dir, "2026-12-10_18-02-41_AppCrash", "AppCrash", Now.AddDays(-3).AddHours(-2),
             "Игра Cyberpunk2077.exe упала с исключением 0xC0000005 (нарушение доступа) в модуле nvwgf2umx.dll.");
     }
 
-    private static void Write(string root, string name, string type, DateTimeOffset time, string summary)
+    private static void Write(string root, string name, string type, DateTimeOffset time, string summary, string extra = "")
     {
         var d = Path.Combine(root, name);
         Directory.CreateDirectory(d);
         File.WriteAllText(Path.Combine(d, "report.json"), $$"""
             { "schemaVersion": "1.0", "type": "{{type}}", "incidentTime": "{{time:O}}", "summary": "{{summary}}",
-              "reason": "test", "facts": ["a", "b", "c"], "hypotheses": [{}, {}] }
+              "reason": "test", "facts": ["a", "b", "c"], "hypotheses": [{}, {}] {{extra}} }
             """);
         File.WriteAllText(Path.Combine(d, "report.md"), "# 50cal incident report: " + type + "\n\n" + summary + "\n");
     }

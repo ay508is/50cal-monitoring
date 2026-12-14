@@ -2,7 +2,11 @@ namespace FiftyCal.BlackBox.Events;
 
 public enum DumpKind { KernelMinidump, KernelFullDump, LiveKernelReport, AppCrashDump }
 
-public sealed record CrashDump(string Path, DumpKind Kind, DateTimeOffset Created, long SizeBytes);
+/// <param name="Analysis">What was read from a kernel dump (stop code, faulting driver); null for app dumps or unreadable files.</param>
+public sealed record CrashDump(string Path, DumpKind Kind, DateTimeOffset Created, long SizeBytes, KernelDumpInfo? Analysis = null)
+{
+    public bool IsKernelDump => Kind is DumpKind.KernelMinidump or DumpKind.KernelFullDump or DumpKind.LiveKernelReport;
+}
 
 public interface IDumpLocator
 {

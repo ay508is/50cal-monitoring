@@ -9,7 +9,7 @@ public sealed class RecorderTests : IDisposable
     private string Fallback => Path.Combine(_dir + "-fallback");
 
     private BlackBoxRecorder NewRecorder(ManualTime time, DateTimeOffset boot, params SystemEvent[] events) =>
-        new(new BlackBoxOptions { DataDirectory = _dir, FallbackDataDirectory = Fallback, JournalFlushInterval = TimeSpan.Zero },
+        new(new BlackBoxOptions { DataDirectory = _dir, FallbackDataDirectory = Fallback, JournalFlushInterval = TimeSpan.Zero, LateDumpWait = TimeSpan.Zero },
             new FakeEventSource(events), watcher: null, new NoDumps(), time: time, bootTime: () => boot);
 
     [Fact]

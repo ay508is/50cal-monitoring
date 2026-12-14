@@ -40,6 +40,17 @@ public static class ReportWriter
         return new IncidentReportFiles(dir, md, json, report);
     }
 
+    /// <summary>Replaces report.md/report.json in an existing report folder (the report got more data later).</summary>
+    public static IncidentReportFiles Rewrite(IncidentReport report, string directory)
+    {
+        Directory.CreateDirectory(directory);
+        var md = Path.Combine(directory, "report.md");
+        var json = Path.Combine(directory, "report.json");
+        File.WriteAllText(md, ToMarkdown(report), new UTF8Encoding(false));
+        File.WriteAllText(json, JsonSerializer.Serialize(report, JsonOptions), new UTF8Encoding(false));
+        return new IncidentReportFiles(directory, md, json, report);
+    }
+
     public static string ToMarkdown(IncidentReport r)
     {
         using var _ = InvariantCulture.Scope();
@@ -119,12 +130,37 @@ public static class ReportWriter
 
         sb.AppendLine("## Crash dumps");
         if (r.Dumps.Count == 0) sb.AppendLine("None found in the window (minidumps may be disabled, or reading them needs administrator rights).");
-        foreach (var d in r.Dumps) sb.AppendLine($"- `{d.Path}` ({d.Kind}, {Fmt(d.Created)}, {d.SizeBytes / 1024} KB)");
+        foreach (var d in r.Dumps) AppendDump(sb, d);
         sb.AppendLine();
 
         sb.AppendLine("## Notes for the reader");
         foreach (var note in r.Notes) sb.AppendLine($"- {note}");
         return sb.ToString();
+    }
+
+    /// <summary>One crash dump as markdown lines: path, stop code, faulting driver. Used by the report and by `--analyze-dumps`.</summary>
+    public static void AppendDump(StringBuilder sb, CrashDump d)
+    {
+        sb.AppendLine($"- `{d.Path}` ({d.Kind}, {Fmt(d.Created)}, {d.SizeBytes / 1024} KB)");
+        if (d.Analysis is not { } a)
+        {
+            if (d.IsKernelDump) sb.AppendLine("  - Could not be read by the monitor (no access, or not a 64-bit kernel dump).");
+            return;
+        }
+        sb.AppendLine($"  - Stop code: **{a.BugCheckCodeText} {a.BugCheckName}**; parameters: {string.Join(", ", a.Parameters.Select(p => $"0x{p:X}"))}");
+        sb.AppendLine($"  - Dump type: {a.DumpType}; crash time: {Fmt(a.CrashTime)}; Windows build {a.OsBuild}; {a.Processors} logical CPUs; {a.LoadedModules} drivers loaded");
+        if (a.FaultingModule is { } f)
+            sb.AppendLine($"  - Faulting address ({f.Source}): 0x{f.Address:X} = **{f.Module}+0x{f.Offset:X}**{Label(f)}");
+        foreach (var s in a.StackDrivers)
+            sb.AppendLine($"  - On the crashing thread's stack: {s.Module}{Label(s)}, {s.Source}");
+        foreach (var l in a.Limitations) sb.AppendLine($"  - Limitation: {l}");
+    }
+
+    private static string Label(DumpCulprit c)
+    {
+        var parts = new[] { c.IsWindowsComponent ? "Windows component" : c.Description, c.InstalledCompany, c.InstalledVersion is null ? null : "installed " + c.InstalledVersion }
+            .Where(x => x is not null).ToList();
+        return parts.Count == 0 ? "" : $" ({string.Join(", ", parts)})";
     }
 
     private static string Details(SystemEvent e) => EventText.Describe(e);

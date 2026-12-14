@@ -78,16 +78,19 @@ public sealed class ViewModelTests : IDisposable
         var vm = Vm();
         vm.ApplyReports(vm.Scanner.Scan());
 
-        Assert.Equal(2, vm.Reports.Count);
+        Assert.Equal(3, vm.Reports.Count);
         Assert.Equal("GpuDriverTimeout", vm.Reports[0].Info.Type);
+        Assert.False(vm.Reports[0].HasCulprit);
+        Assert.Equal("Bsod", vm.Reports[1].Info.Type);
+        Assert.Equal("Код 0x000000D1 DRIVER_IRQL_NOT_LESS_OR_EQUAL · виновник: rtwlane.sys (Realtek Wi-Fi driver)", vm.Reports[1].Culprit);
         Assert.Equal("Сброс драйвера видеокарты", vm.Reports[0].Title);
         Assert.Equal(3, vm.Reports[0].Info.Facts);
         Assert.Equal(Level.Critical, vm.Reports[0].Info.Level);
-        Assert.Equal(2, vm.Events.Count);
+        Assert.Equal(3, vm.Events.Count);
 
         // Повторный скан не дублирует события.
         vm.ApplyReports(vm.Scanner.Scan());
-        Assert.Equal(2, vm.Events.Count);
+        Assert.Equal(3, vm.Events.Count);
     }
 
     [Fact]
