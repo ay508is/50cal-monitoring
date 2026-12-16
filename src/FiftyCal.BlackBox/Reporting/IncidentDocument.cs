@@ -158,6 +158,7 @@ public sealed record GameCrashEntry
     public bool GpuCrash { get; init; }
     public string? ErrorMessage { get; init; }
     public double? SecondsSinceStart { get; init; }
+    /// <summary>The engine's own flag (Unreal IsRunningOnBattery). Unreliable: also true on AC when a full battery is not charging; the correlator checks it against Kernel-Power 105 and the battery sensor.</summary>
     public bool? OnBattery { get; init; }
     public bool? OutOfMemory { get; init; }
     public bool? ThreadStuck { get; init; }

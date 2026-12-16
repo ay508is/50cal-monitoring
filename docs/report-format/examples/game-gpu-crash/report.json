@@ -40,21 +40,6 @@
       ]
     },
     {
-      "id": "on-battery",
-      "cause": "The laptop was on battery when the game crashed: on battery CPU and GPU power is cut hard and power states switch often, which makes GPU hangs more likely",
-      "category": "power",
-      "confidence": "medium",
-      "score": 0.5,
-      "evidence_ids": [
-        "E4"
-      ],
-      "checks": [
-        "Play with the charger connected and Windows power mode set to Best performance; if the crashes stop, power-limited battery mode is the trigger.",
-        "NVIDIA Control Panel > Manage 3D settings > Power management mode = Prefer maximum performance (for this game).",
-        "Update the laptop BIOS and the vendor's control app: they manage GPU switching and power limits."
-      ]
-    },
-    {
       "id": "overheating",
       "cause": "Overheating may have contributed",
       "category": "thermal",
@@ -81,6 +66,18 @@
       "last": 90,
       "abnormal": true,
       "flag": "CPU temperature reached 96 °C (limit 95)"
+    },
+    {
+      "id": "/battery/0/power/0",
+      "hardware": "L22B4PC0",
+      "sensor": "Charge/Discharge Rate",
+      "type": "Power",
+      "unit": "W",
+      "min": 0,
+      "avg": 0,
+      "max": 0,
+      "last": 0,
+      "abnormal": false
     },
     {
       "id": "/amdcpu/0/load/0",
@@ -187,8 +184,8 @@
     {
       "id": "E4",
       "kind": "fact",
-      "source": "game crash report",
-      "summary": "Skyforge (SkyforgeClient-Win64-Shipping.exe): the laptop was running on battery at the crash (engine crash context IsRunningOnBattery=true)."
+      "source": "windows event log",
+      "summary": "Skyforge (SkyforgeClient-Win64-Shipping.exe): the engine flagged IsRunningOnBattery=true, but the monitor recorded the charger as connected (Battery sensor: not discharging around the crash (Charge/Discharge Rate max 0 W)). The engine flag is a false positive: Unreal reads the battery charge flag, which also says 'battery' when a full battery is not charging on AC (e.g. Lenovo Conservation mode)."
     },
     {
       "id": "E5",

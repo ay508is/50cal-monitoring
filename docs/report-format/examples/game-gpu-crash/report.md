@@ -20,11 +20,7 @@ Ranked by a local rule engine. Scores are heuristic (0..1), not probabilities.
    - Check: Close overlays and other programs that render on the GPU (Discord/Steam/NVIDIA overlays, RTSS, Wallpaper Engine) and test again.
    - Check: Check Skyforge's known issues for this driver and engine version, and send the crash report with the .nv-gpudmp file to its developer: only they can decode it.
    - Check: On a laptop, set the GPU mode to discrete only (dGPU / MUX switch) in the vendor's control app, so the display does not switch between GPUs during the game.
-2. **The laptop was on battery when the game crashed: on battery CPU and GPU power is cut hard and power states switch often, which makes GPU hangs more likely** (confidence: medium, score 0.50, category power). Evidence: E4.
-   - Check: Play with the charger connected and Windows power mode set to Best performance; if the crashes stop, power-limited battery mode is the trigger.
-   - Check: NVIDIA Control Panel > Manage 3D settings > Power management mode = Prefer maximum performance (for this game).
-   - Check: Update the laptop BIOS and the vendor's control app: they manage GPU switching and power limits.
-3. **Overheating may have contributed** (confidence: low, score 0.30, category thermal). Evidence: E8.
+2. **Overheating may have contributed** (confidence: low, score 0.30, category thermal). Evidence: E8.
    - Check: Improve cooling and check fans; temperatures near the limit make hardware unstable.
 
 ## Key metrics at failure
@@ -33,6 +29,7 @@ Window T-119s to T+0s, 120 samples. Abnormal sensors first (⚠). 1 sensors omit
 | Hardware | Sensor | Type | Unit | Min | Avg | Max | Last | Flag |
 |---|---|---|---|---|---|---|---|---|
 | Ryzen 7 5800X | Core (Tctl/Tdie) | Temperature | °C | 88 | 91.9 | 96 | 90 | ⚠ CPU temperature reached 96 °C (limit 95) |
+| L22B4PC0 | Charge/Discharge Rate | Power | W | 0 | 0 | 0 | 0 |  |
 | Ryzen 7 5800X | CPU Total | Load | % | 60 | 60 | 60 | 60 |  |
 | RTX 4070 | GPU Core | Load | % | 88 | 88 | 88 | 88 |  |
 | RTX 4070 | GPU Package | Power | W | 200 | 200 | 200 | 200 |  |
@@ -56,7 +53,7 @@ Facts were recorded by Windows, crash dumps or sensors. Observations were derive
 - **E1** (fact, monitor): Report triggered by a live event at 2026-12-13 20:01:59 +00:00: Game crash report: Skyforge (SkyforgeClient-Win64-Shipping.exe) GPUCrash (Aftermath crash dump).
 - **E2** (fact, game crash report): Unreal Engine crash report of Skyforge (SkyforgeClient-Win64-Shipping.exe) at 2026-12-13 20:01:59 +00:00: crash type GPUCrash, error "Aftermath crash dump", 496 s after the game started, engine 5.7.4-548173+++Skyforge+Live.
 - **E3** (fact, game crash report): Skyforge (SkyforgeClient-Win64-Shipping.exe) at the crash: graphics API D3D12, GPU NVIDIA GeForce RTX 4060 Laptop GPU, driver 621.47 dated 11-28-2026, NVIDIA Aftermath GPU crash tracking on.
-- **E4** (fact, game crash report): Skyforge (SkyforgeClient-Win64-Shipping.exe): the laptop was running on battery at the crash (engine crash context IsRunningOnBattery=true).
+- **E4** (fact, windows event log): Skyforge (SkyforgeClient-Win64-Shipping.exe): the engine flagged IsRunningOnBattery=true, but the monitor recorded the charger as connected (Battery sensor: not discharging around the crash (Charge/Discharge Rate max 0 W)). The engine flag is a false positive: Unreal reads the battery charge flag, which also says 'battery' when a full battery is not charging on AC (e.g. Lenovo Conservation mode).
 - **E5** (fact, game crash report): Skyforge (SkyforgeClient-Win64-Shipping.exe): the engine reported a stuck thread (Misc.IsStuck=true), typical when the CPU waits for a GPU that stopped responding.
 - **E6** (fact, game crash report): NVIDIA Aftermath GPU crash dump written: C:\Users\<user>\AppData\Local\Skyforge\Saved\Crashes\UECC-Windows-5E7EC14A_0000\D3D12.0.2026.12.13-20.01.59.nv-gpudmp. The GPU state in it is encrypted; NVIDIA Nsight Graphics decodes it only together with the game's own shader debug data, so it is for the game's developer.
 - **E7** (fact, game crash report): Skyforge (SkyforgeClient-Win64-Shipping.exe) log, last error lines before the crash: [2026.12.13-20.01.58:900] LogD3D12RHI: Error: GPU crash detected: DXGI_ERROR_DEVICE_HUNG | [2026.12.13-20.01.58:901] LogNvidiaAftermath: Aftermath crash dump written | [2026.12.13-20.01.59:000] LogWindows: Error: Fatal error!
@@ -76,7 +73,7 @@ Written by the game engine's own crash reporter (Windows often logs nothing for 
 
 - T+0s: Skyforge (SkyforgeClient-Win64-Shipping), Unreal Engine 5.7.4-548173+++Skyforge+Live: **GPUCrash** (GPU crash), "Aftermath crash dump", 496 s after start
   - GPU: D3D12, NVIDIA GeForce RTX 4060 Laptop GPU, driver 621.47 (11-28-2026), Aftermath on
-  - State: on battery, thread stuck
+  - State: engine flag: on battery (unreliable, see Evidence), thread stuck
   - GPU crash dump: `C:\Users\<user>\AppData\Local\Skyforge\Saved\Crashes\UECC-Windows-5E7EC14A_0000\D3D12.0.2026.12.13-20.01.59.nv-gpudmp`
   - Game log, error lines before the crash:
     ```

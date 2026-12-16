@@ -129,16 +129,53 @@ public sealed class GameCrashTests : IDisposable
         Assert.Empty(new GameCrashLocator(() => [_dir]).Find(now.AddDays(-3), now.AddDays(-2)));
     }
 
-    [Fact]
-    public void GpuCrashOnBatteryBecomesGpuIncidentWithBatteryCause()
+    private static IncidentReport Analyze(IReadOnlyList<SystemEvent> events, IReadOnlyList<MetricSample> samples)
     {
+        var crash = GameCrashFixtures.Parse(TestData.T0.AddSeconds(100), "x", ["d.nv-gpudmp"], []);
+        var ctx = TestData.Context(IncidentTrigger.LiveEvent, events, samples, rebooted: null) with { IncidentTime = crash.Time, GameCrashes = [crash] };
+        return CrashCorrelator.Analyze(ctx, "PC", "Windows", TestData.T0.AddSeconds(160));
+    }
+
+    [Fact]
+    public void GpuCrashOnChargerIgnoresTheEnginesBatteryFlag()
+    {
+        // The real case: Unreal said IsRunningOnBattery=true, the battery sensor showed 0 W (charger, battery full).
         var (report, _) = ReportFormatTests.GameGpuCrash();
         Assert.Equal(IncidentType.GpuDriverTimeout, report.Type);
         Assert.StartsWith("game-gpu-crash:", report.Hypotheses[0].Id);
-        Assert.Contains(report.Hypotheses, h => h.Id == "on-battery" && h.Confidence >= 0.4);
+        Assert.DoesNotContain(report.Hypotheses, h => h.Id == "on-battery");
         Assert.DoesNotContain(report.Hypotheses, h => h.Id == "gpu-timeout"); // no Windows TDR event: do not claim one
-        Assert.Contains(report.Facts, f => f.Contains("running on battery", StringComparison.Ordinal));
+        Assert.Contains(report.Facts, f => f.Contains("false positive", StringComparison.Ordinal));
+        Assert.DoesNotContain(report.Facts, f => f.Contains("was running on battery", StringComparison.Ordinal));
         Assert.Contains(report.Facts, f => f.Contains("driver 621.47", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void KernelPowerEventDecidesThePowerSource()
+    {
+        var samples = Enumerable.Range(0, 120).Select(i => TestData.Sample(i)).ToList();
+        var toAc = TestData.Event("System", "Microsoft-Windows-Kernel-Power", 105, "Information", TestData.T0.AddSeconds(50), null, ("AcOnline", "true"));
+        Assert.DoesNotContain(Analyze([toAc], samples).Hypotheses, h => h.Id == "on-battery");
+
+        var toBattery = TestData.Event("System", "Microsoft-Windows-Kernel-Power", 105, "Information", TestData.T0.AddSeconds(50), null, ("AcOnline", "false"));
+        var onBattery = Analyze([toBattery], samples);
+        Assert.Contains(onBattery.Hypotheses, h => h.Id == "on-battery" && h.Confidence >= 0.5);
+        Assert.Contains(onBattery.Facts, f => f.Contains("confirmed: Windows Kernel-Power 105", StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void BatterySensorDischargingConfirmsBattery()
+    {
+        var samples = Enumerable.Range(0, 120).Select(i => TestData.WithBattery(TestData.Sample(i), "Discharge Rate", 85)).ToList();
+        Assert.Contains(Analyze([], samples).Hypotheses, h => h.Id == "on-battery" && h.Confidence >= 0.5);
+    }
+
+    [Fact]
+    public void EngineBatteryFlagAloneIsOnlyALowGuess()
+    {
+        var h = Assert.Single(Analyze([], []).Hypotheses, x => x.Id == "on-battery");
+        Assert.True(h.Confidence < 0.2);
+        Assert.Contains(h.NextSteps, s => s.Contains("powercfg /batteryreport", StringComparison.Ordinal));
     }
 
     [Fact]

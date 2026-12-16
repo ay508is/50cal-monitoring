@@ -219,7 +219,7 @@ public static class ReportWriter
                 if (gpu.Count > 0) sb.AppendLine($"  - GPU: {string.Join(", ", gpu)}");
                 var flags = new[]
                 {
-                    g.OnBattery is { } b ? (b ? "on battery" : "on charger") : null,
+                    g.OnBattery is { } b ? (b ? "engine flag: on battery (unreliable, see Evidence)" : "engine flag: on charger") : null,
                     g.ThreadStuck == true ? "thread stuck" : null,
                     g.OutOfMemory == true ? "out of memory" : null,
                 }.Where(x => x is not null).ToList();

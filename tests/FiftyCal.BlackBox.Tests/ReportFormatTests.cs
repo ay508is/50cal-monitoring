@@ -90,7 +90,8 @@ public sealed class ReportFormatTests : IDisposable
     /// </summary>
     internal static (IncidentReport Report, ReportContext Context) GameGpuCrash()
     {
-        var samples = Enumerable.Range(0, 120).Select(i => TestData.Sample(i, gpuTemp: 66, gpuLoad: 88, cpuTemp: 88 + i % 9)).ToList();
+        // Like the real case: the engine said "on battery", but the battery sensor shows the charger (0 W, not discharging).
+        var samples = Enumerable.Range(0, 120).Select(i => TestData.WithBattery(TestData.Sample(i, gpuTemp: 66, gpuLoad: 88, cpuTemp: 88 + i % 9), "Charge/Discharge Rate", 0)).ToList();
         var crash = GameCrashFixtures.Parse(T0, @"C:\Users\Player\AppData\Local\Skyforge\Saved\Crashes\UECC-Windows-5E7EC14A_0000",
             [@"C:\Users\Player\AppData\Local\Skyforge\Saved\Crashes\UECC-Windows-5E7EC14A_0000\D3D12.0.2026.12.13-20.01.59.nv-gpudmp"],
             GameCrashFixtures.LogLines);

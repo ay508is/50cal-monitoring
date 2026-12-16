@@ -28,6 +28,9 @@ public static class EventText
                 Field("SleepInProgress", e.Get("SleepInProgress"))),
             EventKind.BugCheck => Join("bugcheck", e.Get("param1"), Field("dump", e.Get("param2"))),
             EventKind.UnexpectedShutdown => "previous system shutdown was unexpected",
+            EventKind.PowerSourceChange => e.Get("AcOnline") is { } ac
+                ? (ac.Equals("true", StringComparison.OrdinalIgnoreCase) ? "power source changed: charger connected (AC)" : "power source changed: on battery")
+                : "power source changed",
             EventKind.PlannedShutdown => Join("planned shutdown/restart", Field("process", e.Get("param1")), Field("reason", e.Get("param3")), Field("type", e.Get("param5"))),
             EventKind.GpuTdr => Join("display driver stopped responding and recovered", Field("driver", e.Get("param1"))),
             EventKind.WerReport => Join(Field("event", e.Get("EventName")), Field("P1", e.Get("P1")), Field("P2", e.Get("P2")), Field("P3", e.Get("P3"))),
