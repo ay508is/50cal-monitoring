@@ -18,7 +18,18 @@ public sealed record ProcessFrameStats(
     WindowStats Stats,
     double SecondsSinceLastFrame,
     bool Frozen,
-    bool IsPrimary);
+    bool IsPrimary,
+    double? DisplayedFps = null)
+{
+    /// <summary>
+    /// Frame generation (DLSS 4 multi frame generation, flip metering): far more frames reach the screen than the game
+    /// presents. Then <see cref="WindowStats.Fps"/> is the native FPS and <see cref="DisplayedFps"/> the generated one.
+    /// GUESS: 1.25× margin; without generation displayed FPS is at most the native one (V-Sync drops frames).
+    /// </summary>
+    public bool FrameGeneration => DisplayedFps is { } d && Stats.Fps > 0 && d > Stats.Fps * FrameGenerationRatio;
+
+    public const double FrameGenerationRatio = 1.25;
+}
 
 /// <summary>
 /// Keeps recent frame times per process and turns them into FPS, frame time, 1%/0.1% lows and stutters.
@@ -70,6 +81,7 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
     {
         if (_classifier.IsExcluded(frame.Application)) return;
         IFrameObserver[] observers;
+        bool native;
         lock (_lock)
         {
             // Browsers, IDEs, Electron apps: no FPS in logs, black box or overlay.
@@ -82,9 +94,18 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
             chain.PresentMode = frame.PresentMode ?? chain.PresentMode;
             chain.LastFrameMs = Math.Max(chain.LastFrameMs, timeMs);
             chain.LastArrivalMs = _clockMs();
-            chain.Frames.Enqueue((timeMs, frame.FrameTimeMs));
+            // With frame generation PresentMon writes one row per displayed frame; the extra rows of the same present
+            // have no frame time (or repeat the same CPU start time). Only the first one is a native frame.
+            native = frame.FrameTimeMs > 0 && timeMs != chain.LastNativeMs;
+            if (native)
+            {
+                chain.LastNativeMs = timeMs;
+                chain.Frames.Enqueue((timeMs, frame.FrameTimeMs));
+            }
+            if (frame.DisplayMs > 0) chain.Displays.Enqueue((timeMs, frame.DisplayMs));
             chain.Prune(timeMs - _options.LowsWindow.TotalMilliseconds);
         }
+        if (!native) return;
         foreach (var o in observers)
         {
             try { o.OnFrame(frame.Application, frame.ProcessId, frame.FrameTimeMs); }
@@ -136,6 +157,12 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
                     lows.Add(ms);
                     if (t >= statsFrom) recent.Add(ms);
                 }
+                double displaySum = 0;
+                var displayed = 0;
+                foreach (var (t, ms) in chain.Displays)
+                    if (t >= statsFrom) { displaySum += ms; displayed++; }
+                // Displayed FPS needs a few frames; with fewer it is just noise.
+                double? displayedFps = displayed >= 5 && displaySum > 0 ? 1000 * displayed / displaySum : null;
                 var frozen = silentMs > stale;
                 // Minimized or alt-tabbed games stop presenting on purpose: that is not a freeze, report nothing.
                 if (frozen && _windowState(chain.Pid) is WindowState.Minimized or WindowState.Background) continue;
@@ -147,7 +174,8 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
                 // GUESS: fullscreen / independent-flip apps are almost always the game; windowed video players and browsers are composed.
                 var hardware = chain.PresentMode?.StartsWith("Hardware", StringComparison.OrdinalIgnoreCase) == true;
                 var score = frozen ? 0 : recent.Count * (hardware ? 2.0 : 1.0);
-                result.Add((new ProcessFrameStats(chain.Name, chain.Pid, chain.Runtime, chain.PresentMode, stats, silentMs / 1000, frozen, false), score));
+                result.Add((new ProcessFrameStats(chain.Name, chain.Pid, chain.Runtime, chain.PresentMode, stats, silentMs / 1000, frozen, false,
+                    frozen ? null : displayedFps), score));
             }
 
             var frozenNow = result.FindIndex(r => r.Stats.ProcessId == _primaryPid && r.Stats.Frozen);
@@ -205,7 +233,8 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
         p.Stats.P99FrameTimeMs is { } p99 ? R(p99) : null,
         p.Stats.Low01PercentFps is { } l01 ? R(l01) : null,
         p.Stats.Stutters,
-        p.PresentMode);
+        p.PresentMode,
+        p.DisplayedFps is { } d ? R(d) : null);
 
     /// <summary>Adds FPS readings of the top processes to the agent's sample (they then reach the metrics log and the black box).</summary>
     public void Contribute(DateTimeOffset now, List<SensorReading> readings)
@@ -227,6 +256,8 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
             new(HardwareType, p.ProcessName, type, name, $"{id}/{idSuffix}", value is { } v ? (float)v : null, unit);
 
         yield return R("Fps", "FPS", "fps", s.Fps, "FPS");
+        // What reaches the screen, generated frames included (DLSS/FSR frame generation). Equal to or a bit below FPS without it.
+        yield return R("Fps", "FPS displayed", "fps-displayed", p.DisplayedFps, "FPS");
         yield return R("Fps", "FPS 1% low", "low1", p.Frozen ? 0 : s.Low1PercentFps, "FPS");
         yield return R("Fps", "FPS 0.1% low", "low01", p.Frozen ? 0 : s.Low01PercentFps, "FPS");
         yield return R("FrameTime", "Frame time", "frametime", s.AvgFrameTimeMs, "ms");
@@ -258,11 +289,15 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
         public double LastFrameMs { get; set; } = double.MinValue;
         /// <summary>When the newest frame reached us (tracker clock). Frames arrive late and in batches.</summary>
         public double LastArrivalMs { get; set; } = double.MinValue;
+        public double LastNativeMs { get; set; } = double.NaN;
         public Queue<(double TimeMs, double FrameMs)> Frames { get; } = new();
+        /// <summary>Time between frames reaching the screen, generated frames included.</summary>
+        public Queue<(double TimeMs, double DisplayMs)> Displays { get; } = new();
 
         public void Prune(double fromMs)
         {
             while (Frames.Count > 0 && Frames.Peek().TimeMs < fromMs) Frames.Dequeue();
+            while (Displays.Count > 0 && Displays.Peek().TimeMs < fromMs) Displays.Dequeue();
         }
     }
 }

@@ -46,6 +46,9 @@ public static class OverlayLayout
                 cells = [];
             }
             cells.Add(cell);
+            // Генерация кадров: рядом с родным FPS игры — FPS на экране вместе со сгенерированными кадрами.
+            if (id == "fps" && s.FrameGeneration && s.DisplayedFps is { } shown)
+                cells.Add(new($"FG {F0(shown)}", OverlaySeverity.Normal));
         }
         if (cells is { Count: > 0 }) rows.Add(new(group!, cells));
         return rows;

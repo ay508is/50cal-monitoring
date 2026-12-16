@@ -16,6 +16,11 @@ public sealed record LiveSnapshot
     // Кадры (от IFrameStatsSource)
     public string? Game { get; init; }
     public float? Fps { get; init; }
+    /// <summary>FPS на экране вместе со сгенерированными кадрами (DLSS/FSR Frame Generation). Fps — родной FPS игры.</summary>
+    public float? DisplayedFps { get; init; }
+    /// <summary>Включена генерация кадров: на экран приходит заметно больше кадров, чем рисует игра.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool FrameGeneration => DisplayedFps is { } d && Fps is { } f && f > 0 && d > f * 1.25f;
     public float? FrameTimeMs { get; init; }
     public float? Low1Fps { get; init; }
     public float? Low01Fps { get; init; }

@@ -478,7 +478,8 @@ public sealed class MainViewModel : ObservableObject
         HasGame = s.Fps is not null;
         GameName = s.Game is { } g ? g : L.T("Игра не запущена");
         Fps.Update(s.Fps, "0", s.Fps is < 30 ? Level.Warning : Level.Ok);
-        Fps.Sub = s.Game;
+        // Генерация кадров (DLSS/FSR FG): плитка показывает родной FPS игры, подпись — FPS на экране.
+        Fps.Sub = s.FrameGeneration && s.DisplayedFps is { } shown ? L.F("{0} · с генерацией кадров {1:0}", s.Game, shown) : s.Game;
         FrameTime.Update(s.FrameTimeMs, "0.0");
         Low1.Update(s.Low1Fps, "0", s.Low1Fps is { } l1 && s.Fps is { } f && f > 0 && l1 < f * 0.5f ? Level.Warning : Level.Ok);
         Stutters.Update(s.Stutters, "0", s.Stutters is > 0 ? Level.Warning : Level.Ok);

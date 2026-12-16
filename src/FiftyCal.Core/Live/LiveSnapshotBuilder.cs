@@ -71,6 +71,7 @@ public static class LiveSnapshotBuilder
             T = sample.Timestamp.ToUniversalTime(),
             Game = frames?.ProcessName,
             Fps = frames?.Fps,
+            DisplayedFps = frames?.DisplayedFps,
             FrameTimeMs = frames?.FrameTimeMs,
             Low1Fps = frames?.Low1PercentFps,
             Low01Fps = frames?.Low01PercentFps,

@@ -90,6 +90,18 @@ public class LiveSnapshotBuilderTests
     }
 
     [Fact]
+    public void Overlay_shows_generated_fps_next_to_native()
+    {
+        var s = new LiveSnapshot { Fps = 72, DisplayedFps = 287, Game = "ACShadows.exe" };
+        Assert.True(s.FrameGeneration);
+        var row = OverlayLayout.Build(s, true, false, ["fps"]).Single();
+        Assert.Equal(["72", "FG 287"], row.Cells.Select(c => c.Text));
+        var plain = new LiveSnapshot { Fps = 72, DisplayedFps = 70 };
+        Assert.False(plain.FrameGeneration);
+        Assert.Single(OverlayLayout.Build(plain, true, false, ["fps"]).Single().Cells);
+    }
+
+    [Fact]
     public void Collects_disks_fans_and_dashboard_extras()
     {
         var sample = new MetricSample(T0,

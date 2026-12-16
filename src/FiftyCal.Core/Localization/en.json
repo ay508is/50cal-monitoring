@@ -33,6 +33,7 @@
  "{0} FPS к прошлым": "{0} FPS vs previous",
  "{0} · виновник: {1}": "{0} · culprit: {1}",
  "{0} · под подозрением: {1}": "{0} · suspected: {1}",
+ "{0} · с генерацией кадров {1:0}": "{0} · with frame generation {1:0}",
  "{0} МБ, {1} потоков": "{0} MB, {1} threads",
  "{0} мин": "{0} min",
  "{0} от процессора, памяти или PCIe, Windows её исправила.{1}": "{0} from the CPU, memory or PCIe, corrected by Windows.{1}",

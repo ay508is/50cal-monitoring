@@ -71,4 +71,27 @@ public class ParserTests
         Assert.Contains("dwm.exe", args);
         Assert.DoesNotContain("--no_track_gpu", PresentMonRunner.BuildArguments(new FpsOptions { TrackGpu = true }));
     }
+
+    // PresentMon 2.6.1 default CSV per its CsvOutput.cpp: the 1.x block (MsBetweenPresents, MsBetweenDisplayChange) comes first.
+    private const string FullHeader =
+        "Application,ProcessID,SwapChainAddress,PresentRuntime,SyncInterval,PresentFlags,AllowsTearing,PresentMode,TimeInSeconds,MsBetweenSimulationStart,MsBetweenPresents,MsBetweenDisplayChange,MsInPresentAPI,MsRenderPresentLatency,MsUntilDisplayed,CPUStartQPCTimeInMs,MsBetweenAppStart,MsCPUBusy,MsCPUWait,MsAnimationError,AnimationTime,MsFlipDelay";
+
+    [Fact]
+    public void ReadsDisplayChangeAndGeneratedFrames()
+    {
+        var p = new PresentMonCsvParser();
+        p.TryParse(FullHeader, out _);
+        // Native frame: presented every 13.9 ms, shown 3.5 ms after the previous display change.
+        Assert.True(p.TryParse("ACShadows.exe,10,0x1,DXGI,0,0,1,Hardware: Independent Flip,1000.0,NA,13.9,3.5,0.1,5,20,5000.0,13.9,10,3.9,NA,NA,NA", out var native));
+        Assert.Equal(13.9, native.FrameTimeMs, 3);
+        Assert.Equal(3.5, native.DisplayMs, 3);
+        Assert.Equal(5000.0, native.TimeMs, 3);
+        // Generated instance of the same present: no new present, only a display change.
+        Assert.True(p.TryParse("ACShadows.exe,10,0x1,DXGI,0,0,1,Hardware: Independent Flip,1000.0,NA,0,3.4,0,0,23,5000.0,0,0,0,NA,NA,NA", out var generated));
+        Assert.Equal(0, generated.FrameTimeMs);
+        Assert.Equal(3.4, generated.DisplayMs, 3);
+        // Dropped frame: presented but never displayed.
+        Assert.True(p.TryParse("Game.exe,11,0x2,DXGI,0,0,1,Composed: Flip,1.0,NA,5,NA,0,0,NA,6000.0,5,1,1,NA,NA,NA", out var dropped));
+        Assert.True(double.IsNaN(dropped.DisplayMs));
+    }
 }
