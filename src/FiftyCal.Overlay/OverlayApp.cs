@@ -41,7 +41,8 @@ internal sealed class OverlayApp : ApplicationContext
         };
         _tray.ContextMenuStrip.Opening += (_, _) => RebuildMenu(_tray.ContextMenuStrip);
         RebuildMenu(_tray.ContextMenuStrip);
-        _tray.DoubleClick += (_, _) => _form.Toggle();
+        // Клик по значку открывает главное окно (Bullet Monitor); оверлей переключается горячей клавишей или из меню.
+        _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenDashboard(null); };
         _form.Notice += msg => _tray.ShowBalloonTip(5000, "50cal overlay", msg, ToolTipIcon.Warning);
 
         // Bullet Monitor пишет overlay.json: подхватываем изменения сразу.
@@ -150,7 +151,10 @@ internal sealed class OverlayApp : ApplicationContext
     {
         var cfg = _form.Config;
         menu.Items.Clear();
-        menu.Items.Add($"Показать / скрыть ({cfg.Hotkey})", null, (_, _) => _form.Toggle());
+        var open = new ToolStripMenuItem("Открыть Bullet Monitor", null, (_, _) => OpenDashboard(null));
+        open.Font = new Font(open.Font, FontStyle.Bold);
+        menu.Items.Add(open);
+        menu.Items.Add($"Показать / скрыть оверлей ({cfg.Hotkey})", null, (_, _) => _form.Toggle());
         menu.Items.Add(new ToolStripSeparator());
 
         var layout = new ToolStripMenuItem("Вид");
@@ -232,13 +236,14 @@ internal sealed class OverlayApp : ApplicationContext
         return item;
     }
 
-    private void OpenDashboard(string page)
+    /// <summary>Открывает Bullet Monitor (если уже открыт, он сам поднимет своё окно). page = null: без смены страницы.</summary>
+    private void OpenDashboard(string? page)
     {
         var dash = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Dashboard", "FiftyCal.Dashboard.exe"));
         try
         {
             if (File.Exists(dash))
-                Process.Start(new ProcessStartInfo(dash, "--page " + page) { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(dash, page is null ? "" : "--page " + page) { UseShellExecute = true });
             else
                 Process.Start(new ProcessStartInfo(OverlayConfig.DefaultFilePath) { UseShellExecute = true });
         }

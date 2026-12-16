@@ -169,6 +169,12 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
                 _primaryPid = null;
             }
 
+            // "Frozen" only means something for the game the user is playing: a second process that stops presenting
+            // (a launcher, a live wallpaper paused behind a fullscreen game) is not a hang and must not show as FPS 0.
+            // Until a primary is known (first snapshot) nothing is dropped.
+            if (_primaryPid is not null)
+                result.RemoveAll(r => r.Stats.Frozen && r.Stats.ProcessId != _frozenPrimaryPid && r.Stats.ProcessId != _primaryPid);
+
             // The primary first, then the frozen former primary (a hang is what we want to see), then by activity.
             return result
                 .OrderByDescending(r => r.Stats.IsPrimary)

@@ -11,7 +11,18 @@ public static class LiveSnapshotBuilder
     /// <summary>Статистика кадров старше этого считается устаревшей. FrameTracker сам отдаёт null через 3 с без кадров, а ETW запаздывает на 1–2 с, поэтому запас.</summary>
     public static readonly TimeSpan MaxFrameStatsAge = TimeSpan.FromSeconds(5);
 
-    private static readonly string[] CpuTempNames = ["Core (Tctl/Tdie)", "CPU Package", "Core (Tctl)", "Core (Tdie)", "Package", "Core Max", "Core Average"];
+    /// <summary>
+    /// Порядок важен. AMD: "Core (Tctl/Tdie)", а если у модели есть смещение Tctl (+10/+20 °C на части Ryzen), LHM даёт
+    /// отдельно "Core (Tdie)" (реальная) и "Core (Tctl)" (для вентиляторов, завышена): берём Tdie. Intel: "CPU Package"
+    /// (как HWiNFO и Afterburner). "Core Max"/"Core Average" только если пакета нет.
+    /// </summary>
+    private static readonly string[] CpuTempNames = ["Core (Tctl/Tdie)", "CPU Package", "Core (Tdie)", "Package", "Core (Tctl)", "Core Max", "Core Average"];
+
+    /// <summary>Имя запасного сенсора частоты: Windows "% Processor Performance" × базовая частота (как в диспетчере задач).</summary>
+    public const string WindowsEffectiveClockName = "Effective Clock (Windows)";
+
+    /// <summary>Правдоподобная температура CPU. 0, отрицательные и > 125 °C бывают только от сбоя чтения.</summary>
+    private static bool PlausibleTemp(float v) => v is > 1 and <= 125;
     private static readonly string[] CpuPowerNames = ["Package", "CPU Package"];
     private static readonly string[] GpuPowerNames = ["GPU Package", "GPU Power", "GPU Core"];
 
@@ -21,9 +32,9 @@ public static class LiveSnapshotBuilder
 
         // CPU
         float? cpuLoad = Find(r, "Cpu", "Load", "CPU Total");
-        float? cpuTemp = FindFirst(r, "Cpu", "Temperature", CpuTempNames);
+        float? cpuTemp = FindFirst(r, "Cpu", "Temperature", CpuTempNames, PlausibleTemp);
         float? cpuPower = FindFirst(r, "Cpu", "Power", CpuPowerNames);
-        float? cpuClock = Find(r, "Cpu", "Clock", "Cores (Average)") ?? AverageCoreClock(r);
+        float? cpuClock = CpuClock(r);
         float? cpuCoreMax = Find(r, "Cpu", "Temperature", "Core Max");
         string? cpuName = null;
         foreach (var x in r)
@@ -147,10 +158,10 @@ public static class LiveSnapshotBuilder
         return null;
     }
 
-    private static float? FindFirst(IReadOnlyList<SensorReading> r, string hardware, string sensorType, string[] names)
+    private static float? FindFirst(IReadOnlyList<SensorReading> r, string hardware, string sensorType, string[] names, Func<float, bool>? valid = null)
     {
         foreach (var name in names)
-            if (Find(r, hardware, sensorType, name) is { } v)
+            if (Find(r, hardware, sensorType, name) is { } v && (valid is null || valid(v)))
                 return v;
         return null;
     }
@@ -164,12 +175,31 @@ public static class LiveSnapshotBuilder
         return null;
     }
 
+    /// <summary>
+    /// Частота CPU, МГц. LHM называет сенсоры по-разному: "Core #1" (AMD, старые Intel), "P-Core #1"/"E-Core #1"
+    /// (Intel 12-14 поколений и Core Ultra), "Cores (Average)" у части моделей; "Bus Speed" — это не частота ядра.
+    /// Порядок: среднее по ядрам от LHM → запасной источник Windows (работает и без драйвера PawnIO).
+    /// </summary>
+    public static float? CpuClock(IReadOnlyList<SensorReading> r) =>
+        Find(r, "Cpu", "Clock", "Cores (Average)") is { } avg && avg > 0 ? avg
+        : AverageCoreClock(r) ?? (Find(r, "Cpu", "Clock", WindowsEffectiveClockName) is { } w && w > 0 ? w : null);
+
+    /// <summary>Сенсор LHM — частота одного ядра ("Core #3", "P-Core #1", "E-Core #8", "CPU Core #2").</summary>
+    public static bool IsCoreClockName(string name)
+    {
+        var i = name.IndexOf("Core #", StringComparison.Ordinal);
+        if (i < 0) return false;
+        var prefix = name[..i].Trim();
+        return prefix is "" or "P-" or "E-" or "LP-E-" or "CPU" or "LP E-";
+    }
+
     private static float? AverageCoreClock(IReadOnlyList<SensorReading> r)
     {
         double sum = 0;
         var n = 0;
         foreach (var x in r)
-            if (x.HardwareType == "Cpu" && x.SensorType == "Clock" && x.SensorName.StartsWith("Core #", StringComparison.Ordinal) && x.Value is { } v && v > 0)
+            // < 100 МГц — мусор чтения MSR (ядро в глубоком сне), > 7000 — тоже.
+            if (x.HardwareType == "Cpu" && x.SensorType == "Clock" && IsCoreClockName(x.SensorName) && x.Value is { } v && v is > 100 and < 7000)
             {
                 sum += v;
                 n++;

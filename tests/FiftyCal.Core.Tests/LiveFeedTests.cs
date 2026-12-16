@@ -35,6 +35,60 @@ public class LiveSnapshotBuilderTests
         R("Battery", "Battery", "Power", "Discharge Rate", 0),
     ]);
 
+    // i7-13700HX с чужого ноутбука: LHM называет частоты "P-Core #N"/"E-Core #N", раньше их не находили.
+    [Fact]
+    public void Cpu_clock_from_intel_hybrid_cores()
+    {
+        const string cpu = "13th Gen Intel Core i7-13700HX";
+        var sample = new MetricSample(T0,
+        [
+            R("Cpu", cpu, "Clock", "Bus Speed", 100.2f),
+            R("Cpu", cpu, "Clock", "P-Core #1", 4600),
+            R("Cpu", cpu, "Clock", "P-Core #2", 4400),
+            R("Cpu", cpu, "Clock", "E-Core #1", 3600),
+            R("Cpu", cpu, "Clock", "E-Core #2", 3400),
+            R("Cpu", cpu, "Clock", LiveSnapshotBuilder.WindowsEffectiveClockName, 2900),
+            R("Cpu", cpu, "Temperature", "Core Max", 82),
+            R("Cpu", cpu, "Temperature", "CPU Package", 85),
+        ]);
+
+        var s = LiveSnapshotBuilder.Build(sample, null);
+
+        Assert.Equal(4000, s.CpuClockMhz);
+        Assert.Equal(85, s.CpuTemp);
+    }
+
+    [Fact]
+    public void Cpu_clock_falls_back_to_windows_counter_without_lhm_clocks()
+    {
+        var sample = new MetricSample(T0,
+        [
+            R("Cpu", "AMD Ryzen 7 9800X3D", "Clock", "Bus Speed", 100),
+            R("Cpu", "AMD Ryzen 7 9800X3D", "Clock", "Core #1", 0),
+            R("Cpu", "AMD Ryzen 7 9800X3D", "Clock", LiveSnapshotBuilder.WindowsEffectiveClockName, 4712),
+        ]);
+
+        Assert.Equal(4712, LiveSnapshotBuilder.Build(sample, null).CpuClockMhz);
+    }
+
+    [Fact]
+    public void Cpu_temp_prefers_tdie_over_offset_tctl_and_skips_garbage()
+    {
+        var offset = new MetricSample(T0,
+        [
+            R("Cpu", "AMD Ryzen 7 2700X", "Temperature", "Core (Tctl)", 80),
+            R("Cpu", "AMD Ryzen 7 2700X", "Temperature", "Core (Tdie)", 70),
+        ]);
+        Assert.Equal(70, LiveSnapshotBuilder.Build(offset, null).CpuTemp);
+
+        var garbage = new MetricSample(T0,
+        [
+            R("Cpu", "Intel", "Temperature", "CPU Package", 255),
+            R("Cpu", "Intel", "Temperature", "Core Max", 77),
+        ]);
+        Assert.Equal(77, LiveSnapshotBuilder.Build(garbage, null).CpuTemp);
+    }
+
     [Fact]
     public void Collects_disks_fans_and_dashboard_extras()
     {
