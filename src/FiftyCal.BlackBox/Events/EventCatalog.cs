@@ -9,7 +9,7 @@ public static class EventCatalog
     public static readonly IReadOnlyList<Query> Queries = new Query[]
     {
         // System log
-        new("System", "Microsoft-Windows-Kernel-Power", 41),
+        new("System", "Microsoft-Windows-Kernel-Power", 41, 105),
         new("System", "Microsoft-Windows-WER-SystemErrorReporting", 1001),
         new("System", "EventLog", 6008),
         new("System", "User32", 1074),
@@ -39,6 +39,7 @@ public static class EventCatalog
         switch (provider)
         {
             case "Microsoft-Windows-Kernel-Power" when id == 41: return EventKind.KernelPowerUnexpected;
+            case "Microsoft-Windows-Kernel-Power" when id == 105: return EventKind.PowerSourceChange;
             case "Microsoft-Windows-WER-SystemErrorReporting" or "BugCheck" when id == 1001: return EventKind.BugCheck;
             case "EventLog" when id == 6008: return EventKind.UnexpectedShutdown;
             case "User32" when id == 1074: return EventKind.PlannedShutdown;

@@ -170,6 +170,29 @@ public sealed class SessionTests : IDisposable
     }
 
     [Fact]
+    public void Hot_seconds_are_counted_when_the_cpu_clock_is_unknown()
+    {
+        // Some CPUs (Intel hybrid P/E cores) give no clock the monitor can use: the heat must still be counted.
+        var rec = Recorder();
+        GameSession? s = null;
+        rec.SessionSaved += (x, _) => s = x;
+        for (var i = 0; i < 120; i++)
+        {
+            _now = _now.AddSeconds(1);
+            for (var k = 0; k < 60; k++) rec.OnFrame("Game.exe", 100, 1000 / 60.0);
+            var sample = Sample(_now, "Game.exe", 60, cpuTemp: i % 2 == 0 ? 99 : 85);
+            Write(rec, sample with { Readings = sample.Readings.Where(r => r.SensorType != "Clock" || r.HardwareType != "Cpu").ToList() });
+        }
+        Idle(rec, 25);
+
+        Assert.NotNull(s);
+        Assert.Equal(60, s!.Hardware.CpuHotSeconds);
+        var hot = s.Findings.Single(f => f.Code == "cpu-hot");
+        Assert.Contains("60 s", hot.Text);
+        Assert.Contains("clock was not recorded", hot.Text);
+    }
+
+    [Fact]
     public void Freeze_keeps_the_session_and_is_reported()
     {
         var rec = Recorder();

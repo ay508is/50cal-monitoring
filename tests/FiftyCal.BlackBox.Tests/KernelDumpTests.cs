@@ -201,7 +201,7 @@ public sealed class KernelDumpTests
         var analysis = dumpJson.GetProperty("analysis");
         Assert.Equal("0xFFFFF8049001A2B3", analysis.GetProperty("parameters")[3].GetString());
         Assert.Equal("rtwlane.sys", analysis.GetProperty("faulting_module").GetProperty("module").GetString());
-        Assert.Equal("2.0", doc.RootElement.GetProperty("schema_version").GetString());
+        Assert.Equal("2.1", doc.RootElement.GetProperty("schema_version").GetString());
     }
 
     [Fact]

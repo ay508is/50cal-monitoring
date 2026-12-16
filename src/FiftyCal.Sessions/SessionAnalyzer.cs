@@ -63,15 +63,24 @@ public static class SessionAnalyzer
         {
             var share = Pct(h.CpuHotSeconds, s.DurationSeconds);
             var drop = Drop(h.CpuClockWhenHotMhz, h.CpuClockWhenCoolMhz);
+            // Near the limit at a light load: cooling (dust, dried paste, quiet fan profile) or boost settings, not heavy work.
+            var light = h.CpuLoad is { } cl && cl.Avg < 30
+                ? ($" This was at a light average CPU load ({N(cl.Avg)}%): points to weak cooling (dust, dried thermal paste, a quiet fan profile) or aggressive boost settings, not to heavy work.",
+                   LocText.Of(" И это при небольшой средней загрузке CPU ({0}%): похоже на слабое охлаждение (пыль, высохшая термопаста, тихий профиль вентиляторов) или агрессивный буст, а не на тяжёлую работу.", N(cl.Avg)))
+                : ("", new LocText("", ""));
+            var noClock = h.CpuClockWhenHotMhz is null && h.CpuClockWhenCoolMhz is null
+                ? (" CPU clock was not recorded, so throttling could not be checked.", LocText.Of(" Частота CPU не записывалась, поэтому троттлинг проверить нельзя."))
+                : ("", new LocText("", ""));
             if (drop is >= 7)
                 Add("warning", "cpu-thermal-throttling",
-                    $"CPU thermal throttling: CPU reached {N(ct.Max)} °C and was at or above {N(o.CpuHotC)} °C for {h.CpuHotSeconds} s ({share}% of the session); while hot its average clock was {N(h.CpuClockWhenHotMhz)} MHz vs {N(h.CpuClockWhenCoolMhz)} MHz when cooler (-{drop}%).",
-                    LocText.Of("Троттлинг CPU от перегрева: CPU нагревался до {0} °C, {1} с ({2}% сессии) было {3} °C и выше; в это время частота в среднем {4} МГц против {5} МГц, когда холоднее (−{6}%).", N(ct.Max), h.CpuHotSeconds, share, N(o.CpuHotC), N(h.CpuClockWhenHotMhz), N(h.CpuClockWhenCoolMhz), drop));
+                    $"CPU thermal throttling: CPU reached {N(ct.Max)} °C and was at or above {N(o.CpuHotC)} °C for {h.CpuHotSeconds} s ({share}% of the session); while hot its average clock was {N(h.CpuClockWhenHotMhz)} MHz vs {N(h.CpuClockWhenCoolMhz)} MHz when cooler (-{drop}%).{light.Item1}",
+                    LocText.Of("Троттлинг CPU от перегрева: CPU нагревался до {0} °C, {1} с ({2}% сессии) было {3} °C и выше; в это время частота в среднем {4} МГц против {5} МГц, когда холоднее (−{6}%).{7}", N(ct.Max), h.CpuHotSeconds, share, N(o.CpuHotC), N(h.CpuClockWhenHotMhz), N(h.CpuClockWhenCoolMhz), drop, light.Item2));
             else
                 Add(ct.Max >= 100 ? "warning" : "info", "cpu-hot",
-                    $"CPU ran hot: up to {N(ct.Max)} °C, {h.CpuHotSeconds} s ({share}% of the session) at or above {N(o.CpuHotC)} °C.{(drop is null ? "" : $" No clear clock drop while hot ({N(h.CpuClockWhenHotMhz)} vs {N(h.CpuClockWhenCoolMhz)} MHz).")}",
-                    LocText.Of("CPU горячий: до {0} °C, {1} с ({2}% сессии) {3} °C и выше.{4}", N(ct.Max), h.CpuHotSeconds, share, N(o.CpuHotC),
-                        drop is null ? new LocText("", "") : LocText.Of(" Заметного падения частоты нет ({0} против {1} МГц).", N(h.CpuClockWhenHotMhz), N(h.CpuClockWhenCoolMhz))));
+                    $"CPU ran hot: up to {N(ct.Max)} °C, {h.CpuHotSeconds} s ({share}% of the session) at or above {N(o.CpuHotC)} °C.{(drop is null ? "" : $" No clear clock drop while hot ({N(h.CpuClockWhenHotMhz)} vs {N(h.CpuClockWhenCoolMhz)} MHz).")}{light.Item1}{noClock.Item1}",
+                    LocText.Of("CPU горячий: до {0} °C, {1} с ({2}% сессии) {3} °C и выше.{4}{5}{6}", N(ct.Max), h.CpuHotSeconds, share, N(o.CpuHotC),
+                        drop is null ? new LocText("", "") : LocText.Of(" Заметного падения частоты нет ({0} против {1} МГц).", N(h.CpuClockWhenHotMhz), N(h.CpuClockWhenCoolMhz)),
+                        light.Item2, noClock.Item2));
         }
 
         // GPU heat and throttling

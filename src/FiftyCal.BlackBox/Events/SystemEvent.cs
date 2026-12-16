@@ -30,6 +30,8 @@ public enum EventKind
     WerReport,
     /// <summary>Disk/NTFS/controller errors (bad blocks, paging errors, resets).</summary>
     StorageError,
+    /// <summary>Kernel-Power 105: the laptop switched between charger and battery (data AcOnline = true/false).</summary>
+    PowerSourceChange,
     /// <summary>Resource-Exhaustion-Detector 2004: system ran low on virtual memory.</summary>
     LowMemory,
 }

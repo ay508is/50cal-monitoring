@@ -1,0 +1,400 @@
+{
+  "schema_version": "2.1",
+  "report_kind": "incident",
+  "report_id": "20261213-200159_gpu_tdr",
+  "generated_at": "2026-12-13T20:02:39+00:00",
+  "tool": {
+    "name": "50cal-monitoring",
+    "component": "black box",
+    "version": "0.2.0"
+  },
+  "incident": {
+    "type": "gpu_tdr",
+    "title": "GPU driver timeout (TDR)",
+    "t0": "2026-12-13T20:01:59+00:00",
+    "trigger": "live_event",
+    "reason": "Game crash report: Skyforge (SkyforgeClient-Win64-Shipping.exe) GPUCrash (Aftermath crash dump)",
+    "summary": "GPU driver timeout at 2026-12-13 20:01:59 +00:00. Most likely (guess, score 0.65): Skyforge (SkyforgeClient-Win64-Shipping.exe): the GPU stopped executing the game's work (GPU crash / device removed), reported by the game engine.",
+    "boot_t_s": -7200,
+    "process": "SkyforgeClient-Win64-Shipping.exe"
+  },
+  "suspected_causes": [
+    {
+      "id": "game-gpu-crash:skyforgeclient-win64-shipping",
+      "cause": "Skyforge (SkyforgeClient-Win64-Shipping.exe): the GPU stopped executing the game's work (GPU crash / device removed), reported by the game engine",
+      "category": "gpu",
+      "confidence": "medium",
+      "score": 0.65,
+      "evidence_ids": [
+        "E9",
+        "E10",
+        "E11"
+      ],
+      "checks": [
+        "Clean-install the GPU driver (NVIDIA installer: Custom > Perform a clean installation, or DDU in Safe Mode); if the crashes began after a driver update, roll back one version. Driver at the crash: 621.47 (11-28-2026).",
+        "Remove any GPU overclock or undervolt (MSI Afterburner curves, NVIDIA App automatic tuning) and test at stock.",
+        "In the game, lower the GPU load: turn off frame generation and ray tracing, cap FPS (e.g. 60), try DX11 or Vulkan if offered.",
+        "Close overlays and other programs that render on the GPU (Discord/Steam/NVIDIA overlays, RTSS, Wallpaper Engine) and test again.",
+        "Check Skyforge's known issues for this driver and engine version, and send the crash report with the .nv-gpudmp file to its developer: only they can decode it.",
+        "On a laptop, set the GPU mode to discrete only (dGPU / MUX switch) in the vendor's control app, so the display does not switch between GPUs during the game."
+      ]
+    },
+    {
+      "id": "overheating",
+      "cause": "Overheating may have contributed",
+      "category": "thermal",
+      "confidence": "low",
+      "score": 0.3,
+      "evidence_ids": [
+        "E8"
+      ],
+      "checks": [
+        "Improve cooling and check fans; temperatures near the limit make hardware unstable."
+      ]
+    }
+  ],
+  "key_metrics": [
+    {
+      "id": "/amdcpu/0/temperature/2",
+      "hardware": "Ryzen 7 5800X",
+      "sensor": "Core (Tctl/Tdie)",
+      "type": "Temperature",
+      "unit": "°C",
+      "min": 88,
+      "avg": 91.9,
+      "max": 96,
+      "last": 90,
+      "abnormal": true,
+      "flag": "CPU temperature reached 96 °C (limit 95)"
+    },
+    {
+      "id": "/battery/0/power/0",
+      "hardware": "L22B4PC0",
+      "sensor": "Charge/Discharge Rate",
+      "type": "Power",
+      "unit": "W",
+      "min": 0,
+      "avg": 0,
+      "max": 0,
+      "last": 0,
+      "abnormal": false
+    },
+    {
+      "id": "/amdcpu/0/load/0",
+      "hardware": "Ryzen 7 5800X",
+      "sensor": "CPU Total",
+      "type": "Load",
+      "unit": "%",
+      "min": 60,
+      "avg": 60,
+      "max": 60,
+      "last": 60,
+      "abnormal": false
+    },
+    {
+      "id": "/gpu-nvidia/0/load/0",
+      "hardware": "RTX 4070",
+      "sensor": "GPU Core",
+      "type": "Load",
+      "unit": "%",
+      "min": 88,
+      "avg": 88,
+      "max": 88,
+      "last": 88,
+      "abnormal": false
+    },
+    {
+      "id": "/gpu-nvidia/0/power/0",
+      "hardware": "RTX 4070",
+      "sensor": "GPU Package",
+      "type": "Power",
+      "unit": "W",
+      "min": 200,
+      "avg": 200,
+      "max": 200,
+      "last": 200,
+      "abnormal": false
+    },
+    {
+      "id": "/gpu-nvidia/0/temperature/0",
+      "hardware": "RTX 4070",
+      "sensor": "GPU Core",
+      "type": "Temperature",
+      "unit": "°C",
+      "min": 66,
+      "avg": 66,
+      "max": 66,
+      "last": 66,
+      "abnormal": false
+    },
+    {
+      "id": "/ram/load/0",
+      "hardware": "Generic Memory",
+      "sensor": "Memory",
+      "type": "Load",
+      "unit": "%",
+      "min": 60,
+      "avg": 60,
+      "max": 60,
+      "last": 60,
+      "abnormal": false
+    }
+  ],
+  "timeline": [
+    {
+      "t_s": -500,
+      "source": "game",
+      "event": "SkyforgeClient-Win64-Shipping.exe started"
+    },
+    {
+      "t_s": -1,
+      "source": "game",
+      "event": "SkyforgeClient-Win64-Shipping.exe session ended (game-closed)"
+    },
+    {
+      "t_s": 0,
+      "source": "game",
+      "event": "Skyforge crash report (Unreal Engine): GPUCrash, Aftermath crash dump"
+    },
+    {
+      "t_s": 0,
+      "source": "monitor",
+      "event": "Incident: Game crash report: Skyforge (SkyforgeClient-Win64-Shipping.exe) GPUCrash (Aftermath crash dump) (T0)"
+    }
+  ],
+  "evidence": [
+    {
+      "id": "E1",
+      "kind": "fact",
+      "source": "monitor",
+      "summary": "Report triggered by a live event at 2026-12-13 20:01:59 +00:00: Game crash report: Skyforge (SkyforgeClient-Win64-Shipping.exe) GPUCrash (Aftermath crash dump)."
+    },
+    {
+      "id": "E2",
+      "kind": "fact",
+      "source": "game crash report",
+      "summary": "Unreal Engine crash report of Skyforge (SkyforgeClient-Win64-Shipping.exe) at 2026-12-13 20:01:59 +00:00: crash type GPUCrash, error \"Aftermath crash dump\", 496 s after the game started, engine 5.7.4-548173+++Skyforge+Live."
+    },
+    {
+      "id": "E3",
+      "kind": "fact",
+      "source": "game crash report",
+      "summary": "Skyforge (SkyforgeClient-Win64-Shipping.exe) at the crash: graphics API D3D12, GPU NVIDIA GeForce RTX 4060 Laptop GPU, driver 621.47 dated 11-28-2026, NVIDIA Aftermath GPU crash tracking on."
+    },
+    {
+      "id": "E4",
+      "kind": "fact",
+      "source": "windows event log",
+      "summary": "Skyforge (SkyforgeClient-Win64-Shipping.exe): the engine flagged IsRunningOnBattery=true, but the monitor recorded the charger as connected (Battery sensor: not discharging around the crash (Charge/Discharge Rate max 0 W)). The engine flag is a false positive: Unreal reads the battery charge flag, which also says 'battery' when a full battery is not charging on AC (e.g. Lenovo Conservation mode)."
+    },
+    {
+      "id": "E5",
+      "kind": "fact",
+      "source": "game crash report",
+      "summary": "Skyforge (SkyforgeClient-Win64-Shipping.exe): the engine reported a stuck thread (Misc.IsStuck=true), typical when the CPU waits for a GPU that stopped responding."
+    },
+    {
+      "id": "E6",
+      "kind": "fact",
+      "source": "game crash report",
+      "summary": "NVIDIA Aftermath GPU crash dump written: C:\\Users\\<user>\\AppData\\Local\\Skyforge\\Saved\\Crashes\\UECC-Windows-5E7EC14A_0000\\D3D12.0.2026.12.13-20.01.59.nv-gpudmp. The GPU state in it is encrypted; NVIDIA Nsight Graphics decodes it only together with the game's own shader debug data, so it is for the game's developer."
+    },
+    {
+      "id": "E7",
+      "kind": "fact",
+      "source": "game crash report",
+      "summary": "Skyforge (SkyforgeClient-Win64-Shipping.exe) log, last error lines before the crash: [2026.12.13-20.01.58:900] LogD3D12RHI: Error: GPU crash detected: DXGI_ERROR_DEVICE_HUNG | [2026.12.13-20.01.58:901] LogNvidiaAftermath: Aftermath crash dump written | [2026.12.13-20.01.59:000] LogWindows: Error: Fatal error!"
+    },
+    {
+      "id": "E8",
+      "kind": "fact",
+      "source": "sensors",
+      "summary": "Sensor: CPU temperature reached 96 °C (limit 95) [Ryzen 7 5800X / Core (Tctl/Tdie)]."
+    },
+    {
+      "id": "E9",
+      "kind": "observation",
+      "source": "rule engine (derived)",
+      "summary": "Unreal Engine crash report: crash type GPUCrash, \"Aftermath crash dump\""
+    },
+    {
+      "id": "E10",
+      "kind": "observation",
+      "source": "rule engine (derived)",
+      "summary": "NVIDIA Aftermath GPU crash dump written by the game"
+    },
+    {
+      "id": "E11",
+      "kind": "observation",
+      "source": "rule engine (derived)",
+      "summary": "Engine reported a stuck thread (waiting for the GPU)"
+    }
+  ],
+  "events": [],
+  "dumps": [],
+  "game_crashes": [
+    {
+      "t_s": 0,
+      "engine": "Unreal Engine",
+      "game": "Skyforge",
+      "executable": "SkyforgeClient-Win64-Shipping",
+      "engine_version": "5.7.4-548173+++Skyforge+Live",
+      "crash_type": "GPUCrash",
+      "gpu_crash": true,
+      "error_message": "Aftermath crash dump",
+      "seconds_since_start": 496,
+      "on_battery": true,
+      "out_of_memory": false,
+      "thread_stuck": true,
+      "rhi": "D3D12",
+      "gpu": "NVIDIA GeForce RTX 4060 Laptop GPU",
+      "gpu_driver_version": "621.47",
+      "gpu_driver_date": "11-28-2026",
+      "aftermath": true,
+      "call_stack": [],
+      "gpu_dumps": [
+        "C:\\Users\\<user>\\AppData\\Local\\Skyforge\\Saved\\Crashes\\UECC-Windows-5E7EC14A_0000\\D3D12.0.2026.12.13-20.01.59.nv-gpudmp"
+      ],
+      "log_lines": [
+        "[2026.12.13-20.01.58:900] LogD3D12RHI: Error: GPU crash detected: DXGI_ERROR_DEVICE_HUNG",
+        "[2026.12.13-20.01.58:901] LogNvidiaAftermath: Aftermath crash dump written",
+        "[2026.12.13-20.01.59:000] LogWindows: Error: Fatal error!"
+      ],
+      "folder": "C:\\Users\\<user>\\AppData\\Local\\Skyforge\\Saved\\Crashes\\UECC-Windows-5E7EC14A_0000"
+    }
+  ],
+  "alerts": [],
+  "game_session": {
+    "game": "SkyforgeClient-Win64-Shipping.exe",
+    "id": "20261213-195300_SkyforgeClient-Win64-Shipping",
+    "start_t_s": -500,
+    "end_t_s": -1,
+    "duration_s": 499,
+    "end_reason": "game-closed",
+    "avg_fps": 87.2,
+    "low1_fps": 41.5,
+    "stutters": 140,
+    "freeze_seconds": 0,
+    "findings": [],
+    "report": "C:\\ProgramData\\FiftyCal\\sessions\\SkyforgeClient-Win64-Shipping\\20261213-195300_SkyforgeClient-Win64-Shipping.json"
+  },
+  "system": {
+    "os": "Microsoft Windows 10.0.26300",
+    "cpu": "Ryzen 7 5800X",
+    "gpus": [
+      "RTX 4070"
+    ],
+    "ram_gb": 31.3
+  },
+  "history": {
+    "same_type_last30_days": 0,
+    "all_last30_days": 0
+  },
+  "data_gaps": [],
+  "metrics_window": {
+    "from_t_s": -119,
+    "samples": 120,
+    "step_s": 3,
+    "omitted_sensors": 1,
+    "t_s": [
+      -117,
+      -114,
+      -111,
+      -108,
+      -105,
+      -102,
+      -99,
+      -96,
+      -93,
+      -90,
+      -87,
+      -84,
+      -81,
+      -78,
+      -75,
+      -72,
+      -69,
+      -66,
+      -63,
+      -60,
+      -57,
+      -54,
+      -51,
+      -48,
+      -45,
+      -42,
+      -39,
+      -36,
+      -33,
+      -30,
+      -27,
+      -24,
+      -21,
+      -18,
+      -15,
+      -12,
+      -9,
+      -6,
+      -3,
+      0
+    ],
+    "series": [
+      {
+        "id": "/amdcpu/0/temperature/2",
+        "label": "Ryzen 7 5800X / Core (Tctl/Tdie)",
+        "unit": "°C",
+        "values": [
+          89,
+          92,
+          95,
+          89,
+          92,
+          95,
+          89,
+          92,
+          95,
+          89,
+          92,
+          95,
+          89,
+          92,
+          95,
+          89,
+          92,
+          95,
+          89,
+          92,
+          95,
+          89,
+          92,
+          95,
+          89,
+          92,
+          95,
+          89,
+          92,
+          95,
+          89,
+          92,
+          95,
+          89,
+          92,
+          95,
+          89,
+          92,
+          95,
+          90
+        ]
+      }
+    ]
+  },
+  "notes": [
+    "Facts are what Windows and the sensors recorded. Hypotheses are heuristic guesses ranked by a rule-based score (0..1), not measured probabilities.",
+    "Times in the timeline and tables are seconds relative to T0; facts quote local time with UTC offset. BugCheck/Kernel-Power events are written by Windows after the reboot, so they come after T0.",
+    "Metrics come from the black box journal, flushed to disk every few seconds, so the last 1-2 seconds before a power loss may be missing."
+  ],
+  "for_ai": {
+    "answer_language": "Russian",
+    "instruction": "This report was generated by 50cal-monitoring, a background monitor on the user's PC. Evidence lists what Windows, crash dumps and sensors recorded. Suspected causes come from a simple local rule engine and may be wrong: verify them against the Evidence, Timeline and Key metrics, and say so if you disagree. Missing data (Data gaps) is unknown, not normal: do not rule out causes that depend on it. Answer with: (1) the most likely root cause and why, (2) concrete steps to fix it, ordered from safe and easy to risky, (3) what extra data would confirm it. Reply in Russian."
+  }
+}

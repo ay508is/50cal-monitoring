@@ -50,6 +50,8 @@ public static class CrashCorrelator
         var lowMem = ev.Where(e => e.Kind == EventKind.LowMemory).ToList();
         var flagged = ctx.Metrics.Flagged.ToList();
         var thermal = flagged.Where(s => s.SensorType == "Temperature").ToList();
+        var games = ctx.GameCrashes ?? Array.Empty<GameCrash>();
+        var gameGpu = games.Where(g => g.IsGpuCrash).ToList();
 
         // ---- Facts ----
         facts.Add(ctx.Trigger switch
@@ -86,6 +88,8 @@ public static class CrashCorrelator
         if (tdr.Count > 0) facts.Add($"{tdr.Count} GPU driver timeout/error event(s) (Display 4101 / GPU driver): {string.Join("; ", tdr.Take(3).Select(Short))}.");
         foreach (var l in liveKernel) facts.Add($"Live kernel event {l.Get("P1") ?? "?"} at {Fmt(l.Time)} (WER).");
         foreach (var a in appCrashes.Take(5)) facts.Add(DescribeAppCrash(a));
+        var gamePower = games.ToDictionary(g => g, g => PowerSourceAt(g.Time, ev, ctx.Metrics));
+        foreach (var g in games.Take(3)) facts.AddRange(GameCrashFacts(g, gamePower[g]));
         foreach (var h in appHangs.Take(3)) facts.Add($"Application hang at {Fmt(h.Time)}: {EventText.Describe(h)}.");
         if (storage.Count > 0) facts.Add($"{storage.Count} storage error event(s): {string.Join("; ", storage.Take(3).Select(Short))}.");
         if (lowMem.Count > 0) facts.Add($"Windows reported low virtual memory (Resource-Exhaustion 2004) at {Fmt(lowMem[0].Time)}.");
@@ -110,8 +114,9 @@ public static class CrashCorrelator
             : kp41.Count > 0 || unexpected6008.Count > 0 ? IncidentType.PowerLossOrHardReset
             : wheaFatal.Count > 0 ? IncidentType.HardwareError
             : ctx.TriggerEvent?.Kind is EventKind.GpuTdr or EventKind.GpuDriverError || (tdr.Count > 0 && appCrashes.Count == 0) ? IncidentType.GpuDriverTimeout
+            : gameGpu.Count > 0 ? IncidentType.GpuDriverTimeout
             : ctx.TriggerEvent?.Kind == EventKind.AppHang ? IncidentType.AppHang
-            : appCrashes.Count > 0 ? IncidentType.AppCrash
+            : appCrashes.Count > 0 || games.Count > 0 ? IncidentType.AppCrash
             : appHangs.Count > 0 ? IncidentType.AppHang
             : ctx.Trigger == IncidentTrigger.PreviousSessionEndedUnexpectedly && planned.Count > 0 ? IncidentType.PlannedShutdown
             : ctx.Trigger == IncidentTrigger.PreviousSessionEndedUnexpectedly && ctx.SystemRebooted == false ? IncidentType.MonitorStoppedOnly
@@ -173,7 +178,7 @@ public static class CrashCorrelator
                 new[] { $"{wheaCorrected.Count} corrected WHEA errors" },
                 new[] { "Often caused by too aggressive undervolt or memory timings; relax them." }));
 
-        if (tdr.Count > 0 || liveKernel.Count > 0 || type == IncidentType.GpuDriverTimeout)
+        if (tdr.Count > 0 || liveKernel.Count > 0 || (type == IncidentType.GpuDriverTimeout && gameGpu.Count == 0))
         {
             var conf = 0.5;
             var evidence = tdr.Take(3).Select(Short).Concat(liveKernel.Take(2).Select(Short)).ToList();
@@ -184,12 +189,13 @@ public static class CrashCorrelator
         }
 
         AddAppCrashHypotheses(appCrashes, hyp);
+        AddGameCrashHypotheses(games, gamePower, tdr.Count + liveKernel.Count, thermal.Where(t => MetricsSummarizer.IsGpu(t.HardwareType)).ToList(), hyp);
 
         // When only the monitor stopped (or a planned shutdown), sensor flags are observations, not causes of anything.
         // The same for a single app crash/hang with no hardware-level evidence: one process dying is a software event;
         // temperatures and loads are reported as facts, not offered as its cause.
         var hardwareEvidence = bugChecks.Count > 0 || kp41.Count > 0 || unexpected6008.Count > 0 || wheaFatal.Count > 0
-            || wheaCorrected.Count >= 3 || tdr.Count > 0 || liveKernel.Count > 0 || storage.Count > 0 || lowMem.Count > 0;
+            || wheaCorrected.Count >= 3 || tdr.Count > 0 || liveKernel.Count > 0 || storage.Count > 0 || lowMem.Count > 0 || gameGpu.Count > 0;
         var nothingFailed = type is IncidentType.MonitorStoppedOnly or IncidentType.PlannedShutdown
             || (type is IncidentType.AppCrash or IncidentType.AppHang && !hardwareEvidence);
         if (nothingFailed) { thermal = new(); flagged = new(); }
@@ -239,7 +245,7 @@ public static class CrashCorrelator
             notes.Add("Some sensors gave no data (see 'Data gaps'). Missing data is unknown, not normal: do not rule out causes that depend on it, e.g. CPU overheating when CPU temperature is missing.");
 
         return new IncidentReport(SchemaVersion, now, machine, osVersion, ctx.Trigger, ctx.Reason, type, ctx.IncidentTime,
-            summary, facts.Distinct().ToList(), ranked, ctx.Events, ctx.Dumps, ctx.Metrics, gaps, notes, ctx.SystemRebooted, ctx.BootTime);
+            summary, facts.Distinct().ToList(), ranked, ctx.Events, ctx.Dumps, ctx.Metrics, gaps, notes, ctx.SystemRebooted, ctx.BootTime, games);
     }
 
     /// <summary>Facts read from one kernel dump: stop code, parameters, and which driver the faulting address belongs to.</summary>
@@ -292,6 +298,137 @@ public static class CrashCorrelator
             if (a.FaultingModule is { } nt) evidence.Add($"The stop code points into {nt.Module} (Windows), so the caller is the suspect");
             hyp.Add(new($"dump-driver:{top.Module.ToLowerInvariant()}", $"{what}: {top.Module}{DriverLabel(top)} was active on the crashing thread", CategoryOf(top.Module), live ? 0.5 : 0.6,
                 evidence, DriverCatalog.Advice(top.Module).Append($"Confirm with WinDbg `!analyze -v` on {d.Path}: a raw stack scan can name a driver that was only passing through.").ToList()));
+        }
+    }
+
+    /// <summary>Facts read from a game engine's own crash report (Unreal crash context, NVIDIA Aftermath dump, game log).</summary>
+    private enum PowerState { Unknown, Ac, Battery }
+
+    private sealed record PowerVerdict(PowerState State, string? Evidence);
+
+    /// <summary>
+    /// Was the laptop on the charger at <paramref name="t"/>? From the monitor's own data, not from the game: Windows
+    /// Kernel-Power 105 (power source change, AcOnline) and the battery charge/discharge rate sensor.
+    /// </summary>
+    private static PowerVerdict PowerSourceAt(DateTimeOffset t, IReadOnlyList<SystemEvent> events, MetricsWindow metrics)
+    {
+        var change = events.Where(e => e.Kind == EventKind.PowerSourceChange && e.Time <= t.AddSeconds(5) && e.Get("AcOnline") is not null)
+            .OrderBy(e => e.Time).LastOrDefault();
+        if (change is not null)
+        {
+            var ac = change.Get("AcOnline")!.Equals("true", StringComparison.OrdinalIgnoreCase);
+            return new(ac ? PowerState.Ac : PowerState.Battery,
+                $"Windows Kernel-Power 105 at {Fmt(change.Time)}: power source changed to {(ac ? "charger (AC)" : "battery")}");
+        }
+        // The sensor must cover the crash: a window that ended long before says nothing about it.
+        if (metrics.To is not { } to || to < t.AddMinutes(-1) || metrics.From is { } from && from > t.AddMinutes(1))
+            return new(PowerState.Unknown, null);
+        var rates = metrics.Sensors.Where(x => x.HardwareType.Equals("Battery", StringComparison.OrdinalIgnoreCase) && x.SensorType == "Power").ToList();
+        if (rates.Count == 0) return new(PowerState.Unknown, null);
+        // LibreHardwareMonitor renames the battery rate sensor by its sign: "Discharge Rate", "Charge Rate", or "Charge/Discharge Rate" at 0 W.
+        if (rates.FirstOrDefault(x => x.Name.Equals("Discharge Rate", StringComparison.OrdinalIgnoreCase) && x.Max > 0.5f) is { } d)
+            return new(PowerState.Battery, $"Battery sensor: discharging up to {d.Max:0.#} W around the crash");
+        if (rates.All(x => x.Name.Equals("Charge Rate", StringComparison.OrdinalIgnoreCase)
+                           || x.Name.Equals("Charge/Discharge Rate", StringComparison.OrdinalIgnoreCase) && x.Max <= 0.5f))
+            return new(PowerState.Ac, $"Battery sensor: not discharging around the crash ({string.Join(", ", rates.Select(x => $"{x.Name} max {x.Max:0.#} W"))})");
+        return new(PowerState.Unknown, null);
+    }
+
+    private static IEnumerable<string> GameCrashFacts(GameCrash g, PowerVerdict power)
+    {
+        var name = g.DisplayName;
+        var head = $"{g.Engine} crash report of {name} at {Fmt(g.Time)}: crash type {g.CrashType}" +
+                   (g.ErrorMessage is { } msg ? $", error \"{Short(msg, 200)}\"" : "") +
+                   (g.SecondsSinceStart is { } sec ? $", {sec:0} s after the game started" : "") +
+                   (g.EngineVersion is { } ev ? $", engine {ev}" : "") + ".";
+        yield return head;
+        var gpu = new[]
+        {
+            g.Rhi is { } rhi ? $"graphics API {rhi}" : null,
+            g.GpuName is { } gn ? $"GPU {gn}" : null,
+            g.GpuDriverVersion is { } dv ? $"driver {dv}" + (g.GpuDriverDate is { } dd ? $" dated {dd}" : "") : null,
+            g.Aftermath == true ? "NVIDIA Aftermath GPU crash tracking on" : null,
+        }.Where(x => x is not null).ToList();
+        if (gpu.Count > 0) yield return $"{name} at the crash: {string.Join(", ", gpu)}.";
+        if (g.OnBattery == true)
+            yield return power.State switch
+            {
+                PowerState.Ac => $"{name}: the engine flagged IsRunningOnBattery=true, but the monitor recorded the charger as connected ({power.Evidence}). The engine flag is a false positive: Unreal reads the battery charge flag, which also says 'battery' when a full battery is not charging on AC (e.g. Lenovo Conservation mode).",
+                PowerState.Battery => $"{name}: the laptop was running on battery at the crash (engine flag IsRunningOnBattery=true, confirmed: {power.Evidence}).",
+                _ => $"{name}: the engine flagged IsRunningOnBattery=true (unconfirmed: Unreal reads the battery charge flag, which is also set on AC when a full battery is not charging; the monitor has no power source data for this time).",
+            };
+        else if (power.State == PowerState.Battery)
+            yield return $"{name}: the laptop was running on battery at the crash ({power.Evidence}).";
+        if (g.ThreadStuck == true) yield return $"{name}: the engine reported a stuck thread (Misc.IsStuck=true), typical when the CPU waits for a GPU that stopped responding.";
+        if (g.IsOutOfMemory) yield return $"{name}: the engine reported running out of memory.";
+        foreach (var d in g.GpuDumps.Take(2))
+            yield return $"NVIDIA Aftermath GPU crash dump written: {d}. The GPU state in it is encrypted; NVIDIA Nsight Graphics decodes it only together with the game's own shader debug data, so it is for the game's developer.";
+        if (g.CallStack.Count > 0) yield return $"{name} call stack (top): {string.Join(" <- ", g.CallStack.Take(6))}.";
+        if (g.LogLines.Count > 0) yield return $"{name} log, last error lines before the crash: {string.Join(" | ", g.LogLines.TakeLast(6))}";
+    }
+
+    private static string Short(string s, int max)
+    {
+        var flat = string.Join(' ', s.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries));
+        return flat.Length <= max ? flat : flat[..(max - 1)] + "…";
+    }
+
+    private static void AddGameCrashHypotheses(IReadOnlyList<GameCrash> games, IReadOnlyDictionary<GameCrash, PowerVerdict> power, int windowsGpuEvents, List<SensorSummary> gpuHot, HypothesisSet hyp)
+    {
+        foreach (var g in games.Take(3))
+        {
+            var name = g.DisplayName;
+            var evidence = new List<string> { $"{g.Engine} crash report: crash type {g.CrashType}" + (g.ErrorMessage is { } m ? $", \"{Short(m, 120)}\"" : "") };
+            if (g.IsGpuCrash)
+            {
+                var conf = 0.6;
+                if (g.GpuDumps.Count > 0) evidence.Add("NVIDIA Aftermath GPU crash dump written by the game");
+                if (g.ThreadStuck == true) { conf += 0.05; evidence.Add("Engine reported a stuck thread (waiting for the GPU)"); }
+                if (windowsGpuEvents > 0) { conf += 0.1; evidence.Add("Windows also logged GPU driver timeout/errors"); }
+                if (gpuHot.Count > 0) { conf += 0.05; evidence.AddRange(GroupFlags(gpuHot)); }
+                var steps = new List<string>
+                {
+                    $"Clean-install the GPU driver (NVIDIA installer: Custom > Perform a clean installation, or DDU in Safe Mode); if the crashes began after a driver update, roll back one version.{(g.GpuDriverVersion is { } v ? $" Driver at the crash: {v}{(g.GpuDriverDate is { } d ? $" ({d})" : "")}." : "")}",
+                    "Remove any GPU overclock or undervolt (MSI Afterburner curves, NVIDIA App automatic tuning) and test at stock.",
+                    "In the game, lower the GPU load: turn off frame generation and ray tracing, cap FPS (e.g. 60), try DX11 or Vulkan if offered.",
+                    "Close overlays and other programs that render on the GPU (Discord/Steam/NVIDIA overlays, RTSS, Wallpaper Engine) and test again.",
+                    $"Check {g.Game ?? name}'s known issues for this driver and engine version, and send the crash report with the .nv-gpudmp file to its developer: only they can decode it.",
+                };
+                if (power[g].State == PowerState.Battery || g.GpuName?.Contains("Laptop", StringComparison.OrdinalIgnoreCase) == true)
+                    steps.Add("On a laptop, set the GPU mode to discrete only (dGPU / MUX switch) in the vendor's control app, so the display does not switch between GPUs during the game.");
+                hyp.Add(new($"game-gpu-crash:{g.Key}", $"{name}: the GPU stopped executing the game's work (GPU crash / device removed), reported by the game engine",
+                    CauseCategory.Gpu, conf, evidence, steps));
+            }
+            else if (g.IsOutOfMemory)
+            {
+                hyp.Add(new($"game-oom:{g.Key}", $"{name} ran out of memory", CauseCategory.Memory, 0.6, evidence.Append("Engine crash context: out of memory").ToList(),
+                    new[] { "Enable a system-managed page file on an SSD, close background apps, lower texture quality." }));
+            }
+            else
+            {
+                if (g.CallStack.Count > 0) evidence.Add($"Call stack top: {g.CallStack[0]}");
+                hyp.Add(new($"game-crash:{g.Key}", $"{name} crashed in its own code ({g.CrashType}); the engine caught it, so Windows logged no application error",
+                    CauseCategory.Software, 0.55, evidence,
+                    new[] { "Verify the game files (Steam: Properties > Installed files > Verify), update the game, remove mods.", "Send the crash report to the developer; search for the error text together with the game name." }));
+            }
+
+            // The engine's battery flag alone is not trusted (false positives on AC with a full battery): it needs the monitor's
+            // own power data, and without it the hypothesis stays low.
+            var p = power[g];
+            var onBattery = p.State == PowerState.Battery || (p.State == PowerState.Unknown && g.OnBattery == true);
+            if (onBattery)
+                hyp.Add(new("on-battery", p.State == PowerState.Battery
+                        ? "The laptop was on battery when the game crashed: on battery CPU and GPU power is cut hard and power states switch often, which makes GPU hangs more likely"
+                        : "The laptop may have been on battery when the game crashed (only the engine's flag says so, which is often wrong on AC)",
+                    CauseCategory.Power, p.State == PowerState.Battery ? (g.IsGpuCrash ? 0.5 : 0.3) : 0.15,
+                    p.State == PowerState.Battery ? new[] { p.Evidence! } : new[] { $"{name}: engine crash context IsRunningOnBattery=true, not confirmed by Windows or the battery sensor" },
+                    new[]
+                    {
+                        "Check the real power source at the crash time: `powercfg /batteryreport` (Recent usage: Source AC or Battery).",
+                        "Play with the charger connected and Windows power mode set to Best performance; if the crashes stop, power-limited battery mode is the trigger.",
+                        "NVIDIA Control Panel > Manage 3D settings > Power management mode = Prefer maximum performance (for this game).",
+                        "Update the laptop BIOS and the vendor's control app: they manage GPU switching and power limits.",
+                    }));
         }
     }
 
