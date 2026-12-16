@@ -16,8 +16,12 @@ public sealed class WorkloadTests
     public async Task Cpu_workload_runs_on_all_threads_without_errors()
     {
         var w = new CpuWorkload(threads: 2, scratchKb: 32, rounds: 2);
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(800));
-        await w.RunAsync(cts.Token);
+        // Idle-priority workers: on a busy runner wait for enough checks instead of a fixed 800 ms.
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var run = w.RunAsync(cts.Token);
+        while (w.Checks <= 2 && !run.IsCompleted && !cts.IsCancellationRequested) await Task.Delay(20);
+        cts.Cancel();
+        await run;
         Assert.True(w.Checks > 2, $"checks {w.Checks}");
         Assert.Equal(0, w.Errors);
         Assert.Null(w.Failure);
@@ -44,9 +48,14 @@ public sealed class WorkloadTests
     {
         var w = new MemoryWorkload(2 * 1024 * 1024, threads: 1, chunkBytes: 1024 * 1024);
         w.AfterFill = (words, i) => { if (i == 1) MemoryWorkload.Corrupt(words, 1000); };
-        using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(400));
-        await w.RunAsync(cts.Token);
-        Assert.True(w.Errors >= 1);
+        // Idle-priority workers: a fixed 400 ms was sometimes too short on a busy runner (release 0.3.2 failed on it).
+        // Stop as soon as the corrupted block is found, with a generous cap.
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        var run = w.RunAsync(cts.Token);
+        while (w.Errors < 1 && !run.IsCompleted && !cts.IsCancellationRequested) await Task.Delay(20);
+        cts.Cancel();
+        await run;
+        Assert.True(w.Errors >= 1, $"errors {w.Errors}, passes {w.Passes}");
         Assert.Contains("block 1", w.FirstError);
         Assert.Contains("0x1F40", w.FirstError); // смещение 1000 * 8
     }
