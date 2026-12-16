@@ -74,10 +74,12 @@ public sealed class FpsOptions
         // chat, music, video
         "Discord.exe", "Slack.exe", "Teams.exe", "ms-teams.exe", "Telegram.exe", "WhatsApp.exe", "Zoom.exe", "Spotify.exe",
         "vlc.exe", "mpc-hc64.exe", "mpc-be64.exe", "PotPlayerMini64.exe", "mpv.exe", "Video.UI.exe",
+        "Microsoft.Media.Player.exe", "wmplayer.exe", "kodi.exe", "plex.exe", "Plex.exe", "Stremio.exe", "Netflix.exe", "AIMP.exe",
         // launchers (the games they start are separate processes)
         "steamwebhelper.exe", "steam.exe", "EpicGamesLauncher.exe", "EpicWebHelper.exe", "Battle.net.exe", "EADesktop.exe",
         "GalaxyClient.exe", "upc.exe", "UbisoftConnect.exe", "RiotClientUx.exe", "RiotClientServices.exe",
-        "Playnite.DesktopApp.exe", "Playnite.FullscreenApp.exe",
+        "Playnite.DesktopApp.exe", "Playnite.FullscreenApp.exe", "HoYoPlay.exe",
+        "RockstarLauncher.exe", "LeagueClientUx.exe", "LeagueClientUxRender.exe", "wgc.exe", "Lutris.exe", "heroic.exe",
         // overlays, capture, tuning
         "obs64.exe", "obs32.exe", "NVIDIA Overlay.exe", "NVIDIA App.exe", "nvcontainer.exe", "RadeonSoftware.exe",
         "MSIAfterburner.exe", "RTSS.exe", "PresentMon.exe", "CapFrameX.exe", "ArmouryCrate.exe",
@@ -85,21 +87,42 @@ public sealed class FpsOptions
     ];
 
     /// <summary>
-    /// Report FPS only for games (default). A process counts as a game if it is in <see cref="GameProcesses"/>,
-    /// or runs from a game library folder (<see cref="GamePathHints"/>), or presents fullscreen / independent flip
-    /// ("Hardware: ..." present mode) and is not an Electron app. Once a process is a game it stays one until it exits.
+    /// Report FPS only for games (default). A process that is not in <see cref="ExcludeProcesses"/> counts as a game if
+    /// 1) it is in <see cref="GameProcesses"/>, or 2) runs from a game library folder (<see cref="GamePathHints"/>), or
+    /// 3) has game engine files next to its exe (Unity, Unreal, Godot...), or 4) presents fullscreen / independent flip
+    /// ("Hardware: ..." present mode), or 5) presents steadily for <see cref="SteadyWindow"/> at <see cref="SteadyMinFps"/>
+    /// or more, windowed or not. Electron / CEF apps are never games by rules 4 and 5.
+    /// Once a process is a game it stays one until it exits.
     /// false = every process that presents frames (except <see cref="ExcludeProcesses"/>).
     /// </summary>
     public bool GamesOnly { get; set; } = true;
 
-    /// <summary>Exe names always treated as games, e.g. a game you play in a small window. Case-insensitive.</summary>
-    public List<string> GameProcesses { get; set; } = [];
+    /// <summary>
+    /// Exe names always treated as games, e.g. a game you play in a small window. Case-insensitive.
+    /// Values from appsettings.json are added to this list.
+    /// </summary>
+    public List<string> GameProcesses { get; set; } =
+    [
+        // HoYoverse games run with anti-cheat and admin rights; if their exe path cannot be read, the name still works.
+        "GenshinImpact.exe", "YuanShen.exe", "StarRail.exe", "ZenlessZoneZero.exe", "BH3.exe",
+    ];
+
+    /// <summary>
+    /// Rule 5 of <see cref="GamesOnly"/>: a process that presents frames this long without pauses is a game even windowed
+    /// and from an unknown folder. Frames that arrive before the decision are not counted. Zero turns the rule off.
+    /// </summary>
+    public TimeSpan SteadyWindow { get; set; } = TimeSpan.FromSeconds(10);
+
+    /// <summary>Minimum average FPS over <see cref="SteadyWindow"/> for rule 5 (frames must also come in 80% of its seconds).</summary>
+    public double SteadyMinFps { get; set; } = 15;
 
     /// <summary>Path fragments of game libraries: an exe under one of them is a game even when windowed. Case-insensitive.</summary>
     public List<string> GamePathHints { get; set; } =
     [
         @"\steamapps\common\", @"\Epic Games\", @"\GOG Galaxy\Games\", @"\GOG Games\", @"\XboxGames\", @"\ModifiableWindowsApps\",
         @"\Riot Games\", @"\Ubisoft Game Launcher\games\", @"\EA Games\", @"\Origin Games\", @"\Rockstar Games\",
+        @"\HoYoPlay\games\", @"\miHoYo Launcher\games\", @"\Genshin Impact\", @"\Wargaming.net\GameCenter\Games\",
+        @"\Battle.net\Games\", @"\Amazon Games\Library\", @"\itch\apps\",
     ];
 
     /// <summary>Also measure GPU busy time per frame (more ETW events, a bit more CPU). Off by default to stay lightweight.</summary>

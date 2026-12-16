@@ -183,6 +183,11 @@ public sealed class PresentMonRunner(
         {
             while (await timer.WaitForNextTickAsync(ct).ConfigureAwait(false))
             {
+                // Why each process that presents frames was or was not taken for a game: the first thing to look at
+                // when a game shows no FPS and no session ("ignored: windowed, not in a game folder").
+                foreach (var d in tracker.TakeGameDecisions())
+                    logger.LogInformation("FPS: {Process} (pid {Pid}) {Verdict}: {Reason}; {Path}",
+                        d.ProcessName, d.ProcessId, d.IsGame ? "is a game" : "ignored", d.Reason, d.Path ?? "exe path not readable");
                 var p = tracker.Snapshot().FirstOrDefault(s => s.IsPrimary);
                 var key = p is null ? null : $"{p.ProcessName}:{p.ProcessId}";
                 if (key == last) continue;

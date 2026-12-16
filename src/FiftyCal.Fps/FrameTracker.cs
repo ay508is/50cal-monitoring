@@ -70,6 +70,9 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
     /// <summary>Current time on the tracker's clock, ms.</summary>
     public double NowMs => _clockMs();
 
+    /// <summary>Why processes were or were not taken for games since the last call (for the agent log).</summary>
+    public List<GameDecision> TakeGameDecisions() => _classifier.TakeDecisions();
+
     /// <summary>Adds a receiver of every game frame (game session reports). Call before capture starts.</summary>
     public void AddObserver(IFrameObserver observer)
     {
@@ -85,7 +88,7 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
         lock (_lock)
         {
             // Browsers, IDEs, Electron apps: no FPS in logs, black box or overlay.
-            if (!_classifier.IsGame(frame.Application, frame.ProcessId, frame.PresentMode)) return;
+            if (!_classifier.IsGame(frame.Application, frame.ProcessId, frame.PresentMode, frame.FrameTimeMs > 0 ? timeMs : double.NaN)) return;
             observers = _observers;
             var key = (frame.ProcessId, frame.SwapChain ?? "");
             if (!_chains.TryGetValue(key, out var chain))

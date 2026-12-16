@@ -134,6 +134,18 @@ public class TrackerTests
     }
 
     [Fact]
+    public void WindowedGameShowsFpsAfterSteadyWindow()
+    {
+        var t = Tracker();
+        Run(t, "SilverPalace.exe", 1, 60, 5, "Composed: Copy with GPU GDI");
+        Assert.Null(t.Current);
+        Run(t, "SilverPalace.exe", 1, 60, 8, "Composed: Copy with GPU GDI");
+        Assert.Equal("SilverPalace.exe", t.Current!.ProcessName);
+        Assert.Equal(60, t.Current!.Fps, 0);
+        Assert.Contains(t.TakeGameDecisions(), d => d.ProcessName == "SilverPalace.exe" && d.IsGame);
+    }
+
+    [Fact]
     public void WallpaperEngineIsNotAGame()
     {
         var t = new FrameTracker(new FpsOptions(), () => _now, _ => true, classifier: new GameClassifier(new FpsOptions(),
