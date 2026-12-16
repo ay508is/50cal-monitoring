@@ -70,8 +70,12 @@ public static class L
     {
         var fmt = Get(language, ruFormat);
         if (args.Length == 0) return fmt;
-        for (var i = 0; i < args.Length; i++)
-            if (args[i] is LocText t) args[i] = t.For(language);
+        if (args.Any(a => a is LocText))
+        {
+            args = (object?[])args.Clone(); // один и тот же массив форматируется на нескольких языках
+            for (var i = 0; i < args.Length; i++)
+                if (args[i] is LocText t) args[i] = t.For(language);
+        }
         try { return string.Format(CultureInfo.CurrentCulture, fmt, args); }
         catch (FormatException) { return string.Format(CultureInfo.CurrentCulture, ruFormat, args); }
     }

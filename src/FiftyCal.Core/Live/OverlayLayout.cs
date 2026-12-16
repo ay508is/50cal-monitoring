@@ -83,7 +83,7 @@ public static class OverlayLayout
     {
         var text = n.Title;
         // Первое число с единицей из сообщения, если оно короткое: «100 °C», «97%».
-        var m = System.Text.RegularExpressions.Regex.Match(n.Message, @"\d+(?:[.,]\d+)?\s?(?:°C|%|ГГц|МГц)");
+        var m = System.Text.RegularExpressions.Regex.Match(n.Message, @"\d+(?:[.,]\d+)?\s?(?:°C|%|ГГц|МГц|GHz|MHz)");
         if (m.Success) text += " · " + m.Value;
         return new("!", [new(text, n.Level == Alerts.AlertLevel.Critical ? OverlaySeverity.Critical : OverlaySeverity.Warn)]);
     }

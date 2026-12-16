@@ -21,7 +21,7 @@ internal sealed class SingleInstance : IDisposable
             _wait = ThreadPool.RegisterWaitForSingleObject(activate, (_, _) => ActivationRequested?.Invoke(), null, Timeout.Infinite, false);
     }
 
-    public static SingleInstance? TryAcquire()
+    public static SingleInstance? TryAcquire(bool activateExisting = true)
     {
         var user = Environment.UserName;
         var mutex = new Mutex(true, Name + "Mutex." + user, out var created);
@@ -32,7 +32,7 @@ internal sealed class SingleInstance : IDisposable
         if (created)
             return new SingleInstance(mutex, activate);
 
-        activate?.Set();
+        if (activateExisting) activate?.Set();
         activate?.Dispose();
         mutex.Dispose();
         return null;

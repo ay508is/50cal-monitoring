@@ -362,6 +362,31 @@ public sealed class MainViewModel : ObservableObject
 
     public double ChartWindowSeconds => RangeMinutes[_rangeIndex] * 60;
 
+    /// <summary>Языки интерфейса: самоназвания, в порядке <see cref="L.Languages"/>.</summary>
+    public IReadOnlyList<string> LanguageOptions { get; } = L.Languages.Select(x => x.Name).ToList();
+
+    public int LanguageIndex
+    {
+        get => Math.Max(0, L.Languages.Select(x => x.Code).ToList().IndexOf(L.Language));
+        set
+        {
+            if (value < 0 || value >= L.Languages.Count) return;
+            var code = L.Languages[value].Code;
+            if (code == L.Language) return;
+            // ui.json читают и окно, и оверлей (оверлей подхватывает смену сразу).
+            var ui = UiSettings.Load();
+            ui.Language = code;
+            ui.Save();
+            L.Language = code;
+            OnPropertyChanged();
+            // Тексты окна берутся при загрузке: перезапускаем окно на странице настроек.
+            RestartRequested?.Invoke();
+        }
+    }
+
+    /// <summary>Перезапуск окна после смены языка (задаёт App; в тестах не задан).</summary>
+    public Action? RestartRequested { get; set; }
+
     public bool AlwaysOnTop
     {
         get => Settings.AlwaysOnTop;

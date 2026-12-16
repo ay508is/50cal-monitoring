@@ -85,6 +85,10 @@
             <TextBlock Text="{l:T 'Период графиков'}" VerticalAlignment="Center" FontSize="13" />
             <ComboBox ItemsSource="{Binding RangeOptions}" SelectedIndex="{Binding RangeIndex}" MinWidth="180" />
           </StackPanel>
+          <StackPanel Orientation="Horizontal" Spacing="12">
+            <TextBlock Text="{l:T 'Язык'}" VerticalAlignment="Center" FontSize="13" />
+            <ComboBox ItemsSource="{Binding LanguageOptions}" SelectedIndex="{Binding LanguageIndex}" MinWidth="180" />
+          </StackPanel>
         </StackPanel>
       </Border>
       <Border Classes="card">

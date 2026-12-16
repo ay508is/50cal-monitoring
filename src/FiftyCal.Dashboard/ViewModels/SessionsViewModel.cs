@@ -49,7 +49,7 @@ public sealed record ComparisonRow(string Metric, string Now, string Before, str
 /// </summary>
 public sealed class SessionsViewModel : ObservableObject
 {
-    public const string AllGames = "Все игры";
+    public static readonly string AllGames = L.T("Все игры");
     private const int MaxShown = 150;
 
     private readonly SessionScanner _scanner;

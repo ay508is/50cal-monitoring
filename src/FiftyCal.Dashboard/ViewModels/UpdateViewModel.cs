@@ -74,13 +74,13 @@ public sealed class UpdateViewModel : ObservableObject
                 UpdateState.UpToDate => L.T("Установлена последняя версия") + Checked(s),
                 UpdateState.Downloading => L.F("Скачиваю {0}", s.AvailableVersion) + (s.Progress is { } p ? $": {p:P0}" : "…"),
                 UpdateState.Ready when s.FailedVersion == s.AvailableVersion =>
-                    L.F("Версия {0} не установилась в прошлый раз. {1} Можно попробовать ещё раз.", s.AvailableVersion, s.Message),
+                    L.F("Версия {0} не установилась в прошлый раз. {1} Можно попробовать ещё раз.", s.AvailableVersion, AgentText(s.Message)),
                 UpdateState.Ready => L.F("Готова версия {0}. ", s.AvailableVersion) + (s.AutoInstall
                     ? L.T("Установится сама, когда не будет игры, или нажмите «Установить».")
                     : L.T("Нажмите «Установить».")),
                 UpdateState.Installing => L.F("Устанавливаю {0}. Служба и окна перезапустятся сами.", s.InstallingVersion ?? s.AvailableVersion),
                 UpdateState.Installed => L.F("Обновлено до {0}", s.CurrentVersion),
-                UpdateState.Failed => s.Message ?? L.T("Ошибка обновления"),
+                UpdateState.Failed => AgentText(s.Message) ?? L.T("Ошибка обновления"),
                 UpdateState.Disabled => L.T("Автообновление выключено в настройках службы"),
                 _ => s.State.ToString(),
             };
@@ -122,7 +122,7 @@ public sealed class UpdateViewModel : ObservableObject
         try
         {
             var reply = await _send(command);
-            if (!quiet || reply != UpdateProtocol.Ok) Notify?.Invoke(reply == UpdateProtocol.Ok ? L.T("Готово") : reply);
+            if (!quiet || reply != UpdateProtocol.Ok) Notify?.Invoke(reply == UpdateProtocol.Ok ? L.T("Готово") : AgentText(reply) ?? reply);
         }
         finally
         {
@@ -130,4 +130,24 @@ public sealed class UpdateViewModel : ObservableObject
             Refresh();
         }
     }
+
+    /// <summary>
+    /// Ответы службы пишутся по-русски (служба не знает языка окна). Постоянные фразы переводим по словарю,
+    /// у фраз с подробностями переводим начало до двоеточия.
+    /// </summary>
+    internal static string? AgentText(string? text)
+    {
+        if (string.IsNullOrEmpty(text) || L.Language == L.Russian) return text;
+        if (L.Has(L.Language, text)) return L.T(text);
+        var colon = text.IndexOf(": ", StringComparison.Ordinal);
+        if (colon > 0 && L.Has(L.Language, text[..(colon + 2)])) return L.T(text[..(colon + 2)]) + text[(colon + 2)..];
+        foreach (var suffix in AgentSuffixes)
+            if (text.EndsWith(suffix, StringComparison.Ordinal)) text = text[..^suffix.Length] + L.T(suffix);
+        foreach (var prefix in AgentPrefixes)
+            if (text.StartsWith(prefix, StringComparison.Ordinal)) return L.T(prefix) + text[prefix.Length..];
+        return text;
+    }
+
+    private static readonly string[] AgentPrefixes = ["Скачана версия ", "Устанавливаю "];
+    private static readonly string[] AgentSuffixes = [": служба и окна перезапустятся сами"];
 }
