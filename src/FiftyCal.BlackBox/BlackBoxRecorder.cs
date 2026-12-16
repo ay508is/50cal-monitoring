@@ -31,6 +31,7 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
     private readonly IEventSource _events;
     private readonly IEventWatcher? _watcher;
     private readonly IDumpLocator _dumps;
+    private readonly IGameCrashLocator _gameCrashes;
     private readonly TimeProvider _time;
     private readonly Func<DateTimeOffset> _bootTime;
     private readonly Func<SystemCapabilities> _capabilities;
@@ -53,8 +54,10 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
         TimeProvider? time = null,
         Func<DateTimeOffset>? bootTime = null,
         Func<SystemCapabilities>? capabilities = null,
-        Func<string, KernelDumpInfo?>? readDump = null)
+        Func<string, KernelDumpInfo?>? readDump = null,
+        IGameCrashLocator? gameCrashes = null)
     {
+        _gameCrashes = gameCrashes ?? new NoGameCrashes();
         _readDump = readDump ?? (path => KernelDumpReader.TryRead(path));
         _capabilities = capabilities ?? SystemCapabilities.Detect;
         _options = options;
@@ -71,7 +74,8 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
     public static BlackBoxRecorder Create(BlackBoxOptions options, ILogger<BlackBoxRecorder>? logger = null)
     {
         if (OperatingSystem.IsWindows())
-            return new BlackBoxRecorder(options, new WindowsEventLogSource(), new WindowsEventLogWatcher(), new DumpLocator(), logger);
+            return new BlackBoxRecorder(options, new WindowsEventLogSource(), new WindowsEventLogWatcher(), new DumpLocator(), logger,
+                gameCrashes: options.WatchGameCrashReports ? new GameCrashLocator() : null);
         return new BlackBoxRecorder(options, new NullEventSource(), null, new DumpLocator(Array.Empty<(string, string, DumpKind, bool)>()), logger);
     }
 
@@ -191,6 +195,7 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
     public void Record(MetricSample sample)
     {
         _ring.Add(sample);
+        MaybeCheckGameCrashes();
         if (_journalBroken || _journal is null) return;
         try { _journal.Append(sample); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException)
@@ -207,16 +212,19 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
     }
 
     /// <summary>Writes a report from the current in-memory ring and recent events.</summary>
-    public async Task<IncidentReportFiles> DumpAsync(string reason, SystemEvent? trigger = null, CancellationToken cancellationToken = default)
+    public Task<IncidentReportFiles> DumpAsync(string reason, SystemEvent? trigger = null, CancellationToken cancellationToken = default) =>
+        DumpAsync(reason, trigger, null, cancellationToken);
+
+    private async Task<IncidentReportFiles> DumpAsync(string reason, SystemEvent? trigger, GameCrash? gameCrash, CancellationToken cancellationToken)
     {
         await _reportLock.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             var now = _time.GetUtcNow();
-            var incidentTime = trigger?.Time ?? now;
+            var incidentTime = trigger?.Time ?? gameCrash?.Time ?? now;
             var samples = _ring.Snapshot();
             var ctx = new IncidentContext(
-                trigger is null ? IncidentTrigger.Manual : IncidentTrigger.LiveEvent,
+                trigger is null && gameCrash is null ? IncidentTrigger.Manual : IncidentTrigger.LiveEvent,
                 incidentTime,
                 reason,
                 trigger,
@@ -224,8 +232,10 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
                 BootTime: _session?.BootTime,
                 Events: QueryEvents(incidentTime - _options.EventLookBefore, now),
                 Dumps: FindDumps(incidentTime - _options.EventLookBefore, now),
-                Metrics: MetricsSummarizer.Summarize(samples, _options.MetricWindow, _options.Thresholds, _options.MaxSeriesPoints),
-                DataGaps: Gaps(samples));
+                Metrics: MetricsSummarizer.Summarize(samples.Where(s => s.Timestamp <= incidentTime + _options.LiveReportDelay).ToList(),
+                    _options.MetricWindow, _options.Thresholds, _options.MaxSeriesPoints),
+                DataGaps: Gaps(samples),
+                GameCrashes: FindGameCrashes(incidentTime - _options.EventLookBefore, now));
             return Publish(ctx);
         }
         finally
@@ -282,7 +292,8 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
             Events: QueryEvents(lastSeen - _options.EventLookBefore, now),
             Dumps: FindDumps(lastSeen - _options.EventLookBefore, now),
             Metrics: MetricsSummarizer.Summarize(samples, _options.MetricWindow, _options.Thresholds, _options.MaxSeriesPoints),
-            DataGaps: Gaps(samples));
+            DataGaps: Gaps(samples),
+            GameCrashes: FindGameCrashes(lastSeen - _options.EventLookBefore, now));
         var files = Publish(ctx);
         if (rebooted && !ctx.Dumps.Any(d => d.Analysis is not null) && _options.LateDumpWait > TimeSpan.Zero)
             WatchForLateDump(ctx, files.Directory, lastSeen);
@@ -371,6 +382,52 @@ public sealed class BlackBoxRecorder : IMetricSink, IDisposable
             }
             catch (Exception ex) { _log.LogError(ex, "Black box: live report failed"); }
         });
+    }
+
+    // ---- Game engine crash reports: no Windows event announces them, so look for new ones every minute ----
+
+    private DateTimeOffset _nextGameCrashCheck = DateTimeOffset.MinValue;
+    private DateTimeOffset _gameCrashCheckedUpTo = DateTimeOffset.MinValue;
+    private readonly HashSet<string> _reportedGameCrashes = new(StringComparer.OrdinalIgnoreCase);
+    private int _gameCrashScanRunning;
+
+    /// <summary>The running background scan for game crash reports (for tests).</summary>
+    internal Task? GameCrashScanTask { get; private set; }
+
+    private void MaybeCheckGameCrashes()
+    {
+        if (_gameCrashes is NoGameCrashes || _session is null || _options.GameCrashPollInterval <= TimeSpan.Zero) return;
+        var now = _time.GetUtcNow();
+        if (now < _nextGameCrashCheck) return;
+        _nextGameCrashCheck = now + _options.GameCrashPollInterval;
+        if (Interlocked.Exchange(ref _gameCrashScanRunning, 1) == 1) return;
+        // First scan covers the time since this session started: crashes from before are part of the previous session's report.
+        var from = _gameCrashCheckedUpTo == DateTimeOffset.MinValue ? _session.StartedAt : _gameCrashCheckedUpTo;
+        GameCrashScanTask = Task.Run(async () =>
+        {
+            try
+            {
+                var found = _gameCrashes.Find(from - TimeSpan.FromMinutes(2), now)
+                    .Where(c => c.Time >= _session!.StartedAt && _reportedGameCrashes.Add(c.Folder + "|" + c.Time.UtcTicks))
+                    .ToList();
+                _gameCrashCheckedUpTo = now;
+                foreach (var crash in found)
+                {
+                    // A Windows app crash event for the same crash may already have produced a report: still write this one,
+                    // it carries what the event lacks (engine error, GPU dump, battery), but not twice within the debounce.
+                    _lastLiveReport = _time.GetUtcNow();
+                    await DumpAsync($"Game crash report: {crash.DisplayName} {crash.CrashType}" + (crash.ErrorMessage is { } m ? $" ({m})" : ""), null, crash, CancellationToken.None).ConfigureAwait(false);
+                }
+            }
+            catch (Exception e) { _log.LogWarning(e, "Black box: game crash report scan failed"); }
+            finally { Interlocked.Exchange(ref _gameCrashScanRunning, 0); }
+        });
+    }
+
+    private IReadOnlyList<GameCrash> FindGameCrashes(DateTimeOffset from, DateTimeOffset to)
+    {
+        try { return _gameCrashes.Find(from, to); }
+        catch (Exception e) { _log.LogWarning(e, "Black box: game crash report search failed"); return Array.Empty<GameCrash>(); }
     }
 
     private List<string> Gaps(IReadOnlyList<MetricSample> samples)

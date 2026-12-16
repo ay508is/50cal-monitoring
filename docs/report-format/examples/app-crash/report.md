@@ -1,6 +1,6 @@
 # 50cal incident report: app_crash — Application crash
 
-<!-- 50cal-report incident v2.0 | id 20261213-200159_app_crash | generated 2026-12-13T20:02:05+00:00 -->
+<!-- 50cal-report incident v2.1 | id 20261213-200159_app_crash | generated 2026-12-13T20:02:05+00:00 -->
 
 ## Summary
 - **What happened:** Application crash at 2026-12-13 20:01:59 +00:00. Most likely (guess, score 0.60): eldenring.exe crashed inside the GPU driver (nvwgf2umx.dll).

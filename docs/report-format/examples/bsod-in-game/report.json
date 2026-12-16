@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.0",
+  "schema_version": "2.1",
   "report_kind": "incident",
   "report_id": "20261213-200159_bsod",
   "generated_at": "2026-12-13T20:04:09+00:00",
@@ -405,6 +405,7 @@
       }
     }
   ],
+  "game_crashes": [],
   "alerts": [
     {
       "t_s": -600,

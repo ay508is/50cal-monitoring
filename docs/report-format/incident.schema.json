@@ -143,6 +143,38 @@
         }
       }
     },
+    "game_crashes": {
+      "type": "array",
+      "description": "Since 2.1. Crash reports written by the game engine itself (Unreal Engine crash context, NVIDIA Aftermath *.nv-gpudmp, error lines of the game log). Account and machine identifiers are never copied.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["t_s", "engine", "crash_type", "gpu_crash", "call_stack", "gpu_dumps", "log_lines", "folder"],
+        "properties": {
+          "t_s": { "type": "number" },
+          "engine": { "type": "string" },
+          "game": { "type": "string" },
+          "executable": { "type": "string" },
+          "engine_version": { "type": "string" },
+          "crash_type": { "type": "string", "description": "As the engine names it: GPUCrash, Crash, Assert, Ensure, Hang, OutOfMemory..." },
+          "gpu_crash": { "type": "boolean", "description": "The GPU stopped executing the game's work (device removed/hung, Aftermath dump)." },
+          "error_message": { "type": "string" },
+          "seconds_since_start": { "type": "number" },
+          "on_battery": { "type": "boolean" },
+          "out_of_memory": { "type": "boolean" },
+          "thread_stuck": { "type": "boolean" },
+          "rhi": { "type": "string" },
+          "gpu": { "type": "string" },
+          "gpu_driver_version": { "type": "string" },
+          "gpu_driver_date": { "type": "string" },
+          "aftermath": { "type": "boolean" },
+          "call_stack": { "type": "array", "items": { "type": "string" } },
+          "gpu_dumps": { "type": "array", "items": { "type": "string" } },
+          "log_lines": { "type": "array", "items": { "type": "string" } },
+          "folder": { "type": "string" }
+        }
+      }
+    },
     "alerts": {
       "type": "array",
       "description": "Pre-crash warnings the monitor showed in the window (default 30 min before T0 to 1 min after).",

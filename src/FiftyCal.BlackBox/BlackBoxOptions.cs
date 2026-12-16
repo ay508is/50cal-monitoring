@@ -51,6 +51,15 @@ public sealed class BlackBoxOptions
 
     public Thresholds Thresholds { get; set; } = new();
 
+    /// <summary>
+    /// Look for crash reports written by game engines (Unreal crash folders, NVIDIA Aftermath *.nv-gpudmp) in every user's
+    /// %LocalAppData%. Such games catch their own crashes, so Windows often logs nothing and no other trigger fires.
+    /// </summary>
+    public bool WatchGameCrashReports { get; set; } = true;
+
+    /// <summary>How often to look for new game crash reports while running. GUESS: a minute is quick enough and costs one directory listing per game.</summary>
+    public TimeSpan GameCrashPollInterval { get; set; } = TimeSpan.FromMinutes(1);
+
     // ---- Context from the other features, added to the report (report format v2) ----
 
     /// <summary>Folder with alerts-YYYY-MM-DD.jsonl (pre-crash warnings). The agent sets it to Monitoring:LogDirectory. Empty = skip.</summary>

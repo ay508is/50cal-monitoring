@@ -86,7 +86,7 @@ Minidump и событие BugCheck Windows пишет уже после пер�
 ```markdown
 # 50cal incident report: <type> — <title>
 
-<!-- 50cal-report incident v2.0 | id <report_id> | generated <ISO> -->
+<!-- 50cal-report incident v2.1 | id <report_id> | generated <ISO> -->
 
 ## Summary              что случилось, T0, триггер, перезагрузка, программа, игра, число предупреждений,
                         сбои того же типа за 30 дней, вердикт последнего стресс-теста
@@ -96,6 +96,7 @@ Minidump и событие BugCheck Windows пишет уже после пер�
 ## Evidence             E1… факты (Windows, дамп, датчики, монитор), потом наблюдения движка правил
 ## Relevant events      события журналов, одинаковые сгруппированы, с числом повторов
 ## Crash dumps          разбор minidump: код остановки, параметры, драйвер по адресу, драйверы на стеке
+## Game crash reports   (если есть) отчёт движка игры (Unreal): тип сбоя, ошибка, драйвер, батарея, дамп Aftermath, строки ошибок лога
 ## Alerts               (если есть) предупреждения, которые монитор показал до сбоя
 ## Game session         (если есть) игра, запущенная в момент сбоя: FPS, 1% low, статтеры, находки
 ## Last stress test     (если есть) последний стресс-тест за 30 дней: вердикт и находки
@@ -115,7 +116,7 @@ Minidump и событие BugCheck Windows пишет уже после пер�
 
 | Поле | Что внутри |
 |---|---|
-| `schema_version` | `"2.0"` |
+| `schema_version` | `"2.1"` |
 | `report_kind` | `"incident"` |
 | `report_id` | `ГГГГММДД-ччммсс_<type>` по UTC времени T0 |
 | `generated_at` | когда написан отчёт |
@@ -127,6 +128,7 @@ Minidump и событие BugCheck Windows пишет уже после пер�
 | `evidence[]` | `id` (E1…), `kind` (`fact` или `observation`), `source`, `summary` |
 | `events[]` | `log`, `provider`, `event_id`, `level`, `kind`, `count`, `first_t_s`, `last_t_s`, `message` (нейтральный английский текст из данных события), `message_localized` (текст Windows, до 300 символов), `data` |
 | `dumps[]` | `path`, `kind` (kernel_minidump, kernel_full_dump, live_kernel_report, app_crash_dump), `created_t_s`, `size_kb`, `analysis` (код и имя остановки, параметры строками `0x…`, `faulting_module`, `stack_drivers`, `limitations`) |
+| `game_crashes[]` | с 2.1. Отчёты движка игры о собственном падении: `t_s`, `engine`, `game`, `executable`, `engine_version`, `crash_type` (GPUCrash, Crash, Assert…), `gpu_crash`, `error_message`, `seconds_since_start`, `on_battery`, `out_of_memory`, `thread_stuck`, `rhi`, `gpu`, `gpu_driver_version`, `gpu_driver_date`, `aftermath`, `call_stack[]`, `gpu_dumps[]` (*.nv-gpudmp), `log_lines[]` (строки ошибок из лога игры), `folder` |
 | `alerts[]` | `t_s`, `rule`, `level`, `title`, `message`, `game` |
 | `game_session` | `game`, `id`, `start_t_s`, `end_t_s`, `duration_s`, `end_reason`, `avg_fps`, `low1_fps`, `stutters`, `freeze_seconds`, `findings[]`, `report` |
 | `last_stress_test` | `started_at`, `days_before`, `plan`, `verdict`, `verdict_title`, `stop_reason`, `findings[]`, `report` |
@@ -145,6 +147,7 @@ Minidump и событие BugCheck Windows пишет уже после пер�
 |---|---|
 | События, дампы, гипотезы, метрики | чёрный ящик: журнал метрик, журналы Windows за окно (10 мин до T0, 15 мин после), minidump |
 | BSOD | `KernelDumpReader` читает minidump без отладчика: код остановки, параметры, драйвер по адресу из параметров, драйверы на стеке; `DriverCatalog` подсказывает, чей это драйвер |
+| Game crash reports | `C:\Users\*\AppData\Local\<проект>\Saved\Crashes\<папка>\CrashContext.runtime-xml` (Unreal Engine 4/5), лог игры из той же папки, дампы NVIDIA Aftermath `*.nv-gpudmp` (там же и в `Saved\Logs`). Состояние GPU в дампе зашифровано, расшифровать его может только разработчик игры (Nsight Graphics + отладочные данные шейдеров), но Unreal дописывает в конец дампа открытый XML с контекстом: тип сбоя, драйвер, работа от батареи. Служба проверяет эти папки раз в минуту: такие игры ловят своё падение сами, и Windows не пишет Application Error 1000, так что без этого отчёта не было бы вовсе |
 | Alerts | `%ProgramData%\FiftyCal\logs\alerts-ГГГГ-ММ-ДД.jsonl` (пишет служба, папка = `Monitoring:LogDirectory`), окно 30 мин до T0 и 1 мин после |
 | Game session | `%ProgramData%\FiftyCal\sessions\<игра>\<id>.json` и `_active\<id>.json` (контрольная точка идущей игры): сессия, которая шла в момент T0 |
 | Last stress test | `C:\Users\*\AppData\Local\FiftyCal\stress\stress-*\report.json` (Bullet Monitor пишет их в профиль пользователя, служба работает от SYSTEM), за 30 дней |
@@ -184,7 +187,7 @@ Summary, Suspected causes, Evidence и отклонения в метриках 
 
 | Отчёт | Файлы | Версия | Что общего |
 |---|---|---|---|
-| Сбой (этот документ) | `blackbox\reports\<время>_<type>\report.{json,md}` | `schema_version` `"2.0"`, `report_kind` `"incident"` | всё выше |
+| Сбой (этот документ) | `blackbox\reports\<время>_<type>\report.{json,md}` | `schema_version` `"2.1"`, `report_kind` `"incident"` | всё выше |
 | Игровая сессия ([sessions.md](sessions.md)) | `sessions\<игра>\<id>.{json,md}` | `schema` `"fiftycal.game-session/1"` | json источник истины, md из него, английские заголовки, `null` вместо выдуманного нуля, время UTC |
 | Стресс-тест ([stress-test.md](stress-test.md)) | `stress\stress-<время>\report.{json,md}` | `schema_version` `"1.0"` | json источник истины, md из него, английские заголовки, вердикт и находки сверху, блок «For the AI» |
 
@@ -208,4 +211,4 @@ Summary, Suspected causes, Evidence и отклонения в метриках 
 - Схема строгая (`additionalProperties: false`) для нашего же кода: новое поле без правки схемы ломает тест,
   поэтому схема и код не расходятся.
 - История: `1.0`/`1.1` (декабрь 2026, camelCase, факты и гипотезы списками строк) → `2.0` (этот формат).
-  Bullet Monitor читает старые отчёты.
+  Bullet Monitor читает старые отчёты. `2.1`: добавлено `game_crashes[]` (отчёты движка игры, дампы NVIDIA Aftermath).

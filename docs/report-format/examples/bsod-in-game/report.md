@@ -1,6 +1,6 @@
 # 50cal incident report: bsod — Blue screen (BSOD)
 
-<!-- 50cal-report incident v2.0 | id 20261213-200159_bsod | generated 2026-12-13T20:04:09+00:00 -->
+<!-- 50cal-report incident v2.1 | id 20261213-200159_bsod | generated 2026-12-13T20:04:09+00:00 -->
 
 ## Summary
 - **What happened:** Blue screen (BSOD) at 2026-12-13 20:01:59 +00:00. Most likely (guess, score 0.85): BSOD VIDEO_TDR_FAILURE was caused by nvlddmkm.sys (NVIDIA graphics driver).

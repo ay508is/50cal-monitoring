@@ -61,14 +61,22 @@ public static class SessionAnalyzer
         {
             var share = Pct(h.CpuHotSeconds, s.DurationSeconds);
             var drop = Drop(h.CpuClockWhenHotMhz, h.CpuClockWhenCoolMhz);
+            // Near the limit at a light load: cooling (dust, dried paste, quiet fan profile) or boost settings, not heavy work.
+            var light = h.CpuLoad is { } cl && cl.Avg < 30
+                ? ($" This was at a light average CPU load ({N(cl.Avg)}%): points to weak cooling (dust, dried thermal paste, a quiet fan profile) or aggressive boost settings, not to heavy work.",
+                   $" И это при небольшой средней загрузке CPU ({N(cl.Avg)}%): похоже на слабое охлаждение (пыль, высохшая термопаста, тихий профиль вентиляторов) или агрессивный буст, а не на тяжёлую работу.")
+                : ("", "");
+            var noClock = h.CpuClockWhenHotMhz is null && h.CpuClockWhenCoolMhz is null
+                ? (" CPU clock was not recorded, so throttling could not be checked.", " Частота CPU не записывалась, поэтому троттлинг проверить нельзя.")
+                : ("", "");
             if (drop is >= 7)
                 Add("warning", "cpu-thermal-throttling",
-                    $"CPU thermal throttling: CPU reached {N(ct.Max)} °C and was at or above {N(o.CpuHotC)} °C for {h.CpuHotSeconds} s ({share}% of the session); while hot its average clock was {N(h.CpuClockWhenHotMhz)} MHz vs {N(h.CpuClockWhenCoolMhz)} MHz when cooler (-{drop}%).",
-                    $"Троттлинг CPU от перегрева: CPU нагревался до {N(ct.Max)} °C, {h.CpuHotSeconds} с ({share}% сессии) было {N(o.CpuHotC)} °C и выше; в это время частота в среднем {N(h.CpuClockWhenHotMhz)} МГц против {N(h.CpuClockWhenCoolMhz)} МГц, когда холоднее (−{drop}%).");
+                    $"CPU thermal throttling: CPU reached {N(ct.Max)} °C and was at or above {N(o.CpuHotC)} °C for {h.CpuHotSeconds} s ({share}% of the session); while hot its average clock was {N(h.CpuClockWhenHotMhz)} MHz vs {N(h.CpuClockWhenCoolMhz)} MHz when cooler (-{drop}%).{light.Item1}",
+                    $"Троттлинг CPU от перегрева: CPU нагревался до {N(ct.Max)} °C, {h.CpuHotSeconds} с ({share}% сессии) было {N(o.CpuHotC)} °C и выше; в это время частота в среднем {N(h.CpuClockWhenHotMhz)} МГц против {N(h.CpuClockWhenCoolMhz)} МГц, когда холоднее (−{drop}%).{light.Item2}");
             else
                 Add(ct.Max >= 100 ? "warning" : "info", "cpu-hot",
-                    $"CPU ran hot: up to {N(ct.Max)} °C, {h.CpuHotSeconds} s ({share}% of the session) at or above {N(o.CpuHotC)} °C.{(drop is null ? "" : $" No clear clock drop while hot ({N(h.CpuClockWhenHotMhz)} vs {N(h.CpuClockWhenCoolMhz)} MHz).")}",
-                    $"CPU горячий: до {N(ct.Max)} °C, {h.CpuHotSeconds} с ({share}% сессии) {N(o.CpuHotC)} °C и выше.{(drop is null ? "" : $" Заметного падения частоты нет ({N(h.CpuClockWhenHotMhz)} против {N(h.CpuClockWhenCoolMhz)} МГц).")}");
+                    $"CPU ran hot: up to {N(ct.Max)} °C, {h.CpuHotSeconds} s ({share}% of the session) at or above {N(o.CpuHotC)} °C.{(drop is null ? "" : $" No clear clock drop while hot ({N(h.CpuClockWhenHotMhz)} vs {N(h.CpuClockWhenCoolMhz)} MHz).")}{light.Item1}{noClock.Item1}",
+                    $"CPU горячий: до {N(ct.Max)} °C, {h.CpuHotSeconds} с ({share}% сессии) {N(o.CpuHotC)} °C и выше.{(drop is null ? "" : $" Заметного падения частоты нет ({N(h.CpuClockWhenHotMhz)} против {N(h.CpuClockWhenCoolMhz)} МГц).")}{light.Item2}{noClock.Item2}");
         }
 
         // GPU heat and throttling

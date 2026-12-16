@@ -200,6 +200,44 @@ public static class ReportWriter
             AppendDump(sb, dump.Path, dump.Kind, Rel(dump.CreatedTS), dump.SizeKb, dump.Analysis, dump.Kind is DumpKind.KernelMinidump or DumpKind.KernelFullDump or DumpKind.LiveKernelReport, i.T0);
         sb.AppendLine();
 
+        // ---------- Game crash reports (engine's own crash reporter) ----------
+        if (d.GameCrashes.Count > 0)
+        {
+            sb.AppendLine("## Game crash reports");
+            sb.AppendLine("Written by the game engine's own crash reporter (Windows often logs nothing for these).");
+            sb.AppendLine();
+            foreach (var g in d.GameCrashes)
+            {
+                sb.AppendLine($"- {Rel(g.TS)}: {g.Game ?? g.Executable ?? "game"}{(g.Executable is { } ex ? $" ({ex})" : "")}, {g.Engine}{(g.EngineVersion is { } v ? " " + v : "")}: " +
+                              $"**{g.CrashType}**{(g.GpuCrash ? " (GPU crash)" : "")}{(g.ErrorMessage is { } m ? $", \"{m}\"" : "")}" +
+                              (g.SecondsSinceStart is { } s ? $", {N(s)} s after start" : ""));
+                var gpu = new[]
+                {
+                    g.Rhi, g.Gpu, g.GpuDriverVersion is { } dv ? $"driver {dv}{(g.GpuDriverDate is { } dd ? $" ({dd})" : "")}" : null,
+                    g.Aftermath == true ? "Aftermath on" : null,
+                }.Where(x => x is not null).ToList();
+                if (gpu.Count > 0) sb.AppendLine($"  - GPU: {string.Join(", ", gpu)}");
+                var flags = new[]
+                {
+                    g.OnBattery is { } b ? (b ? "on battery" : "on charger") : null,
+                    g.ThreadStuck == true ? "thread stuck" : null,
+                    g.OutOfMemory == true ? "out of memory" : null,
+                }.Where(x => x is not null).ToList();
+                if (flags.Count > 0) sb.AppendLine($"  - State: {string.Join(", ", flags)}");
+                foreach (var dump in g.GpuDumps) sb.AppendLine($"  - GPU crash dump: `{dump}`");
+                if (g.CallStack.Count > 0) sb.AppendLine($"  - Call stack: {Cell(string.Join(" <- ", g.CallStack.Take(8)))}");
+                if (g.LogLines.Count > 0)
+                {
+                    sb.AppendLine("  - Game log, error lines before the crash:");
+                    sb.AppendLine("    ```");
+                    foreach (var l in g.LogLines) sb.AppendLine("    " + l);
+                    sb.AppendLine("    ```");
+                }
+                sb.AppendLine($"  - Folder: `{g.Folder}`");
+            }
+            sb.AppendLine();
+        }
+
         // ---------- Alerts ----------
         if (d.Alerts.Count > 0)
         {

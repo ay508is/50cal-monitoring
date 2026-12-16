@@ -154,6 +154,31 @@ public static partial class ReportDocumentBuilder
             Analysis = d.Analysis,
         }).ToList();
 
+        var gameCrashes = (r.GameCrashes ?? []).Select(g => new GameCrashEntry
+        {
+            TS = T(g.Time),
+            Engine = g.Engine,
+            Game = g.Game,
+            Executable = g.Executable,
+            EngineVersion = g.EngineVersion,
+            CrashType = g.CrashType,
+            GpuCrash = g.IsGpuCrash,
+            ErrorMessage = g.ErrorMessage is null ? null : clean.Text(g.ErrorMessage),
+            SecondsSinceStart = g.SecondsSinceStart,
+            OnBattery = g.OnBattery,
+            OutOfMemory = g.OutOfMemory,
+            ThreadStuck = g.ThreadStuck,
+            Rhi = g.Rhi,
+            Gpu = g.GpuName,
+            GpuDriverVersion = g.GpuDriverVersion,
+            GpuDriverDate = g.GpuDriverDate,
+            Aftermath = g.Aftermath,
+            CallStack = g.CallStack.Select(clean.Text).ToList(),
+            GpuDumps = g.GpuDumps.Select(clean.Text).ToList(),
+            LogLines = g.LogLines.Select(clean.Text).ToList(),
+            Folder = clean.Text(g.Folder),
+        }).ToList();
+
         var alerts = context.Alerts.Select(a => new AlertEntry
         {
             TS = T(a.Time), Rule = a.Rule, Level = a.Level, Title = clean.Text(a.Title), Message = clean.Text(a.Message), Game = a.Game,
@@ -204,6 +229,8 @@ public static partial class ReportDocumentBuilder
             if (game.EndTS is { } ge && game.EndReason is not ("in-progress" or "interrupted"))
                 timeline.Add(new TimelineEntry { TS = ge, Source = "game", Event = $"{game.Game} session ended ({game.EndReason})" });
         }
+        foreach (var g in gameCrashes)
+            timeline.Add(new TimelineEntry { TS = g.TS, Source = "game", Event = $"{g.Game ?? g.Executable ?? "Game"} crash report ({g.Engine}): {g.CrashType}" + (g.ErrorMessage is { } gm ? $", {gm}" : "") });
         foreach (var d in dumps)
             timeline.Add(new TimelineEntry { TS = d.CreatedTS, Source = "dump", Event = $"{d.Kind} written: {FileName(d.Path)}" });
         if (r.Trigger == IncidentTrigger.PreviousSessionEndedUnexpectedly)
@@ -249,6 +276,7 @@ public static partial class ReportDocumentBuilder
             Evidence = evidence,
             Events = events,
             Dumps = dumps,
+            GameCrashes = gameCrashes,
             Alerts = alerts,
             GameSession = game,
             LastStressTest = stress,
@@ -344,6 +372,9 @@ public static partial class ReportDocumentBuilder
             return "monitor";
         if (Starts("Sensor") || Starts("Unreliable reading") || Starts("No metrics") || Has("°C (limit"))
             return "sensors";
+        if (Has(" crash report of ") || Starts("NVIDIA Aftermath") || Has(" at the crash: ") || Has(": the laptop was running on battery at the crash")
+            || Has(": the engine reported") || Has(" call stack (top): ") || Has(" log, last error lines before the crash: "))
+            return "game crash report";
         if (Starts("Crash dump") || Starts("Live kernel report") || Starts("In ") && Has(".dmp") || Starts("Non-Windows drivers"))
             return "crash dump";
         return "windows event log";
@@ -353,6 +384,9 @@ public static partial class ReportDocumentBuilder
 
     private static string? ProcessOf(IncidentReport r)
     {
+        if (r.GameCrashes is { Count: > 0 } gc && gc[0].Executable is { Length: > 0 } exe
+            && r.Type is IncidentType.AppCrash or IncidentType.GpuDriverTimeout)
+            return exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? exe : exe + ".exe";
         if (r.Type is not (IncidentType.AppCrash or IncidentType.AppHang)) return null;
         foreach (var e in r.Events.OrderBy(e => Math.Abs((e.Time - r.IncidentTime).TotalSeconds)))
         {
