@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
@@ -26,8 +27,8 @@ public sealed class CpuWorkload : StressWorkload
         _threads = threads > 0 ? threads : Environment.ProcessorCount;
         _scratchDoubles = scratchKb * 1024 / sizeof(double);
         _rounds = rounds;
-        var isa = Fma.IsSupported && Avx2.IsSupported ? "AVX2 + FMA" : Vector.IsHardwareAccelerated ? "SIMD" : "скаляр";
-        Device = $"{_threads} потоков, {isa}";
+        var isa = Fma.IsSupported && Avx2.IsSupported ? "AVX2 + FMA" : Vector.IsHardwareAccelerated ? "SIMD" : L.T("скаляр");
+        Device = L.F("{0} потоков, {1}", _threads, isa);
     }
 
     public override string Name => "CPU";
@@ -60,7 +61,7 @@ public sealed class CpuWorkload : StressWorkload
                 {
                     var got = RunBlock((ulong)seed + 1, scratch, _rounds);
                     if (got != reference[seed])
-                        ReportErrors(1, $"поток {id}, блок {seed + 1}: результат 0x{got:X16}, ожидалось 0x{reference[seed]:X16}");
+                        ReportErrors(1, FormattableString.Invariant($"thread {id}, block {seed + 1}: result 0x{got:X16}, expected 0x{reference[seed]:X16}"));
                     AddChecks(1);
                     seed = (seed + 1) % Seeds;
                 }

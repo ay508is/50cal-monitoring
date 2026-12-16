@@ -105,6 +105,7 @@ public class TrackerTests
     {
         var t = Tracker();
         Run(t, "Game.exe", 1, 100, 3);
+        Assert.True(t.Snapshot()[0].IsPrimary); // the agent snapshots every second, so the game was primary
         _now += 3000;
         Run(t, "Other.exe", 2, 60, 1, "Hardware: Independent Flip", "0x2");
         var snap = t.Snapshot();
@@ -112,6 +113,70 @@ public class TrackerTests
         Assert.True(snap[0].IsPrimary);
         Assert.Equal("Game.exe", snap[1].ProcessName);
         Assert.True(snap[1].Frozen);
+    }
+
+    // Чужой ПК: Wallpaper Engine (steamapps\common) считался игрой и при паузе за игрой давал "FPS 0, завис".
+    [Fact]
+    public void PausedSecondaryAppIsNotReportedAsFrozen()
+    {
+        var t = Tracker();
+        for (var i = 0; i < 200; i++)
+        {
+            _now += 14;
+            t.Add(new FrameRecord("hoi4.exe", 1, "0x1", "DXGI", "Hardware: Independent Flip", _now, 14), _now);
+            if (i < 50) t.Add(new FrameRecord("SomeTool.exe", 2, "0x2", "DXGI", "Hardware: Independent Flip", _now, 40), _now);
+        }
+        Assert.Equal("hoi4.exe", t.Current!.ProcessName);
+        _now += 1000;
+        Run(t, "hoi4.exe", 1, 70, 3);
+        var snap = t.Snapshot();
+        Assert.Equal("hoi4.exe", Assert.Single(snap).ProcessName);
+    }
+
+    [Fact]
+    public void WallpaperEngineIsNotAGame()
+    {
+        var t = new FrameTracker(new FpsOptions(), () => _now, _ => true, classifier: new GameClassifier(new FpsOptions(),
+            imagePath: _ => @"C:\Program Files (x86)\Steam\steamapps\common\wallpaper_engine\wallpaper32.exe"));
+        Run(t, "wallpaper32.exe", 5, 30, 2, "Composed: Flip");
+        Assert.Empty(t.Snapshot());
+    }
+
+    // DLSS 4 multi frame generation (flip metering): the game presents 70 times a second, the screen shows 4× more.
+    [Fact]
+    public void FrameGenerationGivesNativeAndDisplayedFps()
+    {
+        var t = Tracker();
+        const double native = 1000.0 / 70;
+        for (var i = 0; i < 300; i++)
+        {
+            _now += native;
+            t.Add(new FrameRecord("ACShadows.exe", 1, "0x1", "DXGI", "Hardware: Independent Flip", _now, native, native / 4), _now);
+            for (var g = 0; g < 3; g++)
+                t.Add(new FrameRecord("ACShadows.exe", 1, "0x1", "DXGI", "Hardware: Independent Flip", _now, 0, native / 4), _now);
+        }
+        var p = t.Snapshot()[0];
+        Assert.Equal(70, p.Stats.Fps, 0);
+        Assert.Equal(280, p.DisplayedFps!.Value, 0);
+        Assert.True(p.FrameGeneration);
+        var c = t.Current!;
+        Assert.Equal(70, c.Fps, 0);
+        Assert.Equal(280, c.DisplayedFps!.Value, 0);
+        Assert.True(c.FrameGeneration);
+    }
+
+    [Fact]
+    public void NoFrameGenerationWhenDisplayedMatchesPresents()
+    {
+        var t = Tracker();
+        for (var i = 0; i < 200; i++)
+        {
+            _now += 10;
+            t.Add(new FrameRecord("Game.exe", 1, "0x1", "DXGI", "Hardware: Independent Flip", _now, 10, i % 10 == 0 ? double.NaN : 10), _now);
+        }
+        var p = t.Snapshot()[0];
+        Assert.False(p.FrameGeneration);
+        Assert.Equal(100, p.DisplayedFps!.Value, 0);
     }
 
     [Fact]
@@ -159,7 +224,7 @@ public class TrackerTests
         var readings = new List<FiftyCal.Core.Models.SensorReading>();
         t.Contribute(DateTimeOffset.UtcNow, readings);
         Assert.All(readings, r => Assert.Equal("a.exe", r.HardwareName));
-        Assert.Equal(7, readings.Count);
+        Assert.Equal(8, readings.Count); // FPS, FPS displayed, lows, frame times, stutters
     }
 
     [Fact]

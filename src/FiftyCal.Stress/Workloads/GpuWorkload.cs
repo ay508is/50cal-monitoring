@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Runtime.Versioning;
@@ -36,7 +37,7 @@ public sealed class GpuWorkload : StressWorkload
         _aluThreads = Math.Max(GroupSize, aluThreads / GroupSize * GroupSize);
         _vramBudgetBytes = vramBytes ?? -1;
         _useWarp = useWarp;
-        Device = "видеокарта";
+        Device = L.T("видеокарта");
     }
 
     public override string Name => "GPU";
@@ -55,7 +56,7 @@ public sealed class GpuWorkload : StressWorkload
     {
         if (!OperatingSystem.IsWindows())
         {
-            Failure = "тест видеокарты работает только в Windows";
+            Failure = "the GPU test works only on Windows";
             return Task.CompletedTask;
         }
         return StartWorker(() => { if (OperatingSystem.IsWindows()) RunWindows(ct); }, "stress-gpu");
@@ -69,7 +70,7 @@ public sealed class GpuWorkload : StressWorkload
             using var gpu = Session.Create(_useWarp, _aluThreads, _vramBudgetBytes);
             AdapterName = gpu.AdapterName;
             VramTestedBytes = gpu.VramBytes;
-            Device = $"{gpu.AdapterName}, VRAM под проверкой {gpu.VramBytes / (1024 * 1024)} МБ";
+            Device = L.F("{0}, VRAM под проверкой {1} МБ", gpu.AdapterName, gpu.VramBytes / (1024 * 1024));
             Loop(gpu, ct);
         }
         catch (Exception ex) when (ex is SharpGenException or COMException or DllNotFoundException or EntryPointNotFoundException or InvalidOperationException)
@@ -77,11 +78,11 @@ public sealed class GpuWorkload : StressWorkload
             if (ex is SharpGenException sg && IsDeviceLost(sg.ResultCode.Code))
             {
                 DeviceLost = true;
-                Failure = $"видеодрайвер сбросился во время теста (0x{sg.ResultCode.Code:X8}): видеокарта нестабильна под нагрузкой или перегрелась";
+                Failure = FormattableString.Invariant($"the GPU driver was reset during the test (0x{sg.ResultCode.Code:X8}): the GPU is unstable under load or overheated");
             }
             else
             {
-                Failure = "не удалось запустить нагрузку на видеокарту: " + ex.Message;
+                Failure = "could not start the GPU workload: " + ex.Message;
             }
         }
     }
@@ -108,7 +109,7 @@ public sealed class GpuWorkload : StressWorkload
         var current = new uint[outCount * 2];
         gpu.RunAlu(iterations, 1);
         gpu.ReadAlu(reference);
-        VerifyIntegerPart(reference, iterations, outCount, "эталонный прогон");
+        VerifyIntegerPart(reference, iterations, outCount, "reference run");
 
         uint pass = 0;
         var sw = Stopwatch.StartNew();
@@ -121,7 +122,7 @@ public sealed class GpuWorkload : StressWorkload
             if (vramBad > 0)
             {
                 Interlocked.Add(ref _vramErrors, vramBad);
-                ReportErrors(vramBad, $"видеопамять: {vramBad} слов не совпали с записанным шаблоном на проходе {pass + 1}");
+                ReportErrors(vramBad, FormattableString.Invariant($"VRAM: {vramBad} words did not match the written pattern on pass {pass + 1}"));
             }
             Interlocked.Increment(ref _vramPasses);
             AddChecks(1);
@@ -140,8 +141,8 @@ public sealed class GpuWorkload : StressWorkload
             if (bad > 0)
             {
                 Interlocked.Add(ref _aluErrors, bad);
-                ReportErrors(bad, $"вычисления GPU: {bad} значений из {current.Length} отличаются от эталона " +
-                                  $"(поток {firstBad / 2}: 0x{current[firstBad]:X8} вместо 0x{reference[firstBad]:X8})");
+                ReportErrors(bad, FormattableString.Invariant($"GPU compute: {bad} of {current.Length} values differ from the reference ") +
+                                  FormattableString.Invariant($"(thread {firstBad / 2}: 0x{current[firstBad]:X8} instead of 0x{reference[firstBad]:X8})"));
             }
             pass++;
             if (sw.Elapsed > TimeSpan.FromSeconds(1)) sw.Restart();
@@ -157,7 +158,7 @@ public sealed class GpuWorkload : StressWorkload
             var expected = ExpectedHash((uint)t, iterations);
             if (result[t * 2] == expected) continue;
             Interlocked.Increment(ref _aluErrors);
-            ReportErrors(1, $"вычисления GPU ({where}): поток {t} дал 0x{result[t * 2]:X8}, процессор насчитал 0x{expected:X8}");
+            ReportErrors(1, FormattableString.Invariant($"GPU compute ({where}): thread {t} returned 0x{result[t * 2]:X8}, the CPU computed 0x{expected:X8}"));
         }
     }
 
@@ -185,7 +186,7 @@ public sealed class GpuWorkload : StressWorkload
     internal static string LoadShaderSource()
     {
         using var s = typeof(GpuWorkload).Assembly.GetManifestResourceStream("FiftyCal.Stress.GpuShader.hlsl")
-                      ?? throw new InvalidOperationException("в сборке нет шейдера GpuShader.hlsl");
+                      ?? throw new InvalidOperationException("GpuShader.hlsl is missing from the build");
         using var r = new StreamReader(s);
         return r.ReadToEnd();
     }
@@ -247,7 +248,7 @@ public sealed class GpuWorkload : StressWorkload
             }
             else
             {
-                using var adapter = PickAdapter() ?? throw new InvalidOperationException("не найдена видеокарта с поддержкой Direct3D 11");
+                using var adapter = PickAdapter() ?? throw new InvalidOperationException("no Direct3D 11 capable GPU found");
                 var desc = adapter.Description1;
                 AdapterName = desc.Description.Trim();
                 dedicated = (long)desc.DedicatedVideoMemory;
@@ -323,7 +324,7 @@ public sealed class GpuWorkload : StressWorkload
             using (error)
             {
                 if (hr.Failure || blob is null)
-                    throw new InvalidOperationException($"шейдер {entry} не скомпилировался: {error?.AsString() ?? hr.ToString()}");
+                    throw new InvalidOperationException($"shader {entry} failed to compile: {error?.AsString() ?? hr.ToString()}");
             }
             using (blob)
                 return blob.AsBytes();

@@ -47,7 +47,7 @@ public sealed class WorkloadTests
         using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(400));
         await w.RunAsync(cts.Token);
         Assert.True(w.Errors >= 1);
-        Assert.Contains("блок 1", w.FirstError);
+        Assert.Contains("block 1", w.FirstError);
         Assert.Contains("0x1F40", w.FirstError); // смещение 1000 * 8
     }
 

@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:l="using:FiftyCal.Dashboard"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:FiftyCal.Dashboard.Controls"
              xmlns:v="using:FiftyCal.Dashboard.Views"
@@ -15,7 +15,7 @@
           <StackPanel Margin="16,13" Spacing="8">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:StrokeIcon Data="{StaticResource Icon.Check}" Width="16" Height="16" />
-              <TextBlock Text="В норме" FontSize="13" />
+              <TextBlock Text="{l:T 'В норме'}" FontSize="13" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10">
               <Ellipse Classes="dot" Fill="{StaticResource OkBrush}" />
@@ -31,7 +31,7 @@
           <StackPanel Margin="16,13" Spacing="8">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:StrokeIcon Data="{StaticResource Icon.Alert}" Width="16" Height="16" Foreground="{StaticResource WarnBrush}" />
-              <TextBlock Text="Внимание" FontSize="13" />
+              <TextBlock Text="{l:T 'Внимание'}" FontSize="13" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10">
               <Ellipse Classes="dot" Fill="{StaticResource WarnBrush}" />
@@ -47,7 +47,7 @@
           <StackPanel Margin="16,13" Spacing="8">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:StrokeIcon Data="{StaticResource Icon.Activity}" Width="16" Height="16" Foreground="{StaticResource CritBrush}" />
-              <TextBlock Text="Критично" FontSize="13" />
+              <TextBlock Text="{l:T 'Критично'}" FontSize="13" />
             </StackPanel>
             <StackPanel Orientation="Horizontal" Spacing="10">
               <Ellipse Classes="dot" Fill="{StaticResource CritBrush}" />
@@ -80,7 +80,7 @@
         <Grid RowDefinitions="Auto,*">
           <Grid ColumnDefinitions="*,Auto">
             <StackPanel Orientation="Horizontal" Spacing="16">
-              <TextBlock Classes="cardTitle" Text="Нагрузка системы" />
+              <TextBlock Classes="cardTitle" Text="{l:T 'Нагрузка системы'}" />
               <StackPanel Orientation="Horizontal" Spacing="6">
                 <Rectangle Width="14" Height="3" Fill="{StaticResource AccentBrush}" VerticalAlignment="Center" />
                 <TextBlock Classes="dim" Text="CPU" />
@@ -96,7 +96,7 @@
       </Border>
       <Border Grid.Column="1" Classes="card">
         <Grid RowDefinitions="Auto,*,Auto" ColumnDefinitions="*,*">
-          <TextBlock Classes="cardTitle" Text="Загрузка" Grid.ColumnSpan="2" />
+          <TextBlock Classes="cardTitle" Text="{l:T 'Загрузка'}" Grid.ColumnSpan="2" />
           <c:RingGauge Grid.Row="1" Value="{Binding CpuLoad.Value}" Margin="4,12" />
           <c:RingGauge Grid.Row="1" Grid.Column="1" Value="{Binding GpuLoad.Value}" Margin="4,12" StartColor="#C8742E" EndColor="#FFD3A8" />
           <TextBlock Grid.Row="2" Text="CPU" HorizontalAlignment="Center" Classes="dim" FontSize="13" />
@@ -110,7 +110,7 @@
       <Border Classes="card" Margin="0,0,12,0">
         <Grid RowDefinitions="Auto,*">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="cardTitle" Text="Температуры" />
+            <TextBlock Classes="cardTitle" Text="{l:T 'Температуры'}" />
             <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding TempTrendText}" />
           </Grid>
           <c:LineChart Grid.Row="1" Margin="0,8,0,0" Series="{Binding TempSeries}" Revision="{Binding Revision}"
@@ -125,9 +125,9 @@
               <TextBlock Classes="dim" VerticalAlignment="Center">
                 <Run Text="1% low" />
                 <Run Text="{Binding Low1.Text}" />
-                <Run Text=" · кадр" />
+                <Run Text="{l:T ' · кадр'}" />
                 <Run Text="{Binding FrameTime.Text}" />
-                <Run Text="мс" />
+                <Run Text="{l:T 'мс'}" />
               </TextBlock>
             </StackPanel>
             <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding Fps.Text}" />
@@ -138,7 +138,7 @@
       </Border>
       <Border Grid.Column="2" Classes="card">
         <Grid RowDefinitions="Auto,*" ColumnDefinitions="Auto,*">
-          <TextBlock Classes="cardTitle" Text="Сеть" Grid.ColumnSpan="2" />
+          <TextBlock Classes="cardTitle" Text="{l:T 'Сеть'}" Grid.ColumnSpan="2" />
           <StackPanel Grid.Row="1" Spacing="10" VerticalAlignment="Center" Margin="0,0,12,0">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:StrokeIcon Data="{StaticResource Icon.ArrowDown}" Foreground="{StaticResource AccentBrush}" Width="16" Height="16" />
@@ -155,7 +155,7 @@
     </Grid>
 
     <!-- Датчики -->
-    <TextBlock Classes="section" Text="ДАТЧИКИ" Margin="2,6,0,-4" />
+    <TextBlock Classes="section" Text="{l:T 'ДАТЧИКИ'}" Margin="2,6,0,-4" />
     <UniformGrid Columns="4">
       <v:MetricTile DataContext="{Binding CpuTemp}" Margin="0,0,12,12" />
       <v:MetricTile DataContext="{Binding CpuClock}" Margin="0,0,12,12" />
@@ -172,20 +172,20 @@
       <Border Classes="card" Margin="0,0,12,0" VerticalAlignment="Top">
         <StackPanel>
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="cardTitle" Text="События" />
+            <TextBlock Classes="cardTitle" Text="{l:T 'События'}" />
             <Button Grid.Column="1" Classes="ghost" Padding="8,3" Command="{Binding NavigateCommand}" CommandParameter="reports">
               <StackPanel Orientation="Horizontal" Spacing="4">
-                <TextBlock Text="Все сбои" FontSize="12" Foreground="{StaticResource TextDimBrush}" />
+                <TextBlock Text="{l:T 'Все сбои'}" FontSize="12" Foreground="{StaticResource TextDimBrush}" />
                 <c:StrokeIcon Data="{StaticResource Icon.ChevronRight}" Width="14" Height="14" />
               </StackPanel>
             </Button>
           </Grid>
           <Grid ColumnDefinitions="110,120,*" Margin="0,10,0,6">
-            <TextBlock Classes="dim" Text="Время" />
-            <TextBlock Grid.Column="1" Classes="dim" Text="Статус" />
-            <TextBlock Grid.Column="2" Classes="dim" Text="Описание" />
+            <TextBlock Classes="dim" Text="{l:T 'Время'}" />
+            <TextBlock Grid.Column="1" Classes="dim" Text="{l:T 'Статус'}" />
+            <TextBlock Grid.Column="2" Classes="dim" Text="{l:T 'Описание'}" />
           </Grid>
-          <TextBlock Classes="dim" Text="Пока ничего не произошло" Margin="0,8"
+          <TextBlock Classes="dim" Text="{l:T 'Пока ничего не произошло'}" Margin="0,8"
                      IsVisible="{Binding !Events.Count}" />
           <ItemsControl ItemsSource="{Binding RecentEvents}">
             <ItemsControl.ItemTemplate>
@@ -203,7 +203,7 @@
                                  IsVisible="{Binding Detail, Converter={x:Static local:Converters.NotEmpty}}" />
                     </StackPanel>
                     <Button Grid.Column="3" Classes="ghost" Padding="4" IsVisible="{Binding CanOpen}"
-                            Command="{Binding OpenCommand}" CommandParameter="{Binding OpenArgument}" ToolTip.Tip="Открыть отчёт">
+                            Command="{Binding OpenCommand}" CommandParameter="{Binding OpenArgument}" ToolTip.Tip="{l:T 'Открыть отчёт'}">
                       <c:StrokeIcon Data="{StaticResource Icon.ChevronRight}" Width="16" Height="16" />
                     </Button>
                   </Grid>
@@ -222,9 +222,9 @@
           <StackPanel Spacing="10">
             <StackPanel Orientation="Horizontal" Spacing="8">
               <c:StrokeIcon Data="{StaticResource Icon.Disk}" Width="16" Height="16" />
-              <TextBlock Classes="cardTitle" Text="Накопители" />
+              <TextBlock Classes="cardTitle" Text="{l:T 'Накопители'}" />
             </StackPanel>
-            <TextBlock Classes="dim" Text="Нет данных о дисках" IsVisible="{Binding !HasDisks}" />
+            <TextBlock Classes="dim" Text="{l:T 'Нет данных о дисках'}" IsVisible="{Binding !HasDisks}" />
             <ItemsControl ItemsSource="{Binding Disks}">
               <ItemsControl.ItemTemplate>
                 <DataTemplate>

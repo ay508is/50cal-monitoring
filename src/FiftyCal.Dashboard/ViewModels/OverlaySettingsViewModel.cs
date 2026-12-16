@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using System.Collections.ObjectModel;
 using System.Windows.Input;
 using Avalonia.Media;
@@ -9,7 +10,7 @@ public sealed class OverlayMetricItem(OverlayMetric metric, bool enabled, Action
 {
     private bool _enabled = enabled;
     public string Id => metric.Id;
-    public string Title => metric.Title;
+    public string Title => L.T(metric.Title);
     public string Group => metric.Group;
     public bool IsEnabled { get => _enabled; set { if (Set(ref _enabled, value)) changed(); } }
 }
@@ -24,11 +25,11 @@ public sealed record PreviewRow(string Label, IReadOnlyList<PreviewCell> Cells, 
 /// </summary>
 public sealed class OverlaySettingsViewModel : ObservableObject
 {
-    public static readonly string[] LayoutOptions = ["Блок", "Одна строка"];
+    public static readonly string[] LayoutOptions = [L.T("Блок"), L.T("Одна строка")];
     public static readonly string[] PositionOptions =
     [
-        "Слева сверху", "Сверху по центру", "Справа сверху", "Слева по центру",
-        "Справа по центру", "Слева снизу", "Снизу по центру", "Справа снизу",
+        L.T("Слева сверху"), L.T("Сверху по центру"), L.T("Справа сверху"), L.T("Слева по центру"),
+        L.T("Справа по центру"), L.T("Слева снизу"), L.T("Снизу по центру"), L.T("Справа снизу"),
     ];
     private static readonly OverlayPosition[] PositionValues =
     [
@@ -65,7 +66,7 @@ public sealed class OverlaySettingsViewModel : ObservableObject
     public ObservableCollection<OverlayMetricItem> Metrics { get; } = [];
     public IReadOnlyList<string> Layouts => LayoutOptions;
     public IReadOnlyList<string> Positions => PositionOptions;
-    public IReadOnlyList<string> Themes { get; } = ThemeKeys.Select(k => k == OverlayConfig.CustomTheme ? "Свои цвета" : k).ToArray();
+    public IReadOnlyList<string> Themes { get; } = ThemeKeys.Select(k => k == OverlayConfig.CustomTheme ? L.T("Свои цвета") : k).ToArray();
 
     public ICommand MoveUpCommand { get; }
     public ICommand MoveDownCommand { get; }

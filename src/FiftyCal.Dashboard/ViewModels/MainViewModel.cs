@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Input;
@@ -52,7 +53,7 @@ public sealed class MainViewModel : ObservableObject
     private NavItem _selectedNav;
     private bool _isConnected;
     private bool _everConnected;
-    private string _cpuName = "CPU", _gpuName = "GPU", _gameName = "Игра не запущена", _netAdapter = "";
+    private string _cpuName = "CPU", _gpuName = "GPU", _gameName = L.T("Игра не запущена"), _netAdapter = "";
     private string _fansText = "";
     private int _revision, _rangeIndex, _okCount, _warnCount, _critCount;
     private string _systemLoadText = "—", _tempTrendText = "—", _netDownText = "—", _netUpText = "—";
@@ -70,15 +71,15 @@ public sealed class MainViewModel : ObservableObject
 
         Nav =
         [
-            new("dashboard", "Обзор", "Dashboard"),
+            new("dashboard", L.T("Обзор"), "Dashboard"),
             new("cpu", "CPU", "Cpu"),
-            new("gpu", "Видеокарта", "Gpu"),
-            new("memory", "Память и диски", "Disk"),
-            new("network", "Сеть", "Network"),
-            new("sessions", "Игровые сессии", "Gamepad"),
-            new("stress", "Стресс-тест", "Zap"),
-            new("reports", "Сбои", "Logs"),
-            new("settings", "Настройки", "Settings"),
+            new("gpu", L.T("Видеокарта"), "Gpu"),
+            new("memory", L.T("Память и диски"), "Disk"),
+            new("network", L.T("Сеть"), "Network"),
+            new("sessions", L.T("Игровые сессии"), "Gamepad"),
+            new("stress", L.T("Стресс-тест"), "Zap"),
+            new("reports", L.T("Сбои"), "Logs"),
+            new("settings", L.T("Настройки"), "Settings"),
         ];
         _selectedNav = Nav[0];
         Update.Notify = text => Toast = text;
@@ -97,7 +98,7 @@ public sealed class MainViewModel : ObservableObject
         GpuPowerSeries = [new("GPU", GpuPowerH, Palette.Copper)];
         GpuClockSeries = [new("GPU", GpuClockH, Palette.Amber)];
         RamSeries = [new("RAM", RamH, Palette.Accent), new("VRAM", VramH, Palette.Steel, Fill: false)];
-        NetSeries = [new("Приём", NetDownH, Palette.Accent), new("Отдача", NetUpH, Palette.Steel, Fill: false)];
+        NetSeries = [new(L.T("Приём"), NetDownH, Palette.Accent), new(L.T("Отдача"), NetUpH, Palette.Steel, Fill: false)];
         OkSpark = [new("ok", OkH, Palette.Ok)];
         WarnSpark = [new("warn", WarnH, Palette.Warn)];
         CritSpark = [new("crit", CritH, Palette.Crit)];
@@ -111,32 +112,32 @@ public sealed class MainViewModel : ObservableObject
             try
             {
                 await CopyToClipboard(await File.ReadAllTextAsync(r.MarkdownPath));
-                Toast = "Отчёт скопирован: вставьте его в чат с ИИ";
+                Toast = L.T("Отчёт скопирован: вставьте его в чат с ИИ");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                Toast = "Не удалось прочитать отчёт: " + ex.Message;
+                Toast = L.T("Не удалось прочитать отчёт: ") + ex.Message;
             }
         });
         OpenReportsFolderCommand = new RelayCommand(() =>
         {
             if (!Shell.Open(_scanner.PrimaryDirectory) && !Shell.Open(Shell.DataDirectory))
-                Toast = "Папка с отчётами пока не создана: служба ещё не записала ни одного отчёта";
+                Toast = L.T("Папка с отчётами пока не создана: служба ещё не записала ни одного отчёта");
         });
         OpenDataFolderCommand = new RelayCommand(() =>
         {
-            if (!Shell.Open(Shell.DataDirectory)) Toast = "Папка " + Shell.DataDirectory + " не найдена";
+            if (!Shell.Open(Shell.DataDirectory)) Toast = L.T("Папка ") + Shell.DataDirectory + L.T(" не найдена");
         });
         StartOverlayCommand = new RelayCommand(() =>
         {
-            if (!Shell.Open(Shell.OverlayExe)) Toast = "Оверлей не найден: " + Shell.OverlayExe;
+            if (!Shell.Open(Shell.OverlayExe)) Toast = L.T("Оверлей не найден: ") + Shell.OverlayExe;
         });
         RescanCommand = new RelayCommand(() => ApplyReports(_scanner.Scan()));
         SaveSettingsCommand = new RelayCommand(() =>
         {
             Settings.Save();
             // alerts.json читает и оверлей: он подхватит новые пороги сразу.
-            Toast = Alerts.Save() ? "Настройки сохранены" : "Не удалось сохранить пороги в " + AlertSettings.DefaultFilePath;
+            Toast = Alerts.Save() ? L.T("Настройки сохранены") : L.T("Не удалось сохранить пороги в ") + AlertSettings.DefaultFilePath;
             _engine.Settings = Alerts;
         });
     }
@@ -159,7 +160,7 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>Страница «Игровые сессии».</summary>
     public SessionsViewModel Sessions { get; }
-    public string Version => "версия " + (typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "?");
+    public string Version => L.T("версия ") + (typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "?");
     public IReadOnlyList<NavItem> Nav { get; }
 
     /// <summary>Копирование в буфер обмена даёт окно (нужен TopLevel).</summary>
@@ -194,7 +195,7 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    public string PageTitle => _selectedNav.Key == "dashboard" ? "Обзор системы" : _selectedNav.Title;
+    public string PageTitle => _selectedNav.Key == "dashboard" ? L.T("Обзор системы") : _selectedNav.Title;
     public bool IsDashboardPage => Page == "dashboard";
     public bool IsCpuPage => Page == "cpu";
     public bool IsGpuPage => Page == "gpu";
@@ -230,12 +231,12 @@ public sealed class MainViewModel : ObservableObject
         }
     }
 
-    public string AgentStatusText => IsConnected ? "Служба: онлайн" : "Служба: нет связи";
+    public string AgentStatusText => IsConnected ? L.T("Служба: онлайн") : L.T("Служба: нет связи");
     public IBrush AgentStatusBrush => new SolidColorBrush(IsConnected ? Palette.Ok : Palette.Crit);
     public bool ShowAgentHint => !IsConnected;
     public string AgentHint => _everConnected
-        ? "Связь со службой «FiftyCal Monitor» потеряна. Окно подключится само, как только служба снова запустится."
-        : "Ждём данные от службы «FiftyCal Monitor». Если сообщение не пропадает, проверьте, что служба запущена (services.msc).";
+        ? L.T("Связь со службой «FiftyCal Monitor» потеряна. Окно подключится само, как только служба снова запустится.")
+        : L.T("Ждём данные от службы «FiftyCal Monitor». Если сообщение не пропадает, проверьте, что служба запущена (services.msc).");
 
     public string? Toast { get => _toast; set => Set(ref _toast, value); }
 
@@ -246,7 +247,7 @@ public sealed class MainViewModel : ObservableObject
         IsConnected = connected;
         Stress.OnConnectionChanged();
         AddEvent(new EventViewModel(now, connected ? Level.Ok : Level.Critical,
-            connected ? "Служба мониторинга подключена" : "Связь со службой мониторинга потеряна"));
+            connected ? L.T("Служба мониторинга подключена") : L.T("Связь со службой мониторинга потеряна")));
         if (!connected)
         {
             foreach (var h in AllHistories) h.Add(now, null); // разрыв на графиках
@@ -259,23 +260,23 @@ public sealed class MainViewModel : ObservableObject
 
     // ---------- Показатели ----------
 
-    public MetricViewModel CpuLoad { get; } = new("Загрузка CPU", "%", "Gauge");
-    public MetricViewModel CpuTemp { get; } = new("Температура CPU", "°C", "Thermometer");
-    public MetricViewModel CpuClock { get; } = new("Частота CPU", "МГц", "Activity");
-    public MetricViewModel CpuPower { get; } = new("Мощность CPU", "Вт", "Zap");
-    public MetricViewModel GpuLoad { get; } = new("Загрузка GPU", "%", "Gauge");
-    public MetricViewModel GpuTemp { get; } = new("Температура GPU", "°C", "Thermometer");
+    public MetricViewModel CpuLoad { get; } = new(L.T("Загрузка CPU"), "%", "Gauge");
+    public MetricViewModel CpuTemp { get; } = new(L.T("Температура CPU"), "°C", "Thermometer");
+    public MetricViewModel CpuClock { get; } = new(L.T("Частота CPU"), L.T("МГц"), "Activity");
+    public MetricViewModel CpuPower { get; } = new(L.T("Мощность CPU"), L.T("Вт"), "Zap");
+    public MetricViewModel GpuLoad { get; } = new(L.T("Загрузка GPU"), "%", "Gauge");
+    public MetricViewModel GpuTemp { get; } = new(L.T("Температура GPU"), "°C", "Thermometer");
     public MetricViewModel GpuHotSpot { get; } = new("Hot spot GPU", "°C", "Thermometer");
-    public MetricViewModel GpuClock { get; } = new("Частота GPU", "МГц", "Activity");
-    public MetricViewModel GpuMemClock { get; } = new("Частота видеопамяти", "МГц", "Activity");
-    public MetricViewModel GpuPower { get; } = new("Мощность GPU", "Вт", "Zap");
-    public MetricViewModel Ram { get; } = new("Оперативная память", "ГБ", "Memory");
-    public MetricViewModel Vram { get; } = new("Видеопамять", "ГБ", "Gpu");
-    public MetricViewModel Battery { get; } = new("Батарея", "%", "Battery");
+    public MetricViewModel GpuClock { get; } = new(L.T("Частота GPU"), L.T("МГц"), "Activity");
+    public MetricViewModel GpuMemClock { get; } = new(L.T("Частота видеопамяти"), L.T("МГц"), "Activity");
+    public MetricViewModel GpuPower { get; } = new(L.T("Мощность GPU"), L.T("Вт"), "Zap");
+    public MetricViewModel Ram { get; } = new(L.T("Оперативная память"), L.T("ГБ"), "Memory");
+    public MetricViewModel Vram { get; } = new(L.T("Видеопамять"), L.T("ГБ"), "Gpu");
+    public MetricViewModel Battery { get; } = new(L.T("Батарея"), "%", "Battery");
     public MetricViewModel Fps { get; } = new("FPS", "", "Gamepad");
-    public MetricViewModel FrameTime { get; } = new("Время кадра", "мс", "Clock");
+    public MetricViewModel FrameTime { get; } = new(L.T("Время кадра"), L.T("мс"), "Clock");
     public MetricViewModel Low1 { get; } = new("1% low", "FPS", "Activity");
-    public MetricViewModel Stutters { get; } = new("Статтеры", "", "Alert");
+    public MetricViewModel Stutters { get; } = new(L.T("Статтеры"), "", "Alert");
 
     private IEnumerable<MetricViewModel> AllMetrics =>
         [CpuLoad, CpuTemp, CpuClock, CpuPower, GpuLoad, GpuTemp, GpuHotSpot, GpuClock, GpuMemClock, GpuPower, Ram, Vram, Battery, Fps, FrameTime, Low1, Stutters];
@@ -345,7 +346,7 @@ public sealed class MainViewModel : ObservableObject
     /// <summary>Меняется на каждом тике: графики перерисовываются.</summary>
     public int Revision { get => _revision; private set => Set(ref _revision, value); }
 
-    public string[] RangeOptions { get; } = ["Последняя 1 мин", "Последние 5 мин", "Последние 15 мин", "Последний час"];
+    public string[] RangeOptions { get; } = [L.T("Последняя 1 мин"), L.T("Последние 5 мин"), L.T("Последние 15 мин"), L.T("Последний час")];
 
     public int RangeIndex
     {
@@ -360,6 +361,31 @@ public sealed class MainViewModel : ObservableObject
     }
 
     public double ChartWindowSeconds => RangeMinutes[_rangeIndex] * 60;
+
+    /// <summary>Языки интерфейса: самоназвания, в порядке <see cref="L.Languages"/>.</summary>
+    public IReadOnlyList<string> LanguageOptions { get; } = L.Languages.Select(x => x.Name).ToList();
+
+    public int LanguageIndex
+    {
+        get => Math.Max(0, L.Languages.Select(x => x.Code).ToList().IndexOf(L.Language));
+        set
+        {
+            if (value < 0 || value >= L.Languages.Count) return;
+            var code = L.Languages[value].Code;
+            if (code == L.Language) return;
+            // ui.json читают и окно, и оверлей (оверлей подхватывает смену сразу).
+            var ui = UiSettings.Load();
+            ui.Language = code;
+            ui.Save();
+            L.Language = code;
+            OnPropertyChanged();
+            // Тексты окна берутся при загрузке: перезапускаем окно на странице настроек.
+            RestartRequested?.Invoke();
+        }
+    }
+
+    /// <summary>Перезапуск окна после смены языка (задаёт App; в тестах не задан).</summary>
+    public Action? RestartRequested { get; set; }
 
     public bool AlwaysOnTop
     {
@@ -419,13 +445,13 @@ public sealed class MainViewModel : ObservableObject
         if (!IsConnected) SetConnected(true, t);
 
         CpuName = s.CpuName ?? "CPU";
-        GpuName = s.GpuName ?? "Видеокарта не найдена";
+        GpuName = s.GpuName ?? L.T("Видеокарта не найдена");
 
         CpuLoad.Update(s.CpuLoad, "0", DashboardSettings.Above(s.CpuLoad, 95, 101));
         CpuTemp.Update(s.CpuTemp, "0", DashboardSettings.Above(s.CpuTemp, st.CpuTempWarn, st.CpuTempCrit), Pct(s.CpuTemp, 105));
-        CpuTemp.Sub = s.CpuTemp is null ? "нужен драйвер PawnIO" : s.CpuCoreMaxTemp is { } cm ? $"самое горячее ядро {cm:0} °C" : null;
+        CpuTemp.Sub = s.CpuTemp is null ? L.T("нужен драйвер PawnIO") : s.CpuCoreMaxTemp is { } cm ? L.F("самое горячее ядро {0:0} °C", cm) : null;
         CpuClock.Update(s.CpuClockMhz, "0", null, Pct(s.CpuClockMhz, 5300));
-        CpuClock.Sub = "среднее по ядрам";
+        CpuClock.Sub = L.T("среднее по ядрам");
         CpuPower.Update(s.CpuPowerW, "0", null, Pct(s.CpuPowerW, 120));
 
         GpuLoad.Update(s.GpuLoad, "0", Level.Ok);
@@ -433,33 +459,34 @@ public sealed class MainViewModel : ObservableObject
         GpuTemp.Sub = s.GpuHotSpot is { } hs ? $"hot spot {hs:0} °C" : null;
         GpuHotSpot.Update(s.GpuHotSpot, "0", DashboardSettings.Above(s.GpuHotSpot, st.GpuHotSpotWarn, st.GpuHotSpotCrit), Pct(s.GpuHotSpot, 110));
         GpuClock.Update(s.GpuClockMhz, "0", null, Pct(s.GpuClockMhz, 3000));
-        GpuClock.Sub = s.GpuMemClockMhz is { } mc ? $"память {mc:0} МГц" : null;
+        GpuClock.Sub = s.GpuMemClockMhz is { } mc ? L.F("память {0:0} МГц", mc) : null;
         GpuMemClock.Update(s.GpuMemClockMhz, "0", null, Pct(s.GpuMemClockMhz, 16000));
         GpuPower.Update(s.GpuPowerW, "0", null, Pct(s.GpuPowerW, 140));
 
         float? ramPct = s.RamUsedGb is { } ru && s.RamTotalGb is > 0 ? ru / s.RamTotalGb * 100 : null;
         Ram.Update(s.RamUsedGb, "0.0", DashboardSettings.Above(ramPct, st.RamWarn, st.RamCrit), ramPct);
-        Ram.Sub = s.RamTotalGb is { } rt ? $"из {rt:0} ГБ · {ramPct:0}%" : null;
+        Ram.Sub = s.RamTotalGb is { } rt ? L.F("из {0:0} ГБ · {1:0}%", rt, ramPct) : null;
         float? vramPct = s.VramUsedMb is { } vu && s.VramTotalMb is > 0 ? vu / s.VramTotalMb * 100 : null;
         Vram.Update(s.VramUsedMb / 1024f, "0.0", DashboardSettings.Above(vramPct, st.VramWarn, st.VramCrit), vramPct);
-        Vram.Sub = s.VramTotalMb is { } vt ? $"из {vt / 1024f:0} ГБ · {vramPct:0}%" : null;
+        Vram.Sub = s.VramTotalMb is { } vt ? L.F("из {0:0} ГБ · {1:0}%", vt / 1024f, vramPct) : null;
 
         HasBattery = s.BatteryPercent is not null;
         var charging = s.BatteryChargeW is not null;
         Battery.Update(s.BatteryPercent, "0", charging ? Level.Ok : DashboardSettings.Below(s.BatteryPercent, st.BatteryWarn, st.BatteryCrit), s.BatteryPercent);
-        Battery.Sub = s.BatteryDischargeW is { } d ? $"разряд {d:0.0} Вт" : charging ? $"зарядка {s.BatteryChargeW:0} Вт" : "от сети";
+        Battery.Sub = s.BatteryDischargeW is { } d ? L.F("разряд {0:0.0} Вт", d) : charging ? L.F("зарядка {0:0} Вт", s.BatteryChargeW) : L.T("от сети");
 
         HasGame = s.Fps is not null;
-        GameName = s.Game is { } g ? g : "Игра не запущена";
+        GameName = s.Game is { } g ? g : L.T("Игра не запущена");
         Fps.Update(s.Fps, "0", s.Fps is < 30 ? Level.Warning : Level.Ok);
-        Fps.Sub = s.Game;
+        // Генерация кадров (DLSS/FSR FG): плитка показывает родной FPS игры, подпись — FPS на экране.
+        Fps.Sub = s.FrameGeneration && s.DisplayedFps is { } shown ? L.F("{0} · с генерацией кадров {1:0}", s.Game, shown) : s.Game;
         FrameTime.Update(s.FrameTimeMs, "0.0");
         Low1.Update(s.Low1Fps, "0", s.Low1Fps is { } l1 && s.Fps is { } f && f > 0 && l1 < f * 0.5f ? Level.Warning : Level.Ok);
         Stutters.Update(s.Stutters, "0", s.Stutters is > 0 ? Level.Warning : Level.Ok);
 
         ApplyDisks(s.Disks);
         FansText = s.Fans is { Count: > 0 } fans
-            ? string.Join("   ", fans.Select(x => $"{x.Name}: {x.Rpm:0} об/мин"))
+            ? string.Join("   ", fans.Select(x => L.F("{0}: {1:0} об/мин", x.Name, x.Rpm)))
             : "";
 
         CpuLoadH.Add(t, s.CpuLoad);
@@ -512,9 +539,9 @@ public sealed class MainViewModel : ObservableObject
             vm.TempBrush = new SolidColorBrush(Palette.For(d.TempC is null ? Level.Offline
                 : DashboardSettings.Above(d.TempC, Alerts.DiskTempWarn, Alerts.DiskTempCrit)));
             vm.UsedPercent = d.UsedPercent ?? 0;
-            vm.UsedText = d.UsedPercent is { } u ? $"занято {u:0}%" : "—";
-            vm.ActivityText = d.ActivityPercent is { } a ? $"активность {a:0}%" : "";
-            vm.LifeText = d.LifePercent is { } l ? $"ресурс {l:0}%" : "";
+            vm.UsedText = d.UsedPercent is { } u ? L.F("занято {0:0}%", u) : "—";
+            vm.ActivityText = d.ActivityPercent is { } a ? L.F("активность {0:0}%", a) : "";
+            vm.LifeText = d.LifePercent is { } l ? L.F("ресурс {0:0}%", l) : "";
         }
     }
 
@@ -529,7 +556,7 @@ public sealed class MainViewModel : ObservableObject
         ActiveAlert = _engine.Worst;
         MoreAlerts = Math.Max(0, _engine.Active.Count - 1);
         // Статтеры не предвещают сбой, но в «Событиях» полезны.
-        Alert("stutter", Stutters, s.T, v => $"Статтеры в {GameName}: {v:0} за 10 с");
+        Alert("stutter", Stutters, s.T, v => L.F("Статтеры в {0}: {1:0} за 10 с", GameName, v));
     }
 
     public AlertNotice? ActiveAlert
@@ -548,7 +575,7 @@ public sealed class MainViewModel : ObservableObject
 
     public bool HasActiveAlert => _activeAlert is not null;
     public int MoreAlerts { get => _moreAlerts; private set { if (Set(ref _moreAlerts, value)) OnPropertyChanged(nameof(MoreAlertsText)); } }
-    public string MoreAlertsText => _moreAlerts > 0 ? $"и ещё {_moreAlerts}" : "";
+    public string MoreAlertsText => _moreAlerts > 0 ? L.F("и ещё {0}", _moreAlerts) : "";
     public IBrush ActiveAlertBrush => new SolidColorBrush(_activeAlert?.Level == AlertLevel.Critical ? Palette.Crit : Palette.Warn);
     public IBrush ActiveAlertBackground => new SolidColorBrush(_activeAlert?.Level == AlertLevel.Critical ? Color.Parse("#2A1512") : Color.Parse("#2A2112"));
 
@@ -591,9 +618,9 @@ public sealed class MainViewModel : ObservableObject
         var c = CultureInfo.CurrentCulture;
         return b switch
         {
-            >= 1024 * 1024 => (b / 1024 / 1024).ToString(b >= 100 * 1024 * 1024 ? "0" : "0.0", c) + " МБ/с",
-            >= 1024 => (b / 1024).ToString("0", c) + " КБ/с",
-            _ => b.ToString("0", c) + " Б/с",
+            >= 1024 * 1024 => (b / 1024 / 1024).ToString(b >= 100 * 1024 * 1024 ? "0" : "0.0", c) + L.T(" МБ/с"),
+            >= 1024 => (b / 1024).ToString("0", c) + L.T(" КБ/с"),
+            _ => b.ToString("0", c) + L.T(" Б/с"),
         };
     }
 }

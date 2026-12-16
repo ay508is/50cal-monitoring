@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using System.Globalization;
 using FiftyCal.Core.Live;
 
@@ -60,30 +61,30 @@ public sealed class AlertEngine
 
         // ---- Температуры ----
         Threshold("cpu-temp", s.CpuTemp, st.CpuTempWarn, st.CpuTempCrit, TempHysteresis, false, now, notices,
-            v => ("CPU перегревается", $"Температура процессора {F0(v)} °C (порог {F0(st.CpuTempWarn)} °C).",
-                "Поставьте ноутбук на ровную твёрдую поверхность или подставку, включите усиленный режим вентиляторов в фирменной утилите, ограничьте FPS. Если так всегда, нужна чистка и замена термопасты."));
+            v => (L.T("CPU перегревается"), L.F("Температура процессора {0} °C (порог {1} °C).", F0(v), F0(st.CpuTempWarn)),
+                L.T("Поставьте ноутбук на ровную твёрдую поверхность или подставку, включите усиленный режим вентиляторов в фирменной утилите, ограничьте FPS. Если так всегда, нужна чистка и замена термопасты.")));
         Threshold("gpu-temp", s.GpuTemp, st.GpuTempWarn, st.GpuTempCrit, TempHysteresis, false, now, notices,
-            v => ("Видеокарта перегревается", $"Температура GPU {F0(v)} °C (порог {F0(st.GpuTempWarn)} °C).",
-                "Ограничьте FPS или включите V-Sync, проверьте, что решётки охлаждения не закрыты. При долгом перегреве видеокарта сбрасывает частоты, а драйвер может отвалиться (TDR)."));
+            v => (L.T("Видеокарта перегревается"), L.F("Температура GPU {0} °C (порог {1} °C).", F0(v), F0(st.GpuTempWarn)),
+                L.T("Ограничьте FPS или включите V-Sync, проверьте, что решётки охлаждения не закрыты. При долгом перегреве видеокарта сбрасывает частоты, а драйвер может отвалиться (TDR).")));
         Threshold("gpu-hotspot", s.GpuHotSpot, st.GpuHotSpotWarn, st.GpuHotSpotCrit, TempHysteresis, false, now, notices,
-            v => ("Горячая точка GPU", $"Hot spot видеокарты {F0(v)} °C (порог {F0(st.GpuHotSpotWarn)} °C).",
-                "Большая разница между GPU и hot spot часто значит высохшую термопасту или плохой прижим радиатора."));
+            v => (L.T("Горячая точка GPU"), L.F("Hot spot видеокарты {0} °C (порог {1} °C).", F0(v), F0(st.GpuHotSpotWarn)),
+                L.T("Большая разница между GPU и hot spot часто значит высохшую термопасту или плохой прижим радиатора.")));
 
         // ---- Память ----
         float? ramPct = s.RamUsedGb is { } ru && s.RamTotalGb is > 0 ? ru / s.RamTotalGb * 100 : null;
         Threshold("ram", ramPct, st.RamWarn, st.RamCrit, PercentHysteresis, false, now, notices,
-            v => ("Заканчивается оперативная память", $"Занято {F0(v)}% RAM ({F1(s.RamUsedGb ?? 0)} из {F0(s.RamTotalGb ?? 0)} ГБ).",
-                "Закройте браузер и лишние программы. Когда память кончается, игра может вылететь, а Windows начинает тормозить из-за файла подкачки."));
+            v => (L.T("Заканчивается оперативная память"), L.F("Занято {0}% RAM ({1} из {2} ГБ).", F0(v), F1(s.RamUsedGb ?? 0), F0(s.RamTotalGb ?? 0)),
+                L.T("Закройте браузер и лишние программы. Когда память кончается, игра может вылететь, а Windows начинает тормозить из-за файла подкачки.")));
         float? vramPct = s.VramUsedMb is { } vu && s.VramTotalMb is > 0 ? vu / s.VramTotalMb * 100 : null;
         Threshold("vram", vramPct, st.VramWarn, st.VramCrit, PercentHysteresis, false, now, notices,
-            v => ("Заканчивается видеопамять", $"Занято {F0(v)}% VRAM ({F1((s.VramUsedMb ?? 0) / 1024f)} из {F0((s.VramTotalMb ?? 0) / 1024f)} ГБ).",
-                "Снизьте качество текстур, разрешение или выключите трассировку лучей. При переполнении VRAM бывают фризы, вылеты и сбросы драйвера."));
+            v => (L.T("Заканчивается видеопамять"), L.F("Занято {0}% VRAM ({1} из {2} ГБ).", F0(v), F1((s.VramUsedMb ?? 0) / 1024f), F0((s.VramTotalMb ?? 0) / 1024f)),
+                L.T("Снизьте качество текстур, разрешение или выключите трассировку лучей. При переполнении VRAM бывают фризы, вылеты и сбросы драйвера.")));
 
         // ---- Батарея (только от батареи) ----
         float? battery = s.BatteryChargeW is null ? s.BatteryPercent : null;
         Threshold("battery", battery, st.BatteryWarn, st.BatteryCrit, PercentHysteresis, true, now, notices,
-            v => ("Батарея садится", $"Заряд {F0(v)}%, ноутбук работает от батареи.",
-                "Подключите зарядку: при разряде ноутбук может уснуть или выключиться посреди игры, а без сети он и так режет мощность."));
+            v => (L.T("Батарея садится"), L.F("Заряд {0}%, ноутбук работает от батареи.", F0(v)),
+                L.T("Подключите зарядку: при разряде ноутбук может уснуть или выключиться посреди игры, а без сети он и так режет мощность.")));
 
         // ---- Диски ----
         var disksSeen = new HashSet<string>();
@@ -92,14 +93,14 @@ public sealed class AlertEngine
             if (!disksSeen.Add(d.Name)) continue;
             var name = d.Name;
             Threshold("disk-temp:" + name, d.TempC, st.DiskTempWarn, st.DiskTempCrit, TempHysteresis, false, now, notices,
-                v => ("Диск перегревается", $"{name}: {F0(v)} °C (порог {F0(st.DiskTempWarn)} °C).",
-                    "Горячий NVMe сбрасывает скорость (подгрузки, фризы), а при перегреве может отвалиться. Помогает радиатор на SSD или обдув."));
+                v => (L.T("Диск перегревается"), L.F("{0}: {1} °C (порог {2} °C).", name, F0(v), F0(st.DiskTempWarn)),
+                    L.T("Горячий NVMe сбрасывает скорость (подгрузки, фризы), а при перегреве может отвалиться. Помогает радиатор на SSD или обдув.")));
             Threshold("disk-full:" + name, d.UsedPercent, st.DiskFullWarn, 101, PercentHysteresis, false, now, notices,
-                v => ("Диск почти заполнен", $"{name}: занято {F0(v)}%.",
-                    "Освободите место: без него Windows не может расширить файл подкачки, и игры вылетают с ошибками памяти."), hold: TimeSpan.Zero);
+                v => (L.T("Диск почти заполнен"), L.F("{0}: занято {1}%.", name, F0(v)),
+                    L.T("Освободите место: без него Windows не может расширить файл подкачки, и игры вылетают с ошибками памяти.")), hold: TimeSpan.Zero);
             Threshold("ssd-life:" + name, d.LifePercent, st.SsdLifeWarn, -1, PercentHysteresis, true, now, notices,
-                v => ("SSD изнашивается", $"{name}: остаток ресурса {F0(v)}%.",
-                    "Сделайте резервную копию важного и запланируйте замену диска."), hold: TimeSpan.Zero);
+                v => (L.T("SSD изнашивается"), L.F("{0}: остаток ресурса {1}%.", name, F0(v)),
+                    L.T("Сделайте резервную копию важного и запланируйте замену диска.")), hold: TimeSpan.Zero);
         }
         ForgetMissing("disk-temp:", disksSeen);
         ForgetMissing("disk-full:", disksSeen);
@@ -109,13 +110,13 @@ public sealed class AlertEngine
         var cpuThrottle = IsThrottling(_cpuClocks, now, s.CpuClockMhz, s.CpuLoad, 50,
             s.CpuTemp is { } ct && ct >= st.CpuTempWarn - 5, out var cpuPeak) && st.Throttling;
         Condition("cpu-throttle", s.CpuClockMhz is null ? null : cpuThrottle, now, notices,
-            () => ("CPU сбрасывает частоту", $"Частота {Ghz(s.CpuClockMhz)} вместо {Ghz(cpuPeak)} при {F0(s.CpuTemp ?? 0)} °C и загрузке {F0(s.CpuLoad ?? 0)}%. Похоже на троттлинг от перегрева.",
-                "Процессор упёрся в температурный предел и замедляется: отсюда просадки FPS. Нужны охлаждение и, возможно, ограничение мощности или FPS."));
+            () => (L.T("CPU сбрасывает частоту"), L.F("Частота {0} вместо {1} при {2} °C и загрузке {3}%. Похоже на троттлинг от перегрева.", Ghz(s.CpuClockMhz), Ghz(cpuPeak), F0(s.CpuTemp ?? 0), F0(s.CpuLoad ?? 0)),
+                L.T("Процессор упёрся в температурный предел и замедляется: отсюда просадки FPS. Нужны охлаждение и, возможно, ограничение мощности или FPS.")));
         var gpuHot = (s.GpuTemp is { } gt && gt >= st.GpuTempWarn) || (s.GpuHotSpot is { } gh && gh >= st.GpuHotSpotWarn);
         var gpuThrottle = IsThrottling(_gpuClocks, now, s.GpuClockMhz, s.GpuLoad, 70, gpuHot, out var gpuPeak) && st.Throttling;
         Condition("gpu-throttle", s.GpuClockMhz is null ? null : gpuThrottle, now, notices,
-            () => ("Видеокарта сбрасывает частоту", $"Частота GPU {F0(s.GpuClockMhz ?? 0)} МГц вместо {F0(gpuPeak)} МГц при {F0(s.GpuTemp ?? 0)} °C. Похоже на троттлинг от перегрева.",
-                "Видеокарта упёрлась в температурный предел. Ограничьте FPS, улучшите обдув, проверьте режим питания ноутбука."));
+            () => (L.T("Видеокарта сбрасывает частоту"), L.F("Частота GPU {0} МГц вместо {1} МГц при {2} °C. Похоже на троттлинг от перегрева.", F0(s.GpuClockMhz ?? 0), F0(gpuPeak), F0(s.GpuTemp ?? 0)),
+                L.T("Видеокарта упёрлась в температурный предел. Ограничьте FPS, улучшите обдув, проверьте режим питания ноутбука.")));
 
         // ---- Системные события ----
         if (s.Events is { Count: > 0 } events) FeedEvents(events, now, notices);
@@ -263,31 +264,31 @@ public sealed class AlertEngine
             var detail = string.IsNullOrWhiteSpace(last.Text) ? "" : " " + Trim(last.Text!, 160);
             var (level, title, message, advice) = rule switch
             {
-                "whea-fatal" => (AlertLevel.Critical, "Аппаратная ошибка (WHEA)",
-                    $"Процессор, память или PCIe сообщили о неисправимой ошибке.{detail}",
-                    "Это прямой предвестник синего экрана. Уберите разгон и андервольт (CPU, RAM, GPU), проверьте температуры, запустите тест памяти."),
-                "whea-corrected" => (AlertLevel.Warning, "Исправленная аппаратная ошибка (WHEA)",
-                    $"{Count(n)} от процессора, памяти или PCIe, Windows её исправила.{detail}",
-                    "Единичная не страшна, но повторяющиеся значат, что железо на грани стабильности: проверьте разгон, андервольт, профиль XMP/EXPO и температуры."),
-                "gpu-tdr" => (AlertLevel.Critical, "Драйвер видеокарты перезапустился",
-                    $"Видеодрайвер перестал отвечать и был восстановлен (TDR).{detail}",
-                    "Частые TDR ведут к вылетам и синим экранам. Уберите разгон GPU, обновите или переустановите драйвер начисто, проверьте температуры и VRAM."),
-                "gpu-driver" => (AlertLevel.Warning, "Ошибка драйвера видеокарты",
-                    $"Драйвер GPU записал ошибку в журнал Windows.{detail}",
-                    "Если повторяется, переустановите драйвер начисто (DDU) и уберите разгон видеокарты."),
-                "storage" => (AlertLevel.Warning, "Ошибка диска",
-                    $"Windows записала ошибку диска или контроллера.{detail}",
-                    "Сделайте резервную копию, проверьте SMART диска и кабель/разъём. Ошибки диска приводят к зависаниям и BSOD."),
-                _ => (AlertLevel.Critical, "Windows не хватает памяти",
-                    $"Система сообщила о нехватке виртуальной памяти.{detail}",
-                    "Закройте лишние программы, проверьте, что файл подкачки включён и на диске есть место."),
+                "whea-fatal" => (AlertLevel.Critical, L.T("Аппаратная ошибка (WHEA)"),
+                    L.F("Процессор, память или PCIe сообщили о неисправимой ошибке.{0}", detail),
+                    L.T("Это прямой предвестник синего экрана. Уберите разгон и андервольт (CPU, RAM, GPU), проверьте температуры, запустите тест памяти.")),
+                "whea-corrected" => (AlertLevel.Warning, L.T("Исправленная аппаратная ошибка (WHEA)"),
+                    L.F("{0} от процессора, памяти или PCIe, Windows её исправила.{1}", Count(n), detail),
+                    L.T("Единичная не страшна, но повторяющиеся значат, что железо на грани стабильности: проверьте разгон, андервольт, профиль XMP/EXPO и температуры.")),
+                "gpu-tdr" => (AlertLevel.Critical, L.T("Драйвер видеокарты перезапустился"),
+                    L.F("Видеодрайвер перестал отвечать и был восстановлен (TDR).{0}", detail),
+                    L.T("Частые TDR ведут к вылетам и синим экранам. Уберите разгон GPU, обновите или переустановите драйвер начисто, проверьте температуры и VRAM.")),
+                "gpu-driver" => (AlertLevel.Warning, L.T("Ошибка драйвера видеокарты"),
+                    L.F("Драйвер GPU записал ошибку в журнал Windows.{0}", detail),
+                    L.T("Если повторяется, переустановите драйвер начисто (DDU) и уберите разгон видеокарты.")),
+                "storage" => (AlertLevel.Warning, L.T("Ошибка диска"),
+                    L.F("Windows записала ошибку диска или контроллера.{0}", detail),
+                    L.T("Сделайте резервную копию, проверьте SMART диска и кабель/разъём. Ошибки диска приводят к зависаниям и BSOD.")),
+                _ => (AlertLevel.Critical, L.T("Windows не хватает памяти"),
+                    L.F("Система сообщила о нехватке виртуальной памяти.{0}", detail),
+                    L.T("Закройте лишние программы, проверьте, что файл подкачки включён и на диске есть место.")),
             };
             var notice = new AlertNotice(rule, level, last.Time, title, message, advice);
             if (ShouldNotify(rule, level, now)) notices.Add(notice);
         }
     }
 
-    private static string Count(int n) => n == 1 ? "Одна ошибка" : $"{n} ошибок";
+    private static string Count(int n) => n == 1 ? L.T("Одна ошибка") : L.F("{0} ошибок", n);
     private static string Trim(string s, int max)
     {
         var line = s.Split('\n', 2)[0].Trim();
@@ -299,5 +300,5 @@ public sealed class AlertEngine
     private static string F0(float v) => MathF.Round(v).ToString("0", Ru);
     private static string F0(double v) => Math.Round(v).ToString("0", Ru);
     private static string F1(float v) => v.ToString("0.0", Ru);
-    private static string Ghz(float? mhz) => mhz is { } m ? (m / 1000f).ToString("0.0", Ru) + " ГГц" : "—";
+    private static string Ghz(float? mhz) => mhz is { } m ? (m / 1000f).ToString("0.0", Ru) + L.T(" ГГц") : "—";
 }

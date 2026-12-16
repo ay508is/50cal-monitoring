@@ -58,7 +58,12 @@ public sealed class FpsOptions
         "ShellExperienceHost.exe", "ApplicationFrameHost.exe", "LockApp.exe", "SystemSettings.exe", "Photos.exe",
         "msedgewebview2.exe", "WidgetBoard.exe", "Widgets.exe", "GameBar.exe", "XboxPcApp.exe",
         // ourselves
-        "FiftyCal.Overlay.exe", "FiftyCal.Agent.exe",
+        "FiftyCal.Overlay.exe", "FiftyCal.Agent.exe", "FiftyCal.Dashboard.exe",
+        // live wallpapers: Wallpaper Engine lives in steamapps\common, so the path rule took it for a game and its FPS
+        // (or "FPS 0, frozen" while it pauses behind a fullscreen game) reached the overlay and the logs
+        "wallpaper32.exe", "wallpaper64.exe", "webwallpaper32.exe", "ui32.exe", "Lively.exe", "Livelywpf.exe", "Lively.UI.WinUI.exe",
+        // frame generation / scaling tools present their own frames on top of the game
+        "LosslessScaling.exe",
         // browsers
         "chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "opera_gx.exe", "brave.exe", "vivaldi.exe", "browser.exe",
         "yandex.exe", "arc.exe", "iexplore.exe", "waterfox.exe", "librewolf.exe", "thorium.exe", "chromium.exe",
@@ -76,6 +81,7 @@ public sealed class FpsOptions
         // overlays, capture, tuning
         "obs64.exe", "obs32.exe", "NVIDIA Overlay.exe", "NVIDIA App.exe", "nvcontainer.exe", "RadeonSoftware.exe",
         "MSIAfterburner.exe", "RTSS.exe", "PresentMon.exe", "CapFrameX.exe", "ArmouryCrate.exe",
+        "GameOverlayUI.exe", "NVIDIA Share.exe", "Medal.exe", "Overwolf.exe", "SteelSeriesGG.exe", "FPSMonitor.exe",
     ];
 
     /// <summary>

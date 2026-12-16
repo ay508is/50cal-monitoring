@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:l="using:FiftyCal.Dashboard"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:FiftyCal.Dashboard.Controls"
              xmlns:v="using:FiftyCal.Dashboard.Views"
@@ -19,7 +19,7 @@
       <Border Classes="card" Height="240" Margin="0,0,12,12">
         <Grid RowDefinitions="Auto,*">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="cardTitle" Text="Загрузка, %" />
+            <TextBlock Classes="cardTitle" Text="{l:T 'Загрузка, %'}" />
             <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding CpuLoad.Text}" />
           </Grid>
           <c:LineChart Grid.Row="1" Margin="0,10,0,0" Series="{Binding CpuLoadSeries}" Revision="{Binding Revision}"
@@ -29,7 +29,7 @@
       <Border Classes="card" Height="240" Margin="0,0,0,12">
         <Grid RowDefinitions="Auto,*">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="cardTitle" Text="Температура, °C" />
+            <TextBlock Classes="cardTitle" Text="{l:T 'Температура, °C'}" />
             <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding CpuTemp.Text}" />
           </Grid>
           <c:LineChart Grid.Row="1" Margin="0,10,0,0" Series="{Binding CpuTempSeries}" Revision="{Binding Revision}"
@@ -39,7 +39,7 @@
       <Border Classes="card" Height="240" Margin="0,0,12,0">
         <Grid RowDefinitions="Auto,*">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="cardTitle" Text="Частота, МГц" />
+            <TextBlock Classes="cardTitle" Text="{l:T 'Частота, МГц'}" />
             <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding CpuClock.Text}" />
           </Grid>
           <c:LineChart Grid.Row="1" Margin="0,10,0,0" Series="{Binding CpuClockSeries}" Revision="{Binding Revision}"
@@ -49,7 +49,7 @@
       <Border Classes="card" Height="240" Margin="0">
         <Grid RowDefinitions="Auto,*">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="cardTitle" Text="Мощность, Вт" />
+            <TextBlock Classes="cardTitle" Text="{l:T 'Мощность, Вт'}" />
             <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding CpuPower.Text}" />
           </Grid>
           <c:LineChart Grid.Row="1" Margin="0,10,0,0" Series="{Binding CpuPowerSeries}" Revision="{Binding Revision}"

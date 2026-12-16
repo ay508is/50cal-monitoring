@@ -15,6 +15,7 @@ public sealed class LibreHardwareSensorSource : ISensorSource
     private readonly ILogger<LibreHardwareSensorSource> _logger;
     private readonly HashSet<string> _sensorTypes;
     private readonly UpdateVisitor _updateVisitor = new();
+    private readonly WindowsCpuClock _windowsClock = new();
     private Computer? _computer;
 
     public LibreHardwareSensorSource(IOptions<MonitoringOptions> options, ILogger<LibreHardwareSensorSource> logger)
@@ -60,6 +61,8 @@ public sealed class LibreHardwareSensorSource : ISensorSource
         foreach (var hardware in computer.Hardware)
             Collect(hardware, readings);
 
+        AddWindowsClock(readings);
+
         // LHM иногда выдаёт двум сенсорам один id (RTX 5070: GPU Bus и GPU Memory = /gpu-nvidia/0/load/3).
         return new MetricSample(DateTimeOffset.UtcNow, SensorIds.MakeUnique(readings));
     }
@@ -92,8 +95,21 @@ public sealed class LibreHardwareSensorSource : ISensorSource
             Collect(sub, readings);
     }
 
+    /// <summary>
+    /// Частота по данным Windows (как в диспетчере задач). LHM читает частоты ядер через MSR: без драйвера PawnIO
+    /// или на новых CPU, которых LHM не знает, их нет. Этот сенсор есть всегда, LiveSnapshotBuilder берёт его как запасной.
+    /// </summary>
+    private void AddWindowsClock(List<SensorReading> readings)
+    {
+        if (_windowsClock.Read() is not { } mhz) return;
+        var cpu = readings.FirstOrDefault(x => x.HardwareType == "Cpu");
+        readings.Add(new SensorReading("Cpu", cpu?.HardwareName ?? "CPU", "Clock", Core.Live.LiveSnapshotBuilder.WindowsEffectiveClockName,
+            "/windows/cpu/clock/effective", mhz, "MHz"));
+    }
+
     public void Dispose()
     {
+        _windowsClock.Dispose();
         _computer?.Close();
         _computer = null;
     }

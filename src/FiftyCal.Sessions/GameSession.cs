@@ -160,4 +160,6 @@ public sealed record SessionFinding
     public string Text { get; init; } = "";
     /// <summary>For Bullet Monitor (Russian).</summary>
     public string TextRu { get; init; } = "";
+    /// <summary>For Bullet Monitor (Ukrainian). Empty in reports written before 0.3: English is shown instead.</summary>
+    public string TextUk { get; init; } = "";
 }

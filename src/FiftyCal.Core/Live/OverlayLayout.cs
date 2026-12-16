@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using System.Globalization;
 
 namespace FiftyCal.Core.Live;
@@ -26,9 +27,9 @@ public static class OverlayLayout
     public static IReadOnlyList<OverlayRow> Build(LiveSnapshot? s, bool connected, bool stale, IReadOnlyList<string> metrics, DateTime? localNow = null)
     {
         if (!connected)
-            return [new("50cal", [new("служба мониторинга не запущена", OverlaySeverity.Warn)])];
+            return [new("50cal", [new(L.T("служба мониторинга не запущена"), OverlaySeverity.Warn)])];
         if (s is null || stale)
-            return [new("50cal", [new("нет данных от службы", OverlaySeverity.Warn)])];
+            return [new("50cal", [new(L.T("нет данных от службы"), OverlaySeverity.Warn)])];
 
         var rows = new List<OverlayRow>(8);
         string? group = null;
@@ -45,6 +46,9 @@ public static class OverlayLayout
                 cells = [];
             }
             cells.Add(cell);
+            // Генерация кадров: рядом с родным FPS игры — FPS на экране вместе со сгенерированными кадрами.
+            if (id == "fps" && s.FrameGeneration && s.DisplayedFps is { } shown)
+                cells.Add(new($"FG {F0(shown)}", OverlaySeverity.Normal));
         }
         if (cells is { Count: > 0 }) rows.Add(new(group!, cells));
         return rows;
@@ -56,7 +60,7 @@ public static class OverlayLayout
         "frametime" => s.FrameTimeMs is { } ft ? new($"{F1(ft)} ms", OverlaySeverity.Dim) : null,
         "low1" => s.Low1Fps is { } l ? new($"1% {F0(l)}", FpsSeverity(l)) : null,
         "low01" => s.Low01Fps is { } l ? new($"0.1% {F0(l)}", FpsSeverity(l)) : null,
-        "stutters" => s.Stutters is > 0 ? new($"фризы {s.Stutters}", OverlaySeverity.Warn) : null,
+        "stutters" => s.Stutters is > 0 ? new(L.F("фризы {0}", s.Stutters), OverlaySeverity.Warn) : null,
         "cpu.load" => s.CpuLoad is { } l ? new($"{F0(l)}%", LoadSeverity(l)) : null,
         "cpu.temp" => s.CpuTemp is { } t ? new($"{F0(t)}°C", TempSeverity(t, 0)) : null,
         "cpu.power" => s.CpuPowerW is { } p ? new($"{F0(p)} W", OverlaySeverity.Dim) : null,
@@ -82,7 +86,7 @@ public static class OverlayLayout
     {
         var text = n.Title;
         // Первое число с единицей из сообщения, если оно короткое: «100 °C», «97%».
-        var m = System.Text.RegularExpressions.Regex.Match(n.Message, @"\d+(?:[.,]\d+)?\s?(?:°C|%|ГГц|МГц)");
+        var m = System.Text.RegularExpressions.Regex.Match(n.Message, @"\d+(?:[.,]\d+)?\s?(?:°C|%|ГГц|МГц|GHz|MHz)");
         if (m.Success) text += " · " + m.Value;
         return new("!", [new(text, n.Level == Alerts.AlertLevel.Critical ? OverlaySeverity.Critical : OverlaySeverity.Warn)]);
     }

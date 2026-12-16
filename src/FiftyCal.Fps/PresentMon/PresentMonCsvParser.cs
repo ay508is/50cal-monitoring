@@ -4,7 +4,10 @@ namespace FiftyCal.Fps.PresentMon;
 
 /// <summary>One presented frame as reported by PresentMon.</summary>
 /// <param name="TimeMs">When the frame started on the CPU, in ms. With --qpc_time_ms this is QueryPerformanceCounter time (= Stopwatch time).</param>
-/// <param name="FrameTimeMs">Time since the previous Present() of the same swap chain (MsBetweenPresents).</param>
+/// <param name="FrameTimeMs">Time since the previous Present() of the same swap chain (MsBetweenPresents). 0 for an extra
+/// displayed instance of the same present (a generated frame: DLSS 4 multi frame generation / flip metering).</param>
+/// <param name="DisplayMs">Time since the previous frame reached the screen (MsBetweenDisplayChange), NaN if unknown or dropped.
+/// Counts generated frames too, so "displayed FPS" is what the player sees, while presents give the game's native FPS.</param>
 public readonly record struct FrameRecord(
     string Application,
     int ProcessId,
@@ -12,7 +15,8 @@ public readonly record struct FrameRecord(
     string? Runtime,
     string? PresentMode,
     double TimeMs,
-    double FrameTimeMs);
+    double FrameTimeMs,
+    double DisplayMs = double.NaN);
 
 /// <summary>
 /// Parses PresentMon CSV output line by line. Columns are looked up by header name, so the parser works with
@@ -32,7 +36,10 @@ public sealed class PresentMonCsvParser
         ("CPUStartTimeInSeconds", 1000, false), ("TimeInSeconds", 1000, false), ("CPUStartTime", 1000, false),
     ];
 
-    private int _app = -1, _pid = -1, _swap = -1, _runtime = -1, _mode = -1, _time = -1, _frame = -1, _columns;
+    // Display change: PresentMon 1.x/2.x default CSV, then the --v2_metrics name.
+    private static readonly string[] DisplayColumns = ["MsBetweenDisplayChange", "DisplayedTime"];
+
+    private int _app = -1, _pid = -1, _swap = -1, _runtime = -1, _mode = -1, _time = -1, _frame = -1, _display = -1, _columns;
     private double _msPerUnit = 1;
 
     /// <summary>True once a usable header has been seen.</summary>
@@ -60,8 +67,10 @@ public sealed class PresentMonCsvParser
         // A process name can in theory contain a comma; PresentMon does not quote it. Extra fields shift everything, so skip.
         if (f.Length != _columns) { BadLines++; return false; }
 
-        if (!int.TryParse(f[_pid], NumberStyles.Integer, CultureInfo.InvariantCulture, out var pid)
-            || !TryNumber(f[_frame], out var frameMs) || frameMs <= 0)
+        var displayMs = _display >= 0 && TryNumber(f[_display], out var d) && d > 0 ? d : double.NaN;
+        if (!TryNumber(f[_frame], out var frameMs)) frameMs = double.NaN;
+        // A row is useful if it is a present (frame time > 0) or a displayed frame (generated frames have only that).
+        if (!int.TryParse(f[_pid], NumberStyles.Integer, CultureInfo.InvariantCulture, out var pid) || !(frameMs > 0 || displayMs > 0))
         {
             BadLines++;
             return false;
@@ -75,7 +84,8 @@ public sealed class PresentMonCsvParser
             _runtime >= 0 ? f[_runtime] : null,
             _mode >= 0 ? NullIfNa(f[_mode]) : null,
             time,
-            frameMs);
+            frameMs > 0 ? frameMs : 0,
+            displayMs);
         return true;
     }
 
@@ -91,6 +101,7 @@ public sealed class PresentMonCsvParser
         _runtime = Find("PresentRuntime");
         _mode = Find("PresentMode");
         _frame = FrameTimeColumns.Select(Find).FirstOrDefault(i => i >= 0, -1);
+        _display = DisplayColumns.Select(Find).FirstOrDefault(i => i >= 0, -1);
         _time = -1;
         TimeIsQpc = false;
         foreach (var (name, ms, qpc) in TimeColumns)

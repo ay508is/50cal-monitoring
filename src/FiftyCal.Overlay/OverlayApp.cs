@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using System.Diagnostics;
 using FiftyCal.Core.Alerts;
 using FiftyCal.Core.Live;
@@ -7,6 +8,7 @@ namespace FiftyCal.Overlay;
 /// <summary>Окно оверлея + значок в трее + подключение к агенту + слежение за файлом настроек.</summary>
 internal sealed class OverlayApp : ApplicationContext
 {
+    // Подписи по-русски: переводятся при каждой сборке меню (язык можно поменять на ходу).
     private static readonly (OverlayPosition Pos, string Title)[] Positions =
     [
         (OverlayPosition.TopLeft, "Слева сверху"), (OverlayPosition.Top, "Сверху по центру"), (OverlayPosition.TopRight, "Справа сверху"),
@@ -41,7 +43,8 @@ internal sealed class OverlayApp : ApplicationContext
         };
         _tray.ContextMenuStrip.Opening += (_, _) => RebuildMenu(_tray.ContextMenuStrip);
         RebuildMenu(_tray.ContextMenuStrip);
-        _tray.DoubleClick += (_, _) => _form.Toggle();
+        // Клик по значку открывает главное окно (Bullet Monitor); оверлей переключается горячей клавишей или из меню.
+        _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenDashboard(null); };
         _form.Notice += msg => _tray.ShowBalloonTip(5000, "50cal overlay", msg, ToolTipIcon.Warning);
 
         // Bullet Monitor пишет overlay.json: подхватываем изменения сразу.
@@ -52,6 +55,8 @@ internal sealed class OverlayApp : ApplicationContext
             _form.ApplyConfig(fresh);
             _tray.Text = $"50cal overlay ({fresh.Hotkey})";
             _alerts.Settings = AlertSettings.Load();
+            // Язык меняют в Bullet Monitor (ui.json): меню трея пересобирается при открытии, оверлей при следующем снимке.
+            L.Language = UiSettings.Load().Language ?? L.DetectSystemLanguage();
         };
         try
         {
@@ -87,7 +92,8 @@ internal sealed class OverlayApp : ApplicationContext
 
     private static bool IsWatched(string? name) =>
         string.Equals(name, Path.GetFileName(OverlayConfig.DefaultFilePath), StringComparison.OrdinalIgnoreCase)
-        || string.Equals(name, Path.GetFileName(AlertSettings.DefaultFilePath), StringComparison.OrdinalIgnoreCase);
+        || string.Equals(name, Path.GetFileName(AlertSettings.DefaultFilePath), StringComparison.OrdinalIgnoreCase)
+        || string.Equals(name, Path.GetFileName(UiSettings.DefaultFilePath), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Фоновый поток клиента: снимок в оверлей, затем проверка предупреждений в UI-потоке.</summary>
     private void OnSnapshot(LiveSnapshot s)
@@ -113,7 +119,7 @@ internal sealed class OverlayApp : ApplicationContext
             var text = main.Message;
             if (!string.IsNullOrEmpty(main.Advice)) text += "\n" + main.Advice;
             var others = notices.Where(n => n != main).Select(n => n.Title).ToList();
-            if (others.Count > 0) text = "Ещё: " + string.Join(", ", others) + ".\n" + text;
+            if (others.Count > 0) text = L.T("Ещё: ") + string.Join(", ", others) + ".\n" + text;
             // Балун/тост Windows обрезает длинный текст сам, но не больше ~250 символов.
             if (text.Length > 250) text = text[..249] + "…";
             _tray.ShowBalloonTip(15000, main.Title, text, main.Level == AlertLevel.Critical ? ToolTipIcon.Error : ToolTipIcon.Warning);
@@ -150,28 +156,31 @@ internal sealed class OverlayApp : ApplicationContext
     {
         var cfg = _form.Config;
         menu.Items.Clear();
-        menu.Items.Add($"Показать / скрыть ({cfg.Hotkey})", null, (_, _) => _form.Toggle());
+        var open = new ToolStripMenuItem(L.T("Открыть Bullet Monitor"), null, (_, _) => OpenDashboard(null));
+        open.Font = new Font(open.Font, FontStyle.Bold);
+        menu.Items.Add(open);
+        menu.Items.Add(L.F("Показать / скрыть оверлей ({0})", cfg.Hotkey), null, (_, _) => _form.Toggle());
         menu.Items.Add(new ToolStripSeparator());
 
-        var layout = new ToolStripMenuItem("Вид");
-        layout.DropDownItems.Add(Check("Блок", cfg.Layout == OverlayLayoutMode.Block, () => Change(c => c.Layout = OverlayLayoutMode.Block)));
-        layout.DropDownItems.Add(Check("Одна строка", cfg.Layout == OverlayLayoutMode.Line, () => Change(c => c.Layout = OverlayLayoutMode.Line)));
+        var layout = new ToolStripMenuItem(L.T("Вид"));
+        layout.DropDownItems.Add(Check(L.T("Блок"), cfg.Layout == OverlayLayoutMode.Block, () => Change(c => c.Layout = OverlayLayoutMode.Block)));
+        layout.DropDownItems.Add(Check(L.T("Одна строка"), cfg.Layout == OverlayLayoutMode.Line, () => Change(c => c.Layout = OverlayLayoutMode.Line)));
         layout.DropDownItems.Add(new ToolStripSeparator());
-        layout.DropDownItems.Add(Check("Строка во всю ширину", cfg.StretchLine, () => Change(c => c.StretchLine = !c.StretchLine)));
-        layout.DropDownItems.Add(Check("Подписи групп", cfg.ShowLabels, () => Change(c => c.ShowLabels = !c.ShowLabels)));
+        layout.DropDownItems.Add(Check(L.T("Строка во всю ширину"), cfg.StretchLine, () => Change(c => c.StretchLine = !c.StretchLine)));
+        layout.DropDownItems.Add(Check(L.T("Подписи групп"), cfg.ShowLabels, () => Change(c => c.ShowLabels = !c.ShowLabels)));
         menu.Items.Add(layout);
 
-        var pos = new ToolStripMenuItem("Положение");
+        var pos = new ToolStripMenuItem(L.T("Положение"));
         foreach (var (p, title) in Positions)
-            pos.DropDownItems.Add(Check(title, cfg.Position == p, () => Change(c => c.Position = p)));
+            pos.DropDownItems.Add(Check(L.T(title), cfg.Position == p, () => Change(c => c.Position = p)));
         menu.Items.Add(pos);
 
-        var metrics = new ToolStripMenuItem("Метрики");
+        var metrics = new ToolStripMenuItem(L.T("Метрики"));
         var enabled = cfg.EffectiveMetrics;
         foreach (var m in OverlayConfig.Catalog)
         {
             var on = enabled.Contains(m.Id);
-            var item = Check(m.Title, on, () => Change(c =>
+            var item = Check(L.T(m.Title), on, () => Change(c =>
             {
                 var list = c.EffectiveMetrics.ToList();
                 if (on) list.Remove(m.Id);
@@ -188,33 +197,33 @@ internal sealed class OverlayApp : ApplicationContext
         }
         menu.Items.Add(metrics);
 
-        var theme = new ToolStripMenuItem("Тема");
+        var theme = new ToolStripMenuItem(L.T("Тема"));
         foreach (var name in OverlayConfig.Themes.Keys.Append(OverlayConfig.CustomTheme))
-            theme.DropDownItems.Add(Check(name == OverlayConfig.CustomTheme ? "Свои цвета" : name, cfg.Theme == name, () => Change(c => c.Theme = name)));
+            theme.DropDownItems.Add(Check(name == OverlayConfig.CustomTheme ? L.T("Свои цвета") : name, cfg.Theme == name, () => Change(c => c.Theme = name)));
         menu.Items.Add(theme);
 
-        var size = new ToolStripMenuItem("Размер шрифта");
+        var size = new ToolStripMenuItem(L.T("Размер шрифта"));
         foreach (var pt in new[] { 8f, 9f, 10f, 11f, 12f, 14f, 16f, 18f })
             size.DropDownItems.Add(Check($"{pt:0} pt", Math.Abs(cfg.FontSize - pt) < 0.1f, () => Change(c => c.FontSize = pt)));
         menu.Items.Add(size);
 
-        var bg = new ToolStripMenuItem("Подложка");
-        foreach (var (op, title) in new[] { (0f, "Нет"), (0.3f, "30%"), (0.55f, "55%"), (0.8f, "80%"), (1f, "Сплошная") })
+        var bg = new ToolStripMenuItem(L.T("Подложка"));
+        foreach (var (op, title) in new[] { (0f, L.T("Нет")), (0.3f, "30%"), (0.55f, "55%"), (0.8f, "80%"), (1f, L.T("Сплошная")) })
             bg.DropDownItems.Add(Check(title, Math.Abs(cfg.BackgroundOpacity - op) < 0.02f, () => Change(c => c.BackgroundOpacity = op)));
         menu.Items.Add(bg);
 
-        var alerts = new ToolStripMenuItem("Предупреждения");
+        var alerts = new ToolStripMenuItem(L.T("Предупреждения"));
         var ast = _alerts.Settings;
-        alerts.DropDownItems.Add(Check("Предупреждать о проблемах", ast.Enabled, () => ChangeAlerts(a => a.Enabled = !a.Enabled)));
-        alerts.DropDownItems.Add(Check("Уведомления Windows", ast.Toasts, () => ChangeAlerts(a => a.Toasts = !a.Toasts)));
-        alerts.DropDownItems.Add(Check("Строка поверх игры", ast.OverlayBanner, () => ChangeAlerts(a => a.OverlayBanner = !a.OverlayBanner)));
+        alerts.DropDownItems.Add(Check(L.T("Предупреждать о проблемах"), ast.Enabled, () => ChangeAlerts(a => a.Enabled = !a.Enabled)));
+        alerts.DropDownItems.Add(Check(L.T("Уведомления Windows"), ast.Toasts, () => ChangeAlerts(a => a.Toasts = !a.Toasts)));
+        alerts.DropDownItems.Add(Check(L.T("Строка поверх игры"), ast.OverlayBanner, () => ChangeAlerts(a => a.OverlayBanner = !a.OverlayBanner)));
         alerts.DropDownItems.Add(new ToolStripSeparator());
-        alerts.DropDownItems.Add("Пороги в Bullet Monitor…", null, (_, _) => OpenDashboard("settings"));
+        alerts.DropDownItems.Add(L.T("Пороги в Bullet Monitor…"), null, (_, _) => OpenDashboard("settings"));
         menu.Items.Add(alerts);
 
         menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Все настройки в Bullet Monitor…", null, (_, _) => OpenDashboard("settings"));
-        menu.Items.Add("Выход", null, (_, _) => ExitThread());
+        menu.Items.Add(L.T("Все настройки в Bullet Monitor…"), null, (_, _) => OpenDashboard("settings"));
+        menu.Items.Add(L.T("Выход"), null, (_, _) => ExitThread());
     }
 
     private void ChangeAlerts(Action<AlertSettings> edit)
@@ -232,19 +241,20 @@ internal sealed class OverlayApp : ApplicationContext
         return item;
     }
 
-    private void OpenDashboard(string page)
+    /// <summary>Открывает Bullet Monitor (если уже открыт, он сам поднимет своё окно). page = null: без смены страницы.</summary>
+    private void OpenDashboard(string? page)
     {
         var dash = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "Dashboard", "FiftyCal.Dashboard.exe"));
         try
         {
             if (File.Exists(dash))
-                Process.Start(new ProcessStartInfo(dash, "--page " + page) { UseShellExecute = true });
+                Process.Start(new ProcessStartInfo(dash, page is null ? "" : "--page " + page) { UseShellExecute = true });
             else
                 Process.Start(new ProcessStartInfo(OverlayConfig.DefaultFilePath) { UseShellExecute = true });
         }
         catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or IOException)
         {
-            _tray.ShowBalloonTip(5000, "50cal overlay", "Не удалось открыть настройки: " + ex.Message, ToolTipIcon.Warning);
+            _tray.ShowBalloonTip(5000, "50cal overlay", L.T("Не удалось открыть настройки: ") + ex.Message, ToolTipIcon.Warning);
         }
     }
 

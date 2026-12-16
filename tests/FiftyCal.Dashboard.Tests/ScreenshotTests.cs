@@ -54,6 +54,39 @@ public sealed class ScreenshotTests : IDisposable
         window.Close();
     }
 
+    /// <summary>Английский и украинский интерфейс: окно собирается и рисуется на другом языке.</summary>
+    [AvaloniaTheory]
+    [InlineData("en", "dashboard", 1440, 940)]
+    [InlineData("en", "settings", 1440, 1900)]
+    [InlineData("en", "stress", 1440, 1300)]
+    [InlineData("uk", "dashboard", 1440, 940)]
+    [InlineData("uk", "settings", 1440, 1900)]
+    [InlineData("uk", "sessions", 1440, 1500)]
+    public void Renders_page_in_language(string language, string page, int width, int height)
+    {
+        var before = FiftyCal.Core.Localization.L.Language;
+        FiftyCal.Core.Localization.L.Language = language;
+        try
+        {
+            var vm = DemoData.CreateViewModel(_reports);
+            vm.Page = page;
+            var window = new MainWindow(vm) { Width = width, Height = height };
+            window.Show();
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            var frame = window.CaptureRenderedFrame();
+            Assert.NotNull(frame);
+            Assert.Equal(language == "en" ? "Settings" : "Налаштування", FiftyCal.Core.Localization.L.T("Настройки"));
+            if (OutDir is { } dir)
+            {
+                Directory.CreateDirectory(dir);
+                frame!.Save(System.IO.Path.Combine(dir, $"{language}-{page}-{width}x{height}.png"));
+            }
+            window.Close();
+        }
+        finally { FiftyCal.Core.Localization.L.Language = before; }
+    }
+
     /// <summary>Страница сессий видна только на своей вкладке (раньше рисовалась поверх всех страниц).</summary>
     [AvaloniaTheory]
     [InlineData("dashboard", false)]

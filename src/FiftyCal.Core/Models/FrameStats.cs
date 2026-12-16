@@ -11,4 +11,12 @@ public sealed record FrameStats(
     float? FrameTimeP99Ms,
     float? Low01PercentFps = null,
     int Stutters = 0,
-    string? PresentMode = null);
+    string? PresentMode = null,
+    float? DisplayedFps = null)
+{
+    /// <summary>
+    /// FPS on screen, generated frames included (DLSS/FSR frame generation). Without generation equal to <see cref="Fps"/>
+    /// or a bit lower (V-Sync drops). <see cref="Fps"/> is always the game's own (native) frame rate.
+    /// </summary>
+    public bool FrameGeneration => DisplayedFps is { } d && Fps > 0 && d > Fps * 1.25f;
+}

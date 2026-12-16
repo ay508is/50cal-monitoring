@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using System.Collections.ObjectModel;
 using System.Text.Json;
 using System.Windows.Input;
@@ -39,10 +40,10 @@ public sealed class StressStageItem(StressStage stage) : ObservableObject
 
     public string StateText => State switch
     {
-        "running" => "идёт",
-        "done" => "пройден",
-        "failed" => "с ошибками",
-        "skipped" => "не дошли",
+        "running" => L.T("идёт"),
+        "done" => L.T("пройден"),
+        "failed" => L.T("с ошибками"),
+        "skipped" => L.T("не дошли"),
         _ => "",
     };
 }
@@ -128,18 +129,18 @@ public sealed class StressViewModel : ObservableObject
             try
             {
                 await _owner.CopyToClipboard(await File.ReadAllTextAsync(path));
-                _owner.Toast = "Заключение скопировано: вставьте его в чат с ИИ";
+                _owner.Toast = L.T("Заключение скопировано: вставьте его в чат с ИИ");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                _owner.Toast = "Не удалось прочитать отчёт: " + ex.Message;
+                _owner.Toast = L.T("Не удалось прочитать отчёт: ") + ex.Message;
             }
         });
         OpenCommand = new RelayCommand(p => { if ((p as string ?? _reportPath) is { } path) Shell.Open(path); });
         RevealCommand = new RelayCommand(p => { if ((p as string ?? _reportPath) is { } path) Shell.Reveal(path); });
         OpenFolderCommand = new RelayCommand(() =>
         {
-            if (!Shell.Open(_dir)) _owner.Toast = "Папка появится после первого теста: " + _dir;
+            if (!Shell.Open(_dir)) _owner.Toast = L.T("Папка появится после первого теста: ") + _dir;
         });
         RebuildStages();
         LoadHistory();
@@ -190,7 +191,7 @@ public sealed class StressViewModel : ObservableObject
 
     public StressLimits Limits => new() { CpuMaxC = (float)_settings.CpuMaxC, GpuMaxC = (float)_settings.GpuMaxC };
 
-    public string PlanDurationText => Plan.Stages.Count == 0 ? "выберите хотя бы один этап" : "всего " + Clock(Plan.TotalDuration.TotalSeconds);
+    public string PlanDurationText => Plan.Stages.Count == 0 ? L.T("выберите хотя бы один этап") : L.T("всего ") + Clock(Plan.TotalDuration.TotalSeconds);
 
     private void SaveAndRebuild()
     {
@@ -214,15 +215,15 @@ public sealed class StressViewModel : ObservableObject
         var warn = new SolidColorBrush(Palette.Warn);
         var crit = new SolidColorBrush(Palette.Crit);
         if (!_owner.IsConnected)
-            Preflight.Add(new("Нет связи со службой мониторинга: без датчиков температуры тест не запустится.", crit));
+            Preflight.Add(new(L.T("Нет связи со службой мониторинга: без датчиков температуры тест не запустится."), crit));
         else
         {
             if (_last?.CpuTemp is null)
-                Preflight.Add(new("Температура CPU недоступна (нужен драйвер PawnIO): авто-стоп будет следить только за видеокартой.", warn));
+                Preflight.Add(new(L.T("Температура CPU недоступна (нужен драйвер PawnIO): авто-стоп будет следить только за видеокартой."), warn));
             if (_last?.BatteryDischargeW is not null)
-                Preflight.Add(new("Ноутбук работает от батареи: подключите зарядку, иначе результаты будут занижены.", warn));
+                Preflight.Add(new(L.T("Ноутбук работает от батареи: подключите зарядку, иначе результаты будут занижены."), warn));
             if (_last?.Game is { } g)
-                Preflight.Add(new($"Запущена игра {g}: закройте её на время теста.", warn));
+                Preflight.Add(new(L.F("Запущена игра {0}: закройте её на время теста.", g), warn));
         }
         OnPropertyChanged(nameof(HasPreflight));
         OnPropertyChanged(nameof(CanStart));
@@ -238,7 +239,7 @@ public sealed class StressViewModel : ObservableObject
 
     public bool IsRunning => _runner is not null;
     public bool IsIdle => _runner is null;
-    public string StartStopText => IsRunning ? "Остановить" : "Запустить тест";
+    public string StartStopText => IsRunning ? L.T("Остановить") : L.T("Запустить тест");
 
     public ObservableCollection<StressStageItem> Stages { get; } = [];
 
@@ -271,7 +272,7 @@ public sealed class StressViewModel : ObservableObject
         foreach (var h in new[] { CpuTempH, GpuTempH, CpuClockH, GpuClockH }) h.Clear();
         RebuildStages();
         Result = null;
-        StatusText = "Подготовка эталона…";
+        StatusText = L.T("Подготовка эталона…");
         RaiseRunState();
 
         _timer = new DispatcherTimer(TimeSpan.FromMilliseconds(500), DispatcherPriority.Background, (_, _) => Refresh());
@@ -289,10 +290,10 @@ public sealed class StressViewModel : ObservableObject
             }
             catch (Exception ex)
             {
-                Dispatcher.UIThread.Post(() => Finish(null, null, "Тест прерван ошибкой: " + ex.Message));
+                Dispatcher.UIThread.Post(() => Finish(null, null, L.T("Тест прерван ошибкой: ") + ex.Message));
                 return;
             }
-            Dispatcher.UIThread.Post(() => Finish(result, path, error is null ? null : "Отчёт не записан: " + error));
+            Dispatcher.UIThread.Post(() => Finish(result, path, error is null ? null : L.T("Отчёт не записан: ") + error));
         });
     }
 
@@ -300,7 +301,7 @@ public sealed class StressViewModel : ObservableObject
     {
         if (_runner is null) return;
         _runner.Stop();
-        StatusText = "Останавливаем нагрузку…";
+        StatusText = L.T("Останавливаем нагрузку…");
     }
 
     /// <summary>Снимок службы (UI-поток): авто-стоп, графики, предупреждения перед стартом.</summary>
@@ -330,7 +331,7 @@ public sealed class StressViewModel : ObservableObject
         if (!p.Running) return;
         for (var i = 0; i < Stages.Count; i++)
             Stages[i].State = i < p.StageIndex ? (Stages[i].State == "failed" ? "failed" : "done") : i == p.StageIndex ? "running" : "pending";
-        StageText = p.Stage is { } k ? $"Этап {p.StageIndex + 1} из {p.StageCount}: {StressPlan.StageTitle(k)}" : "";
+        StageText = p.Stage is { } k ? L.F("Этап {0} из {1}: {2}", p.StageIndex + 1, p.StageCount, StressPlan.StageTitle(k)) : "";
         StageProgress = p.StageDuration > 0 ? Math.Min(100, p.StageElapsed / p.StageDuration * 100) : 0;
         TotalProgress = p.TotalDuration > 0 ? Math.Min(100, p.TotalElapsed / p.TotalDuration * 100) : 0;
         ElapsedText = $"{Clock(p.TotalElapsed)} / {Clock(p.TotalDuration)}";
@@ -338,7 +339,7 @@ public sealed class StressViewModel : ObservableObject
         if (p.Errors > 0 && p.Stage is { } && p.StageIndex < Stages.Count) Stages[p.StageIndex].State = "failed";
         ErrorsText = p.Errors.ToString("N0");
         OnPropertyChanged(nameof(ErrorsBrush));
-        StatusText = p.Stopping ?? (p.Checks > 0 ? $"проверок пройдено: {p.Checks:N0}" : "запуск нагрузки…");
+        StatusText = p.Stopping ?? (p.Checks > 0 ? L.F("проверок пройдено: {0:N0}", p.Checks) : L.T("запуск нагрузки…"));
     }
 
     private void Finish(StressResult? result, string? path, string? error)
@@ -362,11 +363,11 @@ public sealed class StressViewModel : ObservableObject
             ElapsedText = $"{Clock((result.EndedUtc - result.StartedUtc).TotalSeconds)} / {Clock(result.Stages.Sum(x => x.PlannedSeconds) + Plan.Stages.Skip(result.Stages.Count).Sum(x => x.Duration.TotalSeconds))}";
             StageText = result.StopReason switch
             {
-                StopReason.Completed => "Все этапы пройдены",
-                StopReason.UserCancelled => "Остановлен вручную",
-                StopReason.CpuOverheat or StopReason.GpuOverheat => "Остановлен по температуре: " + result.StopDetail,
-                StopReason.NoSensorData => "Остановлен: нет данных датчиков",
-                StopReason.BatteryLow => "Остановлен: " + result.StopDetail,
+                StopReason.Completed => L.T("Все этапы пройдены"),
+                StopReason.UserCancelled => L.T("Остановлен вручную"),
+                StopReason.CpuOverheat or StopReason.GpuOverheat => L.T("Остановлен по температуре: ") + result.StopDetail,
+                StopReason.NoSensorData => L.T("Остановлен: нет данных датчиков"),
+                StopReason.BatteryLow => L.T("Остановлен: ") + result.StopDetail,
                 _ => "",
             };
             _reportPath = path;
@@ -425,7 +426,7 @@ public sealed class StressViewModel : ObservableObject
             Findings.Clear();
             if (value is not null)
                 foreach (var f in value.Findings)
-                    Findings.Add(new StressFindingItem(f.TextRu, new SolidColorBrush(f.Level switch
+                    Findings.Add(new StressFindingItem(f.Text, new SolidColorBrush(f.Level switch
                     {
                         FindingLevel.Critical => Palette.Crit,
                         FindingLevel.Warning => Palette.Warn,
@@ -439,12 +440,12 @@ public sealed class StressViewModel : ObservableObject
     public bool HasResult => _result is not null;
     public bool HasReport => _reportPath is not null;
     public ObservableCollection<StressFindingItem> Findings { get; } = [];
-    public string VerdictTitle => _result?.VerdictTitleRu ?? "";
+    public string VerdictTitle => _result is null ? "" : L.Language == L.English ? _result.VerdictTitleEn : L.T(_result.VerdictTitleRu);
     public IBrush VerdictBrush => new SolidColorBrush(VerdictColor(_result?.Verdict));
 
     public string VerdictSub => _result is { } r
         ? $"{r.PlanTitle} · {r.StartedUtc.ToLocalTime():dd.MM HH:mm} · {Clock((r.EndedUtc - r.StartedUtc).TotalSeconds)}"
-          + (r.Verdict == StressVerdict.Stable ? " · ошибок вычислений нет" : "")
+          + (r.Verdict == StressVerdict.Stable ? L.T(" · ошибок вычислений нет") : "")
         : "";
 
     internal static Color VerdictColor(StressVerdict? v) => v switch

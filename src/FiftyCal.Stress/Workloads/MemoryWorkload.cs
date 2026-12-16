@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using System.Runtime.InteropServices;
 
 namespace FiftyCal.Stress.Workloads;
@@ -22,7 +23,7 @@ public sealed class MemoryWorkload : StressWorkload
         _chunkBytes = chunkBytes;
         _targetBytes = Math.Max(chunkBytes, targetBytes);
         _threads = threads > 0 ? threads : Math.Max(1, Environment.ProcessorCount / 2);
-        Device = $"{_targetBytes / (1024 * 1024)} МБ, {_threads} потоков";
+        Device = L.F("{0} МБ, {1} потоков", _targetBytes / (1024 * 1024), _threads);
     }
 
     public override string Name => "RAM";
@@ -66,10 +67,10 @@ public sealed class MemoryWorkload : StressWorkload
             }
             AllocatedBytes = (long)chunks.Count * _chunkBytes;
             var threads = Math.Max(1, Math.Min(_threads, chunks.Count));
-            Device = $"{AllocatedBytes / (1024 * 1024)} МБ, {threads} потоков";
+            Device = L.F("{0} МБ, {1} потоков", AllocatedBytes / (1024 * 1024), threads);
             if (chunks.Count == 0)
             {
-                Failure = "не удалось выделить память для теста";
+                Failure = "could not allocate memory for the test";
                 return;
             }
 
@@ -138,8 +139,8 @@ public sealed class MemoryWorkload : StressWorkload
             var actual = words[i];
             if (actual == expected) continue;
             bad++;
-            first ??= $"блок {chunkIndex}, смещение 0x{(long)i * 8:X}: прочитано 0x{actual:X16}, записано 0x{expected:X16} " +
-                      $"(отличаются биты 0x{actual ^ expected:X16}), проход {pass + 1}";
+            first ??= FormattableString.Invariant($"block {chunkIndex}, offset 0x{(long)i * 8:X}: read 0x{actual:X16}, wrote 0x{expected:X16} ") +
+                      FormattableString.Invariant($"(differing bits 0x{actual ^ expected:X16}), pass {pass + 1}");
         }
         AddChecks(words.Length);
         if (bad > 0) ReportErrors(bad, first!);
