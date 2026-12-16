@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 namespace FiftyCal.Stress;
 
 public enum StressStageKind
@@ -20,7 +21,7 @@ public sealed record StressPlan(string Id, string Title, IReadOnlyList<StressSta
     public TimeSpan TotalDuration => Stages.Aggregate(TimeSpan.Zero, (a, s) => a + s.Duration);
 
     /// <summary>Быстрый: около 5 минут. Ловит грубую нестабильность и перегрев.</summary>
-    public static StressPlan Quick { get; } = new("quick", "Быстрый, 5 мин",
+    public static StressPlan Quick { get; } = new("quick", L.T("Быстрый, 5 мин"),
     [
         new(StressStageKind.Cpu, TimeSpan.FromSeconds(90)),
         new(StressStageKind.Memory, TimeSpan.FromSeconds(60)),
@@ -29,7 +30,7 @@ public sealed record StressPlan(string Id, string Title, IReadOnlyList<StressSta
     ]);
 
     /// <summary>Стандартный: около 15 минут. Успевает прогреть систему до установившейся температуры.</summary>
-    public static StressPlan Standard { get; } = new("standard", "Стандартный, 15 мин",
+    public static StressPlan Standard { get; } = new("standard", L.T("Стандартный, 15 мин"),
     [
         new(StressStageKind.Cpu, TimeSpan.FromMinutes(4)),
         new(StressStageKind.Memory, TimeSpan.FromMinutes(3)),
@@ -43,7 +44,11 @@ public sealed record StressPlan(string Id, string Title, IReadOnlyList<StressSta
     public StressPlan Only(Func<StressStageKind, bool> include) =>
         this with { Stages = Stages.Where(s => include(s.Kind)).ToList() };
 
-    public static string StageTitle(StressStageKind k) => k switch
+    /// <summary>Название этапа на языке интерфейса.</summary>
+    public static string StageTitle(StressStageKind k) => L.T(StageTitleRu(k));
+
+    /// <summary>Название этапа по-русски (ключ перевода).</summary>
+    public static string StageTitleRu(StressStageKind k) => k switch
     {
         StressStageKind.Cpu => "Процессор",
         StressStageKind.Memory => "Оперативная память",

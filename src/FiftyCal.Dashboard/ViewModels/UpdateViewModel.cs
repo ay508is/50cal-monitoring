@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using System.Diagnostics;
 using System.Windows.Input;
 using FiftyCal.Core.Update;
@@ -44,9 +45,9 @@ public sealed class UpdateViewModel : ObservableObject
     public string? AvailableVersion => _status?.AvailableVersion;
     public string BadgeText => _status?.State switch
     {
-        UpdateState.Installing => "Обновляется до " + _status.AvailableVersion,
-        UpdateState.Downloading => "Скачивается " + _status.AvailableVersion,
-        _ => "Доступна версия " + _status?.AvailableVersion,
+        UpdateState.Installing => L.T("Обновляется до ") + _status.AvailableVersion,
+        UpdateState.Downloading => L.T("Скачивается ") + _status.AvailableVersion,
+        _ => L.T("Доступна версия ") + _status?.AvailableVersion,
     };
     public string? Notes => string.IsNullOrWhiteSpace(_status?.Notes) ? null : _status!.Notes;
 
@@ -65,29 +66,29 @@ public sealed class UpdateViewModel : ObservableObject
         get
         {
             var s = _status;
-            if (s is null) return "Служба ещё не проверяла обновления";
+            if (s is null) return L.T("Служба ещё не проверяла обновления");
             return s.State switch
             {
-                UpdateState.Idle => "Первая проверка через пару минут после запуска службы",
-                UpdateState.Checking => "Проверяю…",
-                UpdateState.UpToDate => "Установлена последняя версия" + Checked(s),
-                UpdateState.Downloading => $"Скачиваю {s.AvailableVersion}" + (s.Progress is { } p ? $": {p:P0}" : "…"),
+                UpdateState.Idle => L.T("Первая проверка через пару минут после запуска службы"),
+                UpdateState.Checking => L.T("Проверяю…"),
+                UpdateState.UpToDate => L.T("Установлена последняя версия") + Checked(s),
+                UpdateState.Downloading => L.F("Скачиваю {0}", s.AvailableVersion) + (s.Progress is { } p ? $": {p:P0}" : "…"),
                 UpdateState.Ready when s.FailedVersion == s.AvailableVersion =>
-                    $"Версия {s.AvailableVersion} не установилась в прошлый раз. {s.Message} Можно попробовать ещё раз.",
-                UpdateState.Ready => $"Готова версия {s.AvailableVersion}. " + (s.AutoInstall
-                    ? "Установится сама, когда не будет игры, или нажмите «Установить»."
-                    : "Нажмите «Установить»."),
-                UpdateState.Installing => $"Устанавливаю {s.InstallingVersion ?? s.AvailableVersion}. Служба и окна перезапустятся сами.",
-                UpdateState.Installed => $"Обновлено до {s.CurrentVersion}",
-                UpdateState.Failed => s.Message ?? "Ошибка обновления",
-                UpdateState.Disabled => "Автообновление выключено в настройках службы",
+                    L.F("Версия {0} не установилась в прошлый раз. {1} Можно попробовать ещё раз.", s.AvailableVersion, s.Message),
+                UpdateState.Ready => L.F("Готова версия {0}. ", s.AvailableVersion) + (s.AutoInstall
+                    ? L.T("Установится сама, когда не будет игры, или нажмите «Установить».")
+                    : L.T("Нажмите «Установить».")),
+                UpdateState.Installing => L.F("Устанавливаю {0}. Служба и окна перезапустятся сами.", s.InstallingVersion ?? s.AvailableVersion),
+                UpdateState.Installed => L.F("Обновлено до {0}", s.CurrentVersion),
+                UpdateState.Failed => s.Message ?? L.T("Ошибка обновления"),
+                UpdateState.Disabled => L.T("Автообновление выключено в настройках службы"),
                 _ => s.State.ToString(),
             };
         }
     }
 
     private static string Checked(UpdateStatus s) =>
-        s.LastCheckUtc is { } t ? ", проверено " + t.ToLocalTime().ToString("dd.MM HH:mm") : "";
+        s.LastCheckUtc is { } t ? L.T(", проверено ") + t.ToLocalTime().ToString("dd.MM HH:mm") : "";
 
     /// <summary>Перечитать status.json (окно вызывает раз в пару секунд).</summary>
     public void Refresh() => Apply(UpdateStatus.TryRead(StatusPath));
@@ -121,7 +122,7 @@ public sealed class UpdateViewModel : ObservableObject
         try
         {
             var reply = await _send(command);
-            if (!quiet || reply != UpdateProtocol.Ok) Notify?.Invoke(reply == UpdateProtocol.Ok ? "Готово" : reply);
+            if (!quiet || reply != UpdateProtocol.Ok) Notify?.Invoke(reply == UpdateProtocol.Ok ? L.T("Готово") : reply);
         }
         finally
         {

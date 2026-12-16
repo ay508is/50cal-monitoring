@@ -1,4 +1,4 @@
-<Window xmlns="https://github.com/avaloniaui"
+<Window xmlns="https://github.com/avaloniaui" xmlns:l="using:FiftyCal.Dashboard"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:c="using:FiftyCal.Dashboard.Controls"
         xmlns:v="using:FiftyCal.Dashboard.Views"
@@ -99,7 +99,7 @@
               <ComboBox ItemsSource="{Binding RangeOptions}" SelectedIndex="{Binding RangeIndex}" BorderThickness="0" Background="Transparent" MinWidth="160" />
             </StackPanel>
           </Border>
-          <Button Grid.Column="2" Classes="icon" Command="{Binding RescanCommand}" ToolTip.Tip="Обновить список отчётов о сбоях">
+          <Button Grid.Column="2" Classes="icon" Command="{Binding RescanCommand}" ToolTip.Tip="{l:T 'Обновить список отчётов о сбоях'}">
             <c:StrokeIcon Data="{StaticResource Icon.Refresh}" Width="18" Height="18" Foreground="{StaticResource TextBrush}" />
           </Button>
         </Grid>

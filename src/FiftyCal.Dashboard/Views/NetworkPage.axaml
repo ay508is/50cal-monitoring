@@ -1,4 +1,4 @@
-<UserControl xmlns="https://github.com/avaloniaui"
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:l="using:FiftyCal.Dashboard"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
              xmlns:c="using:FiftyCal.Dashboard.Controls"
              xmlns:v="using:FiftyCal.Dashboard.Views"
@@ -10,7 +10,7 @@
         <StackPanel Spacing="10">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <c:StrokeIcon Data="{StaticResource Icon.ArrowDown}" Foreground="{StaticResource AccentBrush}" Width="18" Height="18" />
-            <TextBlock Text="Приём" FontSize="13" Foreground="{StaticResource TextDimBrush}" />
+            <TextBlock Text="{l:T 'Приём'}" FontSize="13" Foreground="{StaticResource TextDimBrush}" />
           </StackPanel>
           <TextBlock Classes="huge" Text="{Binding NetDownText}" />
         </StackPanel>
@@ -19,7 +19,7 @@
         <StackPanel Spacing="10">
           <StackPanel Orientation="Horizontal" Spacing="8">
             <c:StrokeIcon Data="{StaticResource Icon.ArrowUp}" Foreground="{StaticResource SteelBrush}" Width="18" Height="18" />
-            <TextBlock Text="Отдача" FontSize="13" Foreground="{StaticResource TextDimBrush}" />
+            <TextBlock Text="{l:T 'Отдача'}" FontSize="13" Foreground="{StaticResource TextDimBrush}" />
           </StackPanel>
           <TextBlock Classes="huge" Text="{Binding NetUpText}" />
         </StackPanel>
@@ -37,7 +37,7 @@
       <Border Classes="card" Height="340">
         <Grid RowDefinitions="Auto,*">
           <Grid ColumnDefinitions="*,Auto">
-            <TextBlock Classes="cardTitle" Text="Скорость, МБ/с (приём и отдача)" />
+            <TextBlock Classes="cardTitle" Text="{l:T 'Скорость, МБ/с (приём и отдача)'}" />
             <TextBlock Grid.Column="1" Classes="accentValue" Text="{Binding NetDownText}" />
           </Grid>
           <c:LineChart Grid.Row="1" Margin="0,10,0,0" Series="{Binding NetSeries}" Revision="{Binding Revision}"
@@ -45,6 +45,6 @@
         </Grid>
       </Border>
     <TextBlock Classes="dim" TextWrapping="Wrap"
-               Text="Скорость считается по всем активным сетевым адаптерам (кроме виртуальных петель и туннелей). Сеть меряет само окно, служба для этого не нужна." />
+               Text="{l:T 'Скорость считается по всем активным сетевым адаптерам (кроме виртуальных петель и туннелей). Сеть меряет само окно, служба для этого не нужна.'}" />
   </StackPanel>
 </UserControl>

@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using FiftyCal.Core.Live;
 
 namespace FiftyCal.Overlay;
@@ -73,12 +74,12 @@ internal sealed class OverlayForm : Form
         }
         if (!Hotkey.TryParse(_cfg.Hotkey, out var mods, out var key))
         {
-            Notice?.Invoke($"Не понял горячую клавишу \"{_cfg.Hotkey}\". Поменяйте её в Bullet Monitor → Настройки → Оверлей.");
+            Notice?.Invoke(L.F("Не понял горячую клавишу \"{0}\". Поменяйте её в Bullet Monitor → Настройки → Оверлей.", _cfg.Hotkey));
             return;
         }
         _hotkeyRegistered = Native.RegisterHotKey(Handle, HotkeyId, mods | Native.MOD_NOREPEAT, (uint)key);
         if (!_hotkeyRegistered)
-            Notice?.Invoke($"Горячая клавиша {_cfg.Hotkey} занята другой программой. Поменяйте её в Bullet Monitor → Настройки → Оверлей.");
+            Notice?.Invoke(L.F("Горячая клавиша {0} занята другой программой. Поменяйте её в Bullet Monitor → Настройки → Оверлей.", _cfg.Hotkey));
     }
 
     /// <summary>Применить новые настройки (из файла или из меню трея) сразу, без перезапуска.</summary>

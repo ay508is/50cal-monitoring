@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using System.Text.Json;
 
 namespace FiftyCal.Dashboard.Services;
@@ -115,12 +116,12 @@ public sealed class ReportScanner
         {
             if (Str(d, "kind") is not ("KernelMinidump" or "KernelFullDump" or "kernel_minidump" or "kernel_full_dump")) continue;
             if (!d.TryGetProperty("analysis", out var a) || a.ValueKind != JsonValueKind.Object) continue;
-            var code = $"Код {Str(a, "bug_check_code_text", "bugCheckCodeText")} {Str(a, "bug_check_name", "bugCheckName")}";
+            var code = L.F("Код {0} {1}", Str(a, "bug_check_code_text", "bugCheckCodeText"), Str(a, "bug_check_name", "bugCheckName"));
             if (Obj(a, "faulting_module", "faultingModule") is { } f
                 && !(Prop(f, "is_windows_component", "isWindowsComponent") is { ValueKind: JsonValueKind.True }))
-                return $"{code} · виновник: {Module(f)}";
+                return L.F("{0} · виновник: {1}", code, Module(f));
             if (Prop(a, "stack_drivers", "stackDrivers") is { ValueKind: JsonValueKind.Array } st && st.GetArrayLength() > 0)
-                return $"{code} · под подозрением: {Module(st[0])}";
+                return L.F("{0} · под подозрением: {1}", code, Module(st[0]));
             return code;
         }
         return null;
@@ -153,17 +154,17 @@ public sealed class ReportScanner
     /// <summary>Тип сбоя: v2 (bsod, gpu_tdr...) или 1.x (Bsod, GpuDriverTimeout...).</summary>
     public static string TypeTitle(string type) => Normalize(type) switch
     {
-        "bsod" => "Синий экран (BSOD)",
-        "unexpected_shutdown" => "Внезапное выключение",
-        "system_freeze" => "Зависание, выключение кнопкой",
-        "hw_error" => "Аппаратная ошибка (WHEA)",
-        "gpu_tdr" => "Сброс драйвера видеокарты",
-        "app_crash" => "Падение программы",
-        "app_hang" => "Программа зависла",
-        "monitor_stopped" => "Мониторинг был остановлен",
-        "planned_shutdown" => "Плановое выключение",
-        "user_marked" => "Снимок вручную",
-        _ => "Неизвестный сбой",
+        "bsod" => L.T("Синий экран (BSOD)"),
+        "unexpected_shutdown" => L.T("Внезапное выключение"),
+        "system_freeze" => L.T("Зависание, выключение кнопкой"),
+        "hw_error" => L.T("Аппаратная ошибка (WHEA)"),
+        "gpu_tdr" => L.T("Сброс драйвера видеокарты"),
+        "app_crash" => L.T("Падение программы"),
+        "app_hang" => L.T("Программа зависла"),
+        "monitor_stopped" => L.T("Мониторинг был остановлен"),
+        "planned_shutdown" => L.T("Плановое выключение"),
+        "user_marked" => L.T("Снимок вручную"),
+        _ => L.T("Неизвестный сбой"),
     };
 
     public static Level TypeLevel(string type) => Normalize(type) switch

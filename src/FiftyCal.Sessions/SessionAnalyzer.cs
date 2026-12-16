@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using System.Globalization;
 
 namespace FiftyCal.Sessions;
@@ -49,12 +50,13 @@ public static class SessionAnalyzer
         var h = s.Hardware;
         var minutes = Math.Max(s.DurationSeconds / 60, 1 / 60.0);
 
-        void Add(string sev, string code, string en, string ru) => list.Add(new SessionFinding { Severity = sev, Code = code, Text = en, TextRu = ru });
+        // Русский и украинский пишем сразу: служба не знает, на каком языке откроют Bullet Monitor.
+        void Add(string sev, string code, string en, LocText loc) => list.Add(new SessionFinding { Severity = sev, Code = code, Text = en, TextRu = loc.Ru, TextUk = loc.Uk });
 
         if (s.EndedBadly)
             Add("critical", "ended-unexpectedly",
                 $"The session was cut off: monitoring stopped during the game without finishing it (BSOD, freeze with a forced restart, or power loss) at about {T(s.End)}. Check the crash report for this time.",
-                $"Сессия оборвалась: мониторинг остановился посреди игры (синий экран, зависание с перезагрузкой или пропало питание) около {s.End.ToLocalTime():dd.MM HH:mm}. Смотрите отчёт о сбое на это время.");
+                LocText.Of("Сессия оборвалась: мониторинг остановился посреди игры (синий экран, зависание с перезагрузкой или пропало питание) около {0:dd.MM HH:mm}. Смотрите отчёт о сбое на это время.", s.End.ToLocalTime()));
 
         // CPU heat and throttling
         if (h.CpuTemp is { } ct && ct.Max >= o.CpuHotC)
@@ -64,11 +66,12 @@ public static class SessionAnalyzer
             if (drop is >= 7)
                 Add("warning", "cpu-thermal-throttling",
                     $"CPU thermal throttling: CPU reached {N(ct.Max)} °C and was at or above {N(o.CpuHotC)} °C for {h.CpuHotSeconds} s ({share}% of the session); while hot its average clock was {N(h.CpuClockWhenHotMhz)} MHz vs {N(h.CpuClockWhenCoolMhz)} MHz when cooler (-{drop}%).",
-                    $"Троттлинг CPU от перегрева: CPU нагревался до {N(ct.Max)} °C, {h.CpuHotSeconds} с ({share}% сессии) было {N(o.CpuHotC)} °C и выше; в это время частота в среднем {N(h.CpuClockWhenHotMhz)} МГц против {N(h.CpuClockWhenCoolMhz)} МГц, когда холоднее (−{drop}%).");
+                    LocText.Of("Троттлинг CPU от перегрева: CPU нагревался до {0} °C, {1} с ({2}% сессии) было {3} °C и выше; в это время частота в среднем {4} МГц против {5} МГц, когда холоднее (−{6}%).", N(ct.Max), h.CpuHotSeconds, share, N(o.CpuHotC), N(h.CpuClockWhenHotMhz), N(h.CpuClockWhenCoolMhz), drop));
             else
                 Add(ct.Max >= 100 ? "warning" : "info", "cpu-hot",
                     $"CPU ran hot: up to {N(ct.Max)} °C, {h.CpuHotSeconds} s ({share}% of the session) at or above {N(o.CpuHotC)} °C.{(drop is null ? "" : $" No clear clock drop while hot ({N(h.CpuClockWhenHotMhz)} vs {N(h.CpuClockWhenCoolMhz)} MHz).")}",
-                    $"CPU горячий: до {N(ct.Max)} °C, {h.CpuHotSeconds} с ({share}% сессии) {N(o.CpuHotC)} °C и выше.{(drop is null ? "" : $" Заметного падения частоты нет ({N(h.CpuClockWhenHotMhz)} против {N(h.CpuClockWhenCoolMhz)} МГц).")}");
+                    LocText.Of("CPU горячий: до {0} °C, {1} с ({2}% сессии) {3} °C и выше.{4}", N(ct.Max), h.CpuHotSeconds, share, N(o.CpuHotC),
+                        drop is null ? new LocText("", "") : LocText.Of(" Заметного падения частоты нет ({0} против {1} МГц).", N(h.CpuClockWhenHotMhz), N(h.CpuClockWhenCoolMhz))));
         }
 
         // GPU heat and throttling
@@ -79,86 +82,90 @@ public static class SessionAnalyzer
             if (drop is >= 7)
                 Add("warning", "gpu-thermal-throttling",
                     $"GPU thermal throttling: GPU reached {N(gt.Max)} °C, {h.GpuHotSeconds} s ({share}%) at or above {N(o.GpuHotC)} °C; clock while hot {N(h.GpuClockWhenHotMhz)} MHz vs {N(h.GpuClockWhenCoolMhz)} MHz when cooler (-{drop}%).",
-                    $"Троттлинг видеокарты от перегрева: до {N(gt.Max)} °C, {h.GpuHotSeconds} с ({share}%) {N(o.GpuHotC)} °C и выше; частота в это время {N(h.GpuClockWhenHotMhz)} МГц против {N(h.GpuClockWhenCoolMhz)} МГц (−{drop}%).");
+                    LocText.Of("Троттлинг видеокарты от перегрева: до {0} °C, {1} с ({2}%) {3} °C и выше; частота в это время {4} МГц против {5} МГц (−{6}%).", N(gt.Max), h.GpuHotSeconds, share, N(o.GpuHotC), N(h.GpuClockWhenHotMhz), N(h.GpuClockWhenCoolMhz), drop));
             else
                 Add("info", "gpu-hot",
                     $"GPU ran hot: up to {N(gt.Max)} °C, {h.GpuHotSeconds} s ({share}%) at or above {N(o.GpuHotC)} °C.",
-                    $"Видеокарта горячая: до {N(gt.Max)} °C, {h.GpuHotSeconds} с ({share}%) {N(o.GpuHotC)} °C и выше.");
+                    LocText.Of("Видеокарта горячая: до {0} °C, {1} с ({2}%) {3} °C и выше.", N(gt.Max), h.GpuHotSeconds, share, N(o.GpuHotC)));
         }
         if (h.GpuHotSpot is { } hs && hs.Max >= 105)
             Add("warning", "gpu-hotspot", $"GPU hot spot reached {N(hs.Max)} °C (GUESS: above ~105 °C clocks drop; check thermal paste/pads).",
-                $"Hot spot видеокарты дошёл до {N(hs.Max)} °C (выше ~105 °C частоты снижаются; стоит проверить термопасту/прокладки).");
+                LocText.Of("Hot spot видеокарты дошёл до {0} °C (выше ~105 °C частоты снижаются; стоит проверить термопасту/прокладки).", N(hs.Max)));
 
         // Memory
         if (h.VramUsedMb is { } vu && h.VramTotalMb is > 0 && vu.Max >= h.VramTotalMb * 0.95)
             Add("warning", "vram-full",
                 $"Video memory was full: up to {N(vu.Max / 1024, 1)} of {N(h.VramTotalMb / 1024, 1)} GB. Full VRAM causes stutters and texture pop-in; lower texture quality or resolution.",
-                $"Видеопамять заполнялась: до {N(vu.Max / 1024, 1)} из {N(h.VramTotalMb / 1024, 1)} ГБ. Из-за этого бывают статтеры и подгрузка текстур; снизьте качество текстур или разрешение.");
+                LocText.Of("Видеопамять заполнялась: до {0} из {1} ГБ. Из-за этого бывают статтеры и подгрузка текстур; снизьте качество текстур или разрешение.", N(vu.Max / 1024, 1), N(h.VramTotalMb / 1024, 1)));
         if (h.RamUsedGb is { } ru && h.RamTotalGb is > 0 && ru.Max >= h.RamTotalGb * 0.9)
             Add("warning", "ram-full",
                 $"System RAM nearly full: up to {N(ru.Max, 1)} of {N(h.RamTotalGb, 1)} GB. Close background apps; paging to disk causes hitches.",
-                $"Оперативная память почти заполнена: до {N(ru.Max, 1)} из {N(h.RamTotalGb, 1)} ГБ. Закройте фоновые программы, иначе Windows сбрасывает память на диск и игра подтормаживает.");
+                LocText.Of("Оперативная память почти заполнена: до {0} из {1} ГБ. Закройте фоновые программы, иначе Windows сбрасывает память на диск и игра подтормаживает.", N(ru.Max, 1), N(h.RamTotalGb, 1)));
 
         // Frame pacing
         if (f.StuttersPerMinute is >= 6)
             Add("warning", "stutters",
                 $"Frequent stutters: {f.Stutters} frames ({N(f.StuttersPerMinute, 1)} per minute) took more than twice the usual frame time; {f.Hitches100Ms} hitches of 100 ms or more.",
-                $"Частые статтеры: {f.Stutters} кадров ({N(f.StuttersPerMinute, 1)} в минуту) шли вдвое дольше обычного; рывков от 100 мс: {f.Hitches100Ms}.");
+                LocText.Of("Частые статтеры: {0} кадров ({1} в минуту) шли вдвое дольше обычного; рывков от 100 мс: {2}.", f.Stutters, N(f.StuttersPerMinute, 1), f.Hitches100Ms));
         else if (f.Hitches100Ms >= 5)
             Add("info", "hitches", $"{f.Hitches100Ms} hitches of 100 ms or more (max frame {N(f.MaxFrameTimeMs)} ms).",
-                $"Рывков от 100 мс: {f.Hitches100Ms} (самый долгий кадр {N(f.MaxFrameTimeMs)} мс).");
+                LocText.Of("Рывков от 100 мс: {0} (самый долгий кадр {1} мс).", f.Hitches100Ms, N(f.MaxFrameTimeMs)));
         if (f.AvgFps is > 0 && f.Low1Fps is { } l1 && l1 < f.AvgFps * 0.5)
             Add("warning", "uneven-frametimes",
                 $"Uneven frame times: 1% low {N(l1)} FPS is less than half of the average {N(f.AvgFps)} FPS. Usually CPU limits, shader compilation, VRAM or background tasks.",
-                $"Неровные кадры: 1% low {N(l1)} FPS меньше половины среднего {N(f.AvgFps)} FPS. Обычно это упор в CPU, компиляция шейдеров, нехватка видеопамяти или фоновые задачи.");
+                LocText.Of("Неровные кадры: 1% low {0} FPS меньше половины среднего {1} FPS. Обычно это упор в CPU, компиляция шейдеров, нехватка видеопамяти или фоновые задачи.", N(l1), N(f.AvgFps)));
         if (f.LongestFreezeSeconds >= 5)
             Add("warning", "freeze",
                 $"The game froze: no frames for up to {f.LongestFreezeSeconds} s while the process was running ({f.FreezeSeconds} s in total).",
-                $"Игра замирала: до {f.LongestFreezeSeconds} с без кадров при работающем процессе (всего {f.FreezeSeconds} с).");
+                LocText.Of("Игра замирала: до {0} с без кадров при работающем процессе (всего {1} с).", f.LongestFreezeSeconds, f.FreezeSeconds));
 
         // Bottleneck
         if (h.GpuLoad is { } gl && f.AvgFps is > 0)
         {
             if (gl.Avg >= 90)
                 Add("info", "gpu-bound", $"GPU-bound: average GPU load {N(gl.Avg)}%. FPS is limited by the graphics card (normal for demanding games).",
-                    $"Упор в видеокарту: средняя загрузка GPU {N(gl.Avg)}%. FPS ограничивает видеокарта, для тяжёлых игр это нормально.");
+                    LocText.Of("Упор в видеокарту: средняя загрузка GPU {0}%. FPS ограничивает видеокарта, для тяжёлых игр это нормально.", N(gl.Avg)));
             else if (gl.Avg < 70 && f.FreezeSeconds < s.DurationSeconds / 2)
                 Add("info", "gpu-underused",
                     $"GPU underused: average load {N(gl.Avg)}%. FPS is limited by something else: CPU (one busy thread does not show in total CPU load {N(h.CpuLoad?.Avg)}%), an FPS cap / V-Sync, or the game engine.",
-                    $"Видеокарта недогружена: в среднем {N(gl.Avg)}%. FPS ограничивает что-то другое: процессор (одно занятое ядро не видно в общей загрузке {N(h.CpuLoad?.Avg)}%), ограничитель FPS / V-Sync или движок игры.");
+                    LocText.Of("Видеокарта недогружена: в среднем {0}%. FPS ограничивает что-то другое: процессор (одно занятое ядро не видно в общей загрузке {1}%), ограничитель FPS / V-Sync или движок игры.", N(gl.Avg), N(h.CpuLoad?.Avg)));
         }
 
         if (h.OnBatteryShare is >= 0.5)
             Add("info", "on-battery", $"Played on battery for {N(h.OnBatteryShare * 100)}% of the session: laptops cut CPU/GPU power on battery.",
-                $"{N(h.OnBatteryShare * 100)}% сессии ноутбук работал от батареи: в этом режиме мощность CPU и GPU урезается.");
+                LocText.Of("{0}% сессии ноутбук работал от батареи: в этом режиме мощность CPU и GPU урезается.", N(h.OnBatteryShare * 100)));
 
         // Against previous runs
         if (s.Comparison is { } c)
         {
-            var reasons = new List<(string En, string Ru)>();
+            var reasons = new List<(string En, LocText Loc)>();
             if (s.Hardware.CpuTemp?.Max is { } ctm && c.CpuTempMax is { } pct && ctm - pct >= 5)
-                reasons.Add(($"CPU max temperature {N(ctm)} °C vs {N(pct)} °C", $"CPU нагревался до {N(ctm)} °C против {N(pct)} °C"));
+                reasons.Add(($"CPU max temperature {N(ctm)} °C vs {N(pct)} °C", LocText.Of("CPU нагревался до {0} °C против {1} °C", N(ctm), N(pct))));
             if (s.Hardware.GpuTemp?.Max is { } gtm && c.GpuTempMax is { } pgt && gtm - pgt >= 5)
-                reasons.Add(($"GPU max temperature {N(gtm)} °C vs {N(pgt)} °C", $"видеокарта до {N(gtm)} °C против {N(pgt)} °C"));
+                reasons.Add(($"GPU max temperature {N(gtm)} °C vs {N(pgt)} °C", LocText.Of("видеокарта до {0} °C против {1} °C", N(gtm), N(pgt))));
             if (Drop(s.Hardware.CpuClockMhz?.Avg, c.CpuClockAvg) is >= 5 and var cd)
-                reasons.Add(($"CPU clock {cd}% lower ({N(s.Hardware.CpuClockMhz?.Avg)} vs {N(c.CpuClockAvg)} MHz)", $"частота CPU ниже на {cd}% ({N(s.Hardware.CpuClockMhz?.Avg)} против {N(c.CpuClockAvg)} МГц)"));
+                reasons.Add(($"CPU clock {cd}% lower ({N(s.Hardware.CpuClockMhz?.Avg)} vs {N(c.CpuClockAvg)} MHz)", LocText.Of("частота CPU ниже на {0}% ({1} против {2} МГц)", cd, N(s.Hardware.CpuClockMhz?.Avg), N(c.CpuClockAvg))));
             if (Drop(s.Hardware.GpuClockMhz?.Avg, c.GpuClockAvg) is >= 5 and var gd)
-                reasons.Add(($"GPU clock {gd}% lower ({N(s.Hardware.GpuClockMhz?.Avg)} vs {N(c.GpuClockAvg)} MHz)", $"частота GPU ниже на {gd}% ({N(s.Hardware.GpuClockMhz?.Avg)} против {N(c.GpuClockAvg)} МГц)"));
+                reasons.Add(($"GPU clock {gd}% lower ({N(s.Hardware.GpuClockMhz?.Avg)} vs {N(c.GpuClockAvg)} MHz)", LocText.Of("частота GPU ниже на {0}% ({1} против {2} МГц)", gd, N(s.Hardware.GpuClockMhz?.Avg), N(c.GpuClockAvg))));
             if (s.Hardware.OnBatteryShare is >= 0.5 && c.OnBatteryShare is < 0.5)
-                reasons.Add(("this run was on battery", "эта игра шла от батареи"));
+                reasons.Add(("this run was on battery", LocText.Of("эта игра шла от батареи")));
             if (s.Hardware.VramUsedMb?.Max is { } vm && c.VramMaxMb is { } pvm && vm - pvm >= 1024)
-                reasons.Add(($"VRAM use up to {N(vm / 1024, 1)} GB vs {N(pvm / 1024, 1)} GB", $"видеопамяти занято до {N(vm / 1024, 1)} ГБ против {N(pvm / 1024, 1)} ГБ"));
-            var why = reasons.Count == 0 ? ("", "") : (" Differences: " + string.Join("; ", reasons.Select(r => r.En)) + ".", " Отличия: " + string.Join("; ", reasons.Select(r => r.Ru)) + ".");
+                reasons.Add(($"VRAM use up to {N(vm / 1024, 1)} GB vs {N(pvm / 1024, 1)} GB", LocText.Of("видеопамяти занято до {0} ГБ против {1} ГБ", N(vm / 1024, 1), N(pvm / 1024, 1))));
+            var why = reasons.Count == 0
+                ? ("", new LocText("", ""))
+                : (" Differences: " + string.Join("; ", reasons.Select(r => r.En)) + ".",
+                   new LocText(L.Get(L.Russian, " Отличия: ") + string.Join("; ", reasons.Select(r => r.Loc.Ru)) + ".",
+                               L.Get(L.Ukrainian, " Отличия: ") + string.Join("; ", reasons.Select(r => r.Loc.Uk)) + "."));
             var runs = c.PreviousRuns;
 
             if (c.AvgFpsChangePercent is <= -10 || c.Low1FpsChangePercent is <= -15)
                 Add("warning", "slower-than-before",
                     $"Slower than previous runs of this game: average {N(s.Frames.AvgFps)} FPS vs {N(c.AvgFps)} ({Signed(c.AvgFpsChangePercent)}%), 1% low {N(s.Frames.Low1Fps)} vs {N(c.Low1Fps)} ({Signed(c.Low1FpsChangePercent)}%), median of {runs} run(s).{why.Item1} Settings, game version, drivers or the scene can also differ.",
-                    $"Медленнее, чем раньше в этой игре: средний FPS {N(s.Frames.AvgFps)} против {N(c.AvgFps)} ({Signed(c.AvgFpsChangePercent)}%), 1% low {N(s.Frames.Low1Fps)} против {N(c.Low1Fps)} ({Signed(c.Low1FpsChangePercent)}%), медиана {runs} прошлых запусков.{why.Item2} Ещё могли отличаться настройки, версия игры, драйвер или сцена.");
+                    LocText.Of("Медленнее, чем раньше в этой игре: средний FPS {0} против {1} ({2}%), 1% low {3} против {4} ({5}%), медиана {6} прошлых запусков.{7} Ещё могли отличаться настройки, версия игры, драйвер или сцена.", N(s.Frames.AvgFps), N(c.AvgFps), Signed(c.AvgFpsChangePercent), N(s.Frames.Low1Fps), N(c.Low1Fps), Signed(c.Low1FpsChangePercent), runs, why.Item2));
             else if (c.AvgFpsChangePercent is >= 10)
                 Add("info", "faster-than-before",
                     $"Faster than previous runs: average {N(s.Frames.AvgFps)} FPS vs {N(c.AvgFps)} ({Signed(c.AvgFpsChangePercent)}%).",
-                    $"Быстрее, чем раньше: средний FPS {N(s.Frames.AvgFps)} против {N(c.AvgFps)} ({Signed(c.AvgFpsChangePercent)}%).");
+                    LocText.Of("Быстрее, чем раньше: средний FPS {0} против {1} ({2}%).", N(s.Frames.AvgFps), N(c.AvgFps), Signed(c.AvgFpsChangePercent)));
         }
 
         // Most severe first, stable within a level.

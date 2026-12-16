@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using System.Text.Json.Serialization;
 
 namespace FiftyCal.Stress;
@@ -37,7 +38,32 @@ public enum FindingLevel
 }
 
 /// <summary>Одна находка: короткий код для ИИ/сравнения, текст по-русски для окна и по-английски для отчёта.</summary>
-public sealed record StressFinding(FindingLevel Level, string Code, string TextRu, string TextEn);
+public sealed record StressFinding
+{
+    [System.Text.Json.Serialization.JsonConstructor]
+    public StressFinding(FindingLevel level, string code, string textRu, string textEn, string? textUk = null)
+    {
+        Level = level;
+        Code = code;
+        TextRu = textRu;
+        TextEn = textEn;
+        TextUk = textUk;
+    }
+
+    public StressFinding(FindingLevel level, string code, LocText text, string en) : this(level, code, text.Ru, en, text.Uk) { }
+
+    public FindingLevel Level { get; init; }
+    public string Code { get; init; }
+    public string TextRu { get; init; }
+    public string TextEn { get; init; }
+    /// <summary>Украинский; в результатах до 0.3 его нет (тогда показывается английский).</summary>
+    public string? TextUk { get; init; }
+
+    /// <summary>Текст на языке интерфейса.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string Text => L.Pick(TextRu, TextEn, TextUk);
+}
+
 
 /// <summary>Одна точка телеметрии во время теста (снимок службы раз в секунду).</summary>
 public sealed record StressSample

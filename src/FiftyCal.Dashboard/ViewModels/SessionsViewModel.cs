@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using System.Collections.ObjectModel;
 using System.Globalization;
 using System.Windows.Input;
@@ -17,7 +18,7 @@ public sealed class SessionItemViewModel(GameSession s, GameSession? previous)
     public string DurationText => SessionsViewModel.Duration(Session.DurationSeconds);
     public string FpsText => Session.Frames.AvgFps is { } f ? $"{f:0} FPS" : "— FPS";
     public string LowText => Session.Frames.Low1Fps is { } l ? $"1% low {l:0}" : "";
-    public string StatusText => Session.IsInProgress ? "идёт сейчас" : Session.EndedBadly ? "оборвалась" : "";
+    public string StatusText => Session.IsInProgress ? L.T("идёт сейчас") : Session.EndedBadly ? L.T("оборвалась") : "";
     public IBrush StatusBrush => new SolidColorBrush(Session.EndedBadly ? Palette.Crit : Palette.Ok);
     public bool HasStatus => StatusText.Length > 0;
     public IBrush LevelBrush => new SolidColorBrush(Palette.For(SessionsViewModel.LevelOf(Session)));
@@ -70,18 +71,18 @@ public sealed class SessionsViewModel : ObservableObject
             {
                 var text = md is not null ? await File.ReadAllTextAsync(md) : SessionMarkdown.Render(_selected.Session);
                 await CopyToClipboard(text);
-                _toast("Отчёт о сессии скопирован: вставьте его в чат с ИИ");
+                _toast(L.T("Отчёт о сессии скопирован: вставьте его в чат с ИИ"));
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
-                _toast("Не удалось прочитать отчёт: " + ex.Message);
+                _toast(L.T("Не удалось прочитать отчёт: ") + ex.Message);
             }
         });
         OpenCommand = new RelayCommand(() =>
         {
             if (_selected is null) return;
             if (_scanner.MarkdownOf(_selected.Session) is not { } md || !Shell.Open(md))
-                _toast(_selected.Session.IsInProgress ? "Игра ещё идёт: отчёт появится после выхода из неё" : "Файл отчёта не найден");
+                _toast(_selected.Session.IsInProgress ? L.T("Игра ещё идёт: отчёт появится после выхода из неё") : L.T("Файл отчёта не найден"));
         });
         RevealCommand = new RelayCommand(() =>
         {
@@ -89,7 +90,7 @@ public sealed class SessionsViewModel : ObservableObject
         });
         OpenFolderCommand = new RelayCommand(() =>
         {
-            if (!Shell.Open(_scanner.PrimaryDirectory)) _toast("Папка с отчётами появится после первой игры");
+            if (!Shell.Open(_scanner.PrimaryDirectory)) _toast(L.T("Папка с отчётами появится после первой игры"));
         });
     }
 
@@ -191,44 +192,44 @@ public sealed class SessionsViewModel : ObservableObject
 
         Title = GameTitle(s.Game);
         Subtitle = $"{s.Start.ToLocalTime():dd.MM.yyyy HH:mm} – {s.End.ToLocalTime():HH:mm} · {Duration(s.DurationSeconds)}"
-                   + (f.Source == "frames" ? $" · {f.Frames:N0} кадров" : " · только посекундный FPS");
+                   + (f.Source == "frames" ? L.F(" · {0:N0} кадров", f.Frames) : L.T(" · только посекундный FPS"));
         (EndText, EndBrush) = s.EndReason switch
         {
-            EndReasons.Interrupted => ("Сессия оборвалась: сбой или пропало питание", Brush(Palette.Crit)),
-            EndReasons.InProgress => ("Игра идёт сейчас, отчёт обновляется раз в минуту", Brush(Palette.Ok)),
-            EndReasons.AgentStopped => ("Мониторинг остановлен во время игры", Brush(Palette.TextDim)),
-            _ => ("Игра закрыта", Brush(Palette.TextDim)),
+            EndReasons.Interrupted => (L.T("Сессия оборвалась: сбой или пропало питание"), Brush(Palette.Crit)),
+            EndReasons.InProgress => (L.T("Игра идёт сейчас, отчёт обновляется раз в минуту"), Brush(Palette.Ok)),
+            EndReasons.AgentStopped => (L.T("Мониторинг остановлен во время игры"), Brush(Palette.TextDim)),
+            _ => (L.T("Игра закрыта"), Brush(Palette.TextDim)),
         };
 
         Tiles =
         [
-            new("Средний FPS", N(f.AvgFps), "", Delta(f.AvgFps, c?.AvgFps, true, "%"), DeltaBrush(f.AvgFps, c?.AvgFps, true)),
+            new(L.T("Средний FPS"), N(f.AvgFps), "", Delta(f.AvgFps, c?.AvgFps, true, "%"), DeltaBrush(f.AvgFps, c?.AvgFps, true)),
             new("1% low", N(f.Low1Fps), "FPS", Delta(f.Low1Fps, c?.Low1Fps, true, "%"), DeltaBrush(f.Low1Fps, c?.Low1Fps, true)),
-            new("0.1% low", N(f.Low01Fps), "FPS", f.MinFps1s is { } mn ? $"худшая секунда {mn:0} FPS" : "", Palette.TextDimBrush),
-            new("Статтеры", N(f.StuttersPerMinute, "0.#"), "в мин", f.Hitches100Ms > 0 ? $"рывков ≥100 мс: {f.Hitches100Ms}" : $"всего {f.Stutters}", Palette.TextDimBrush),
-            new("CPU макс.", N(h.CpuTemp?.Max), "°C", h.CpuTemp is null ? "нет датчика (PawnIO)" : Delta(h.CpuTemp.Max, c?.CpuTempMax, false, " °C"), DeltaBrush(h.CpuTemp?.Max, c?.CpuTempMax, false)),
-            new("GPU макс.", N(h.GpuTemp?.Max), "°C", h.GpuHotSpot is { } hs ? $"hot spot {hs.Max:0} °C" : Delta(h.GpuTemp?.Max, c?.GpuTempMax, false, " °C"), Palette.TextDimBrush),
+            new("0.1% low", N(f.Low01Fps), "FPS", f.MinFps1s is { } mn ? L.F("худшая секунда {0:0} FPS", mn) : "", Palette.TextDimBrush),
+            new(L.T("Статтеры"), N(f.StuttersPerMinute, "0.#"), L.T("в мин"), f.Hitches100Ms > 0 ? L.F("рывков ≥100 мс: {0}", f.Hitches100Ms) : L.F("всего {0}", f.Stutters), Palette.TextDimBrush),
+            new(L.T("CPU макс."), N(h.CpuTemp?.Max), "°C", h.CpuTemp is null ? L.T("нет датчика (PawnIO)") : Delta(h.CpuTemp.Max, c?.CpuTempMax, false, " °C"), DeltaBrush(h.CpuTemp?.Max, c?.CpuTempMax, false)),
+            new(L.T("GPU макс."), N(h.GpuTemp?.Max), "°C", h.GpuHotSpot is { } hs ? $"hot spot {hs.Max:0} °C" : Delta(h.GpuTemp?.Max, c?.GpuTempMax, false, " °C"), Palette.TextDimBrush),
         ];
 
         Findings = s.Findings.Count == 0
-            ? [new SessionFindingViewModel("Ничего необычного: без перегрева, нехватки памяти, частых статтеров и падения FPS к прошлым запускам.", Brush(Palette.Ok), "Норма")]
-            : s.Findings.Select(x => new SessionFindingViewModel(string.IsNullOrWhiteSpace(x.TextRu) ? x.Text : x.TextRu,
+            ? [new SessionFindingViewModel(L.T("Ничего необычного: без перегрева, нехватки памяти, частых статтеров и падения FPS к прошлым запускам."), Brush(Palette.Ok), L.T("Норма"))]
+            : s.Findings.Select(x => new SessionFindingViewModel(L.Pick(string.IsNullOrWhiteSpace(x.TextRu) ? x.Text : x.TextRu, x.Text, x.TextUk),
                 Brush(x.Severity switch { "critical" => Palette.Crit, "warning" => Palette.Warn, _ => Palette.Steel }),
-                x.Severity switch { "critical" => "Критично", "warning" => "Внимание", _ => "Инфо" })).ToList();
+                x.Severity switch { "critical" => L.T("Критично"), "warning" => L.T("Внимание"), _ => L.T("Инфо") })).ToList();
 
         ComparisonNote = c is null
-            ? "Это первый сохранённый запуск этой игры: следующие будут сравниваться с ним."
-            : $"Сравнение с медианой {c.PreviousRuns} прошлых запусков этой игры.";
+            ? L.T("Это первый сохранённый запуск этой игры: следующие будут сравниваться с ним.")
+            : L.F("Сравнение с медианой {0} прошлых запусков этой игры.", c.PreviousRuns);
         Comparison = c is null ? [] :
         [
-            Row("Средний FPS", f.AvgFps, c.AvgFps, true),
+            Row(L.T("Средний FPS"), f.AvgFps, c.AvgFps, true),
             Row("1% low, FPS", f.Low1Fps, c.Low1Fps, true),
-            Row("Статтеры в минуту", f.StuttersPerMinute, c.StuttersPerMinute, false, "0.#"),
-            Row("CPU, макс. °C", h.CpuTemp?.Max, c.CpuTempMax, false),
-            Row("GPU, макс. °C", h.GpuTemp?.Max, c.GpuTempMax, false),
-            Row("Частота CPU, МГц", h.CpuClockMhz?.Avg, c.CpuClockAvg, true),
-            Row("Частота GPU, МГц", h.GpuClockMhz?.Avg, c.GpuClockAvg, true),
-            Row("Видеопамять, макс. ГБ", h.VramUsedMb?.Max / 1024, c.VramMaxMb / 1024, false, "0.0"),
+            Row(L.T("Статтеры в минуту"), f.StuttersPerMinute, c.StuttersPerMinute, false, "0.#"),
+            Row(L.T("CPU, макс. °C"), h.CpuTemp?.Max, c.CpuTempMax, false),
+            Row(L.T("GPU, макс. °C"), h.GpuTemp?.Max, c.GpuTempMax, false),
+            Row(L.T("Частота CPU, МГц"), h.CpuClockMhz?.Avg, c.CpuClockAvg, true),
+            Row(L.T("Частота GPU, МГц"), h.GpuClockMhz?.Avg, c.GpuClockAvg, true),
+            Row(L.T("Видеопамять, макс. ГБ"), h.VramUsedMb?.Max / 1024, c.VramMaxMb / 1024, false, "0.0"),
         ];
 
         // Графики по точкам таймлайна (раз в 30 с), время по оси X = реальное время игры.
@@ -263,7 +264,7 @@ public sealed class SessionsViewModel : ObservableObject
     internal static string Duration(double seconds)
     {
         var t = TimeSpan.FromSeconds(seconds);
-        return t.TotalHours >= 1 ? $"{(int)t.TotalHours} ч {t.Minutes} мин" : t.TotalMinutes >= 1 ? $"{t.Minutes} мин" : $"{t.Seconds} с";
+        return t.TotalHours >= 1 ? L.F("{0} ч {1} мин", (int)t.TotalHours, t.Minutes) : t.TotalMinutes >= 1 ? L.F("{0} мин", t.Minutes) : L.F("{0} с", t.Seconds);
     }
 
     internal static Level LevelOf(GameSession s) =>
@@ -282,10 +283,10 @@ public sealed class SessionsViewModel : ObservableObject
 
     private static string Delta(double? now, double? before, bool percent, string unit)
     {
-        if (now is not { } a || before is not { } b || b == 0) return before is null ? "" : "как раньше";
+        if (now is not { } a || before is not { } b || b == 0) return before is null ? "" : L.T("как раньше");
         var d = percent ? (a - b) / b * 100 : a - b;
-        if (Math.Abs(d) < 1) return "как раньше";
-        return (d > 0 ? "+" : "−") + Math.Abs(d).ToString("0", CultureInfo.CurrentCulture) + unit + " к прошлым";
+        if (Math.Abs(d) < 1) return L.T("как раньше");
+        return (d > 0 ? "+" : "−") + Math.Abs(d).ToString("0", CultureInfo.CurrentCulture) + unit + L.T(" к прошлым");
     }
 
     private static IBrush DeltaBrush(double? now, double? before, bool higherIsBetter)

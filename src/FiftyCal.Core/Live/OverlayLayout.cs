@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using System.Globalization;
 
 namespace FiftyCal.Core.Live;
@@ -26,9 +27,9 @@ public static class OverlayLayout
     public static IReadOnlyList<OverlayRow> Build(LiveSnapshot? s, bool connected, bool stale, IReadOnlyList<string> metrics, DateTime? localNow = null)
     {
         if (!connected)
-            return [new("50cal", [new("служба мониторинга не запущена", OverlaySeverity.Warn)])];
+            return [new("50cal", [new(L.T("служба мониторинга не запущена"), OverlaySeverity.Warn)])];
         if (s is null || stale)
-            return [new("50cal", [new("нет данных от службы", OverlaySeverity.Warn)])];
+            return [new("50cal", [new(L.T("нет данных от службы"), OverlaySeverity.Warn)])];
 
         var rows = new List<OverlayRow>(8);
         string? group = null;
@@ -56,7 +57,7 @@ public static class OverlayLayout
         "frametime" => s.FrameTimeMs is { } ft ? new($"{F1(ft)} ms", OverlaySeverity.Dim) : null,
         "low1" => s.Low1Fps is { } l ? new($"1% {F0(l)}", FpsSeverity(l)) : null,
         "low01" => s.Low01Fps is { } l ? new($"0.1% {F0(l)}", FpsSeverity(l)) : null,
-        "stutters" => s.Stutters is > 0 ? new($"фризы {s.Stutters}", OverlaySeverity.Warn) : null,
+        "stutters" => s.Stutters is > 0 ? new(L.F("фризы {0}", s.Stutters), OverlaySeverity.Warn) : null,
         "cpu.load" => s.CpuLoad is { } l ? new($"{F0(l)}%", LoadSeverity(l)) : null,
         "cpu.temp" => s.CpuTemp is { } t ? new($"{F0(t)}°C", TempSeverity(t, 0)) : null,
         "cpu.power" => s.CpuPowerW is { } p ? new($"{F0(p)} W", OverlaySeverity.Dim) : null,

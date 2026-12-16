@@ -1,3 +1,4 @@
+using FiftyCal.Core.Localization;
 using System.Diagnostics;
 using FiftyCal.Core.Live;
 using FiftyCal.Stress.Workloads;
@@ -157,7 +158,7 @@ public sealed class StressRunner
                 {
                     guard = _guardStop;
                     if (guard is null && _limits.SensorTimeoutSeconds > 0 && now - _lastObserveAt > _limits.SensorTimeoutSeconds)
-                        guard = (StopReason.NoSensorData, $"нет данных от службы {now - _lastObserveAt:0} с");
+                        guard = (StopReason.NoSensorData, FormattableString.Invariant($"no data from the service for {now - _lastObserveAt:0} s"));
                 }
                 if (guard is { } g)
                 {
@@ -174,7 +175,7 @@ public sealed class StressRunner
                 await Task.Delay(200).ConfigureAwait(false);
             }
 
-            Publish(i, stage, _clock.Elapsed.TotalSeconds - stageStart, doneBefore + stage.Duration.TotalSeconds, total, "останавливаем нагрузку…");
+            Publish(i, stage, _clock.Elapsed.TotalSeconds - stageStart, doneBefore + stage.Duration.TotalSeconds, total, L.T("останавливаем нагрузку…"));
             stageCts.Cancel();
             await Task.WhenAny(Task.WhenAll(tasks), Task.Delay(TimeSpan.FromSeconds(15))).ConfigureAwait(false);
 
