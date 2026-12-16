@@ -17,6 +17,16 @@ internal static class TestData
             new SensorReading("Cpu", "Ryzen 7 5800X", "Clock", "Bus Speed", "/amdcpu/0/clock/0", null, "MHz"),
         });
 
+    public static MetricSample WithBattery(MetricSample s, string rateName, float rateW) =>
+        s with
+        {
+            Readings = s.Readings.Concat(new[]
+            {
+                new SensorReading("Battery", "L22B4PC0", "Level", "Charge Level", "/battery/0/level/0", 95, "%"),
+                new SensorReading("Battery", "L22B4PC0", "Power", rateName, "/battery/0/power/0", rateW, "W"),
+            }).ToList(),
+        };
+
     public static SystemEvent Event(string log, string provider, int id, string level, DateTimeOffset time, string? message = null, params (string Key, string Value)[] data) =>
         new(time, log, provider, id, level, message, data.ToDictionary(d => d.Key, d => d.Value, StringComparer.OrdinalIgnoreCase));
 

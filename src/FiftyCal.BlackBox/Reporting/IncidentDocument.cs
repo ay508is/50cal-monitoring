@@ -11,7 +11,7 @@ namespace FiftyCal.BlackBox.Reporting;
 /// </summary>
 public sealed record IncidentDocument
 {
-    public const string Version = "2.0";
+    public const string Version = "2.1";
     public const string Kind = "incident";
 
     public string SchemaVersion { get; init; } = Version;
@@ -26,6 +26,8 @@ public sealed record IncidentDocument
     public IReadOnlyList<EvidenceItem> Evidence { get; init; } = [];
     public IReadOnlyList<EventGroup> Events { get; init; } = [];
     public IReadOnlyList<DumpEntry> Dumps { get; init; } = [];
+    /// <summary>Crash reports written by the game engine itself (Unreal crash context, NVIDIA Aftermath GPU dumps). Since 2.1.</summary>
+    public IReadOnlyList<GameCrashEntry> GameCrashes { get; init; } = [];
     public IReadOnlyList<AlertEntry> Alerts { get; init; } = [];
     public GameSessionRef? GameSession { get; init; }
     public StressTestRef? LastStressTest { get; init; }
@@ -141,6 +143,34 @@ public sealed record DumpEntry
     [JsonPropertyName("created_t_s")] public double CreatedTS { get; init; }
     public long SizeKb { get; init; }
     public KernelDumpInfo? Analysis { get; init; }
+}
+
+/// <summary>A crash report written by the game engine (see <see cref="GameCrash"/>). Identifiers (account, machine id) are never copied.</summary>
+public sealed record GameCrashEntry
+{
+    [JsonPropertyName("t_s")] public double TS { get; init; }
+    public string Engine { get; init; } = "";
+    public string? Game { get; init; }
+    public string? Executable { get; init; }
+    public string? EngineVersion { get; init; }
+    /// <summary>As the engine names it: GPUCrash, Crash, Assert, Ensure, Hang, OutOfMemory...</summary>
+    public string CrashType { get; init; } = "";
+    public bool GpuCrash { get; init; }
+    public string? ErrorMessage { get; init; }
+    public double? SecondsSinceStart { get; init; }
+    /// <summary>The engine's own flag (Unreal IsRunningOnBattery). Unreliable: also true on AC when a full battery is not charging; the correlator checks it against Kernel-Power 105 and the battery sensor.</summary>
+    public bool? OnBattery { get; init; }
+    public bool? OutOfMemory { get; init; }
+    public bool? ThreadStuck { get; init; }
+    public string? Rhi { get; init; }
+    public string? Gpu { get; init; }
+    public string? GpuDriverVersion { get; init; }
+    public string? GpuDriverDate { get; init; }
+    public bool? Aftermath { get; init; }
+    public IReadOnlyList<string> CallStack { get; init; } = [];
+    public IReadOnlyList<string> GpuDumps { get; init; } = [];
+    public IReadOnlyList<string> LogLines { get; init; } = [];
+    public string Folder { get; init; } = "";
 }
 
 /// <summary>A pre-crash warning that the monitor showed to the user (alerts-*.jsonl).</summary>

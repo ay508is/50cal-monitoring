@@ -246,7 +246,9 @@ public static partial class MetricsSummarizer
     /// Key sensors (main temperatures, loads, power) are kept even when constant: "GPU at 95% the whole time" matters.
     /// </summary>
     private static bool IsNoise(SensorReading s, float min, float max) =>
-        max == 0 || (s.SensorType == "Load" && max < 1f) || (max - min < 0.05f && !IsKey(s));
+        // The battery rate is kept even at a constant 0 W: it tells charger from battery (see CrashCorrelator.PowerSourceAt).
+        !(s.HardwareType.Equals("Battery", StringComparison.OrdinalIgnoreCase) && s.SensorType == "Power") &&
+        (max == 0 || (s.SensorType == "Load" && max < 1f) || (max - min < 0.05f && !IsKey(s)));
 
     /// <summary>
     /// Plausibility checks for readings known to be wrong on some hardware. GUESS: heuristics from a real laptop

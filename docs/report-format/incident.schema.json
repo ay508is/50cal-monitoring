@@ -118,7 +118,7 @@
           "provider": { "type": "string" },
           "event_id": { "type": "integer" },
           "level": { "type": "string" },
-          "kind": { "type": "string", "description": "bug_check, kernel_power_unexpected, unexpected_shutdown, planned_shutdown, whea_fatal, whea_corrected, gpu_tdr, gpu_driver_error, app_crash, app_hang, managed_crash, wer_report, storage_error, low_memory, other." },
+          "kind": { "type": "string", "description": "bug_check, kernel_power_unexpected, unexpected_shutdown, planned_shutdown, whea_fatal, whea_corrected, gpu_tdr, gpu_driver_error, app_crash, app_hang, managed_crash, wer_report, storage_error, low_memory, power_source_change, other." },
           "count": { "type": "integer", "minimum": 1 },
           "first_t_s": { "type": "number" },
           "last_t_s": { "type": "number" },
@@ -140,6 +140,38 @@
           "created_t_s": { "type": "number" },
           "size_kb": { "type": "integer" },
           "analysis": { "$ref": "#/$defs/dump_analysis" }
+        }
+      }
+    },
+    "game_crashes": {
+      "type": "array",
+      "description": "Since 2.1. Crash reports written by the game engine itself (Unreal Engine crash context, NVIDIA Aftermath *.nv-gpudmp, error lines of the game log). Account and machine identifiers are never copied.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["t_s", "engine", "crash_type", "gpu_crash", "call_stack", "gpu_dumps", "log_lines", "folder"],
+        "properties": {
+          "t_s": { "type": "number" },
+          "engine": { "type": "string" },
+          "game": { "type": "string" },
+          "executable": { "type": "string" },
+          "engine_version": { "type": "string" },
+          "crash_type": { "type": "string", "description": "As the engine names it: GPUCrash, Crash, Assert, Ensure, Hang, OutOfMemory..." },
+          "gpu_crash": { "type": "boolean", "description": "The GPU stopped executing the game's work (device removed/hung, Aftermath dump)." },
+          "error_message": { "type": "string" },
+          "seconds_since_start": { "type": "number" },
+          "on_battery": { "type": "boolean", "description": "The engine's own flag (Unreal IsRunningOnBattery). Unreliable: Unreal reads the battery charge flag, which is also set on AC when a full battery is not charging. Evidence says whether Windows (Kernel-Power 105) or the battery sensor confirm it." },
+          "out_of_memory": { "type": "boolean" },
+          "thread_stuck": { "type": "boolean" },
+          "rhi": { "type": "string" },
+          "gpu": { "type": "string" },
+          "gpu_driver_version": { "type": "string" },
+          "gpu_driver_date": { "type": "string" },
+          "aftermath": { "type": "boolean" },
+          "call_stack": { "type": "array", "items": { "type": "string" } },
+          "gpu_dumps": { "type": "array", "items": { "type": "string" } },
+          "log_lines": { "type": "array", "items": { "type": "string" } },
+          "folder": { "type": "string" }
         }
       }
     },

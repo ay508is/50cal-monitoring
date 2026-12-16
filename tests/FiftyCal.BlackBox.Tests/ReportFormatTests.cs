@@ -83,9 +83,35 @@ public sealed class ReportFormatTests : IDisposable
         return (report, context);
     }
 
+    /// <summary>
+    /// An Unreal Engine 5 game hit a GPU crash on a laptop running on battery. The engine caught it (Aftermath dump,
+    /// crash folder), so Windows logged nothing: the report comes only from the game crash report scan.
+    /// Modeled on a real case (i7-13700HX + RTX 4060 Laptop, December 2026).
+    /// </summary>
+    internal static (IncidentReport Report, ReportContext Context) GameGpuCrash()
+    {
+        // Like the real case: the engine said "on battery", but the battery sensor shows the charger (0 W, not discharging).
+        var samples = Enumerable.Range(0, 120).Select(i => TestData.WithBattery(TestData.Sample(i, gpuTemp: 66, gpuLoad: 88, cpuTemp: 88 + i % 9), "Charge/Discharge Rate", 0)).ToList();
+        var crash = GameCrashFixtures.Parse(T0, @"C:\Users\Player\AppData\Local\Skyforge\Saved\Crashes\UECC-Windows-5E7EC14A_0000",
+            [@"C:\Users\Player\AppData\Local\Skyforge\Saved\Crashes\UECC-Windows-5E7EC14A_0000\D3D12.0.2026.12.13-20.01.59.nv-gpudmp"],
+            GameCrashFixtures.LogLines);
+        var ctx = TestData.Context(IncidentTrigger.LiveEvent, [], samples, rebooted: null) with
+        {
+            IncidentTime = T0, BootTime = T0.AddHours(-2), Reason = "Game crash report: Skyforge (SkyforgeClient-Win64-Shipping.exe) GPUCrash (Aftermath crash dump)",
+            GameCrashes = [crash],
+        };
+        var report = CrashCorrelator.Analyze(ctx, "GAMING-PC", "Microsoft Windows 10.0.26300", T0.AddSeconds(40));
+        var context = new ReportContext
+        {
+            GameSession = new GameSessionRecord("SkyforgeClient-Win64-Shipping.exe", "20261213-195300_SkyforgeClient-Win64-Shipping", T0.AddSeconds(-500), T0.AddSeconds(-1),
+                EndReasons.GameClosed, 87.2, 41.5, 140, 0, [], @"C:\ProgramData\FiftyCal\sessions\SkyforgeClient-Win64-Shipping\20261213-195300_SkyforgeClient-Win64-Shipping.json"),
+        };
+        return (report, context);
+    }
+
     private static readonly ReportBuildOptions ExampleOptions = new() { MachineName = "GAMING-PC", RamGb = 31.3, ToolVersion = "0.2.0" };
 
-    public static TheoryData<string> ExampleNames => new() { "bsod-in-game", "app-crash" };
+    public static TheoryData<string> ExampleNames => new() { "bsod-in-game", "app-crash", "game-gpu-crash" };
 
     private static IncidentDocument Example(string name)
     {
@@ -93,6 +119,7 @@ public sealed class ReportFormatTests : IDisposable
         {
             "bsod-in-game" => BsodInGame(),
             "app-crash" => AppCrash(),
+            "game-gpu-crash" => GameGpuCrash(),
             _ => throw new ArgumentException(name),
         };
         return ReportDocumentBuilder.Build(report, context, ExampleOptions);
@@ -126,7 +153,7 @@ public sealed class ReportFormatTests : IDisposable
     public void BsodReportHasEverySectionInOrder()
     {
         var doc = Example("bsod-in-game");
-        Assert.Equal("2.0", doc.SchemaVersion);
+        Assert.Equal("2.1", doc.SchemaVersion);
         Assert.Equal("bsod", doc.Incident.Type);
         Assert.Equal("20261213-200159_bsod", doc.ReportId);
         Assert.True(doc.Incident.SystemRebooted);
@@ -147,7 +174,7 @@ public sealed class ReportFormatTests : IDisposable
             "## Crash dumps", "## Alerts", "## Game session", "## Last stress test", "## System snapshot", "## History", "## Data gaps", "## For the AI",
         }, headings);
         Assert.StartsWith("# 50cal incident report: bsod", md);
-        Assert.Contains("<!-- 50cal-report incident v2.0 | id 20261213-200159_bsod |", md);
+        Assert.Contains("<!-- 50cal-report incident v2.1 | id 20261213-200159_bsod |", md);
         Assert.Contains("| T-600s | alert |", md);
         Assert.Contains("Reply in Russian.", md);
     }

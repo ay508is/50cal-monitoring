@@ -89,19 +89,20 @@ public sealed class SessionAccumulator
         // Throttling evidence: the clock while hot vs while clearly below the limit. Only while the game renders.
         if (!frozen)
         {
-            if (hw.CpuTemp is { } c && hw.CpuClockMhz is { } cf)
+            // Hot seconds count even when the clock is unknown (some CPUs report no usable clock); clocks only feed the comparison.
+            if (hw.CpuTemp is { } c)
             {
-                if (c >= _o.CpuHotC) { _cpuHot++; _cpuClockHot.Add(cf); }
-                else
+                if (c >= _o.CpuHotC) { _cpuHot++; if (hw.CpuClockMhz is { } cf) _cpuClockHot.Add(cf); }
+                else if (hw.CpuClockMhz is { } cf)
                 {
                     _cpuClockWarm.Add(cf);
                     if (c < _o.CpuHotC - 10) _cpuClockCool.Add(cf);
                 }
             }
-            if (hw.GpuTemp is { } gpt && hw.GpuClockMhz is { } gf)
+            if (hw.GpuTemp is { } gpt)
             {
-                if (gpt >= _o.GpuHotC) { _gpuHot++; _gpuClockHot.Add(gf); }
-                else
+                if (gpt >= _o.GpuHotC) { _gpuHot++; if (hw.GpuClockMhz is { } gf) _gpuClockHot.Add(gf); }
+                else if (hw.GpuClockMhz is { } gf)
                 {
                     _gpuClockWarm.Add(gf);
                     if (gpt < _o.GpuHotC - 10) _gpuClockCool.Add(gf);
