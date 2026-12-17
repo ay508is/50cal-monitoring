@@ -199,6 +199,7 @@ public static partial class ReportDocumentBuilder
                 FreezeSeconds = gs.FreezeSeconds,
                 Findings = gs.Findings.Select(f => f with { Text = clean.Text(f.Text) }).ToList(),
                 Report = clean.Text(gs.Path),
+                Graphics = gs.Graphics is { } gg ? gg with { ConfigFile = gg.ConfigFile is { } cf ? clean.Text(cf) : null } : null,
             }
             : null;
 

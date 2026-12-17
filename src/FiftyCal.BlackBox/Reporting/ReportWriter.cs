@@ -271,6 +271,7 @@ public static class ReportWriter
             foreach (var f in gs.Findings) sb.AppendLine($"- Finding [{f.Level}] {f.Code}: {f.Text}");
             if (gs.Report is not null) sb.AppendLine($"- Full session report: `{gs.Report}`");
             sb.AppendLine();
+            if (gs.Graphics is { } graphics) FiftyCal.Core.Games.GameGraphicsMarkdown.Append(sb, graphics, "### Graphics settings at session start");
         }
 
         // ---------- Stress test ----------

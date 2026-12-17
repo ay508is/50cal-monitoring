@@ -37,6 +37,7 @@ public sealed partial class MainWindow : Window
         DataContext = vm;
         vm.CopyToClipboard = text => Clipboard?.SetTextAsync(text) ?? Task.CompletedTask;
         vm.Sessions.CopyToClipboard = vm.CopyToClipboard;
+        vm.Games.CopyToClipboard = vm.CopyToClipboard;
         vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(MainViewModel.Toast) && vm.Toast is not null)

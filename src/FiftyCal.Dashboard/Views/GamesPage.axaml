@@ -1,0 +1,188 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:l="using:FiftyCal.Dashboard"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FiftyCal.Dashboard.Controls"
+             xmlns:local="using:FiftyCal.Dashboard"
+             x:Class="FiftyCal.Dashboard.Views.GamesPage">
+  <!-- DataContext = GamesViewModel. Слева установленные игры, справа: настройки из конфига игры и профиль драйвера NVIDIA. -->
+  <StackPanel Spacing="16">
+    <Border Classes="card">
+      <DockPanel>
+        <c:StrokeIcon DockPanel.Dock="Left" Data="{StaticResource Icon.Sliders}" Width="28" Height="28" Foreground="{StaticResource AccentBrush}" Margin="0,0,14,0" VerticalAlignment="Center" />
+        <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center" Margin="16,0,0,0">
+          <TextBox Text="{Binding Filter}" Watermark="{l:T 'Поиск игры'}" Width="200" />
+          <Button Classes="secondary" Command="{Binding ScanCommand}" IsEnabled="{Binding !IsScanning}">
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <c:StrokeIcon Data="{StaticResource Icon.Refresh}" Width="16" Height="16" Foreground="{StaticResource TextBrush}" />
+              <TextBlock Text="{l:T 'Найти игры'}" />
+            </StackPanel>
+          </Button>
+        </StackPanel>
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <TextBlock Classes="cardTitle" Text="{l:T 'Игры и настройки графики'}" />
+          <TextBlock Classes="dim" TextWrapping="Wrap"
+                     Text="{l:T 'Игры из Steam, Epic, GOG, Ubisoft, EA, Battle.net, HoYoPlay и Xbox. Настройки графики из файлов игры только читаются; меняется только профиль драйвера NVIDIA через официальный API, как в NVIDIA App, поэтому файлы игры и анти-читы не затрагиваются. Любое изменение можно откатить.'}" />
+          <TextBlock FontSize="12" Text="{Binding Status}" Foreground="{StaticResource AccentBrush}" IsVisible="{Binding Status, Converter={x:Static local:Converters.NotEmpty}}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Border Classes="card" IsVisible="{Binding HasNoGames}" Padding="24">
+      <StackPanel Spacing="8" HorizontalAlignment="Center">
+        <c:StrokeIcon Data="{StaticResource Icon.Gamepad}" Width="36" Height="36" Foreground="{StaticResource TextDimBrush}" HorizontalAlignment="Center" />
+        <TextBlock Text="{l:T 'Игры не найдены'}" FontSize="16" FontWeight="SemiBold" HorizontalAlignment="Center" />
+        <TextBlock Classes="dim" HorizontalAlignment="Center" TextAlignment="Center" TextWrapping="Wrap"
+                   Text="{l:T 'Нажмите «Найти игры». Ищем по данным лаунчеров и записям Windows об установленных программах.'}" />
+      </StackPanel>
+    </Border>
+
+    <Grid ColumnDefinitions="320,16,*" IsVisible="{Binding HasGames}">
+      <ListBox Grid.Column="0" ItemsSource="{Binding Items}" SelectedItem="{Binding Selected}" Background="Transparent" VerticalAlignment="Top">
+        <ListBox.Styles>
+          <Style Selector="ListBoxItem">
+            <Setter Property="Padding" Value="0" />
+            <Setter Property="Margin" Value="0,0,0,8" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+          </Style>
+          <Style Selector="ListBoxItem:selected /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+          </Style>
+          <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter#PART_ContentPresenter">
+            <Setter Property="Background" Value="Transparent" />
+          </Style>
+          <Style Selector="ListBoxItem:selected Border.gameCard">
+            <Setter Property="BorderBrush" Value="{StaticResource AccentBrush}" />
+          </Style>
+        </ListBox.Styles>
+        <ListBox.ItemTemplate>
+          <DataTemplate>
+            <Border Classes="card gameCard" Padding="14,10">
+              <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto">
+                <TextBlock Text="{Binding Name}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                <TextBlock Grid.Column="1" Text="{Binding FpsText}" FontSize="13" FontWeight="SemiBold" Foreground="{StaticResource AccentBrush}" Margin="8,0,0,0" />
+                <TextBlock Grid.Row="1" Grid.ColumnSpan="2" Classes="dim" Margin="0,3,0,0" Text="{Binding Subtitle}" TextTrimming="CharacterEllipsis" />
+              </Grid>
+            </Border>
+          </DataTemplate>
+        </ListBox.ItemTemplate>
+      </ListBox>
+
+      <StackPanel Grid.Column="2" Spacing="16" IsVisible="{Binding HasSelection}">
+        <Border Classes="card">
+          <DockPanel>
+            <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+              <Button Classes="primary" Command="{Binding CopyCommand}" Content="{l:T 'Скопировать для ИИ'}" />
+              <Button Classes="ghost" Command="{Binding OpenFolderCommand}" ToolTip.Tip="{l:T 'Папка игры'}">
+                <c:StrokeIcon Data="{StaticResource Icon.Folder}" Width="16" Height="16" />
+              </Button>
+            </StackPanel>
+            <StackPanel Spacing="4">
+              <TextBlock Text="{Binding Title}" FontSize="18" FontWeight="SemiBold" TextWrapping="Wrap" />
+              <TextBlock Classes="dim" Text="{Binding Details}" TextWrapping="Wrap" />
+              <TextBlock Classes="dim" FontSize="11.5" Text="{Binding InstallDir}" TextTrimming="CharacterEllipsis" />
+              <TextBlock FontSize="12.5" Text="{Binding LastRunText}" IsVisible="{Binding HasLastRun}" Foreground="{StaticResource AccentBrush}" />
+              <TextBlock FontSize="12.5" Text="{Binding GameRunningWarning}" Foreground="#FFB020" TextWrapping="Wrap"
+                         IsVisible="{Binding GameRunningWarning, Converter={x:Static local:Converters.NotEmpty}}" />
+            </StackPanel>
+          </DockPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="10">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Classes="secondary" Command="{Binding OpenConfigCommand}" IsVisible="{Binding HasConfigFile}" Content="{l:T 'Показать файл'}" />
+              <TextBlock Classes="cardTitle" Text="{l:T 'Настройки в самой игре'}" VerticalAlignment="Center" />
+            </DockPanel>
+            <TextBlock Classes="dim" Text="{Binding ConfigNote}" TextWrapping="Wrap" IsVisible="{Binding ConfigNote, Converter={x:Static local:Converters.NotEmpty}}" />
+            <ItemsControl ItemsSource="{Binding SettingRows}" IsVisible="{Binding HasSettings}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="*,*" Margin="0,2">
+                    <TextBlock Text="{Binding Name}" FontSize="13" Foreground="{StaticResource TextDimBrush}" TextTrimming="CharacterEllipsis" />
+                    <TextBlock Grid.Column="1" Text="{Binding Value}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                <ComboBox ItemsSource="{Binding StyleOptions}" SelectedIndex="{Binding StyleIndex}" MinWidth="250" />
+                <ComboBox ItemsSource="{Binding TargetOptions}" SelectedItem="{Binding TargetFps}" MinWidth="80" ToolTip.Tip="{l:T 'Цель, FPS'}" />
+              </StackPanel>
+              <StackPanel Spacing="3">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <c:StrokeIcon Data="{StaticResource Icon.Activity}" Width="18" Height="18" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
+                  <TextBlock Classes="cardTitle" Text="{l:T 'Советчик по логам сессий'}" />
+                </StackPanel>
+                <TextBlock Classes="dim" Text="{l:T 'Что ограничивает FPS именно в этой игре на этом ПК и какую настройку поменять. Цель FPS — справа.'}" TextWrapping="Wrap" />
+              </StackPanel>
+            </DockPanel>
+            <TextBlock Classes="dim" Text="{Binding AdvisorEmptyText}" TextWrapping="Wrap" IsVisible="{Binding HasNoVerdict}" />
+            <TextBlock FontSize="13" Text="{Binding AdvisorSummary}" TextWrapping="Wrap" IsVisible="{Binding HasVerdict}" />
+            <ItemsControl ItemsSource="{Binding AdviceRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="150,*" Margin="0,0,0,10">
+                    <TextBlock Text="{Binding AreaText}" Foreground="{Binding AreaBrush}" FontSize="12" Margin="0,2,10,0" TextWrapping="Wrap" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding ChangeText}" FontSize="12" Foreground="{StaticResource AccentBrush}" IsVisible="{Binding HasChange}" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <TextBlock Classes="dim" FontSize="12" Text="{Binding Why}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Classes="secondary" HorizontalAlignment="Left" Command="{Binding PrepareDriverAdviceCommand}" IsVisible="{Binding HasDriverAdvice}"
+                    Content="{l:T 'Подставить советы для драйвера'}" ToolTip.Tip="{l:T 'Выберет значения в профиле драйвера ниже; сохранятся они только после «Применить»'}" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" IsVisible="{Binding DriverAvailable}">
+                <Button Classes="ghost" Command="{Binding ResetChoicesCommand}" IsVisible="{Binding HasPendingChanges}" Content="{l:T 'Отменить выбор'}" />
+                <Button Classes="secondary" Command="{Binding RollbackCommand}" IsEnabled="{Binding CanRollback}" Content="{l:T 'Откатить'}"
+                        ToolTip.Tip="{l:T 'Вернуть все настройки драйвера этой игры, которые менял 50cal, как было'}" />
+                <Button Classes="primary" Command="{Binding ApplyCommand}" IsEnabled="{Binding HasPendingChanges}" Content="{l:T 'Применить'}" />
+              </StackPanel>
+              <StackPanel Spacing="3">
+                <TextBlock Classes="cardTitle" Text="{l:T 'Профиль драйвера NVIDIA'}" />
+                <TextBlock Classes="dim" Text="{Binding DriverProfileText}" TextWrapping="Wrap" />
+                <TextBlock Classes="dim" FontSize="11.5" Text="{Binding LastChangeText}" IsVisible="{Binding CanRollback}" />
+              </StackPanel>
+            </DockPanel>
+            <TextBlock Text="{Binding DriverStatus}" FontSize="13" Foreground="#FFB020" TextWrapping="Wrap"
+                       IsVisible="{Binding DriverStatus, Converter={x:Static local:Converters.NotEmpty}}" />
+            <ItemsControl ItemsSource="{Binding DriverRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="*,300,120" Margin="0,0,0,12">
+                    <StackPanel Spacing="2" Margin="0,0,12,0">
+                      <StackPanel Orientation="Horizontal" Spacing="8">
+                        <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" />
+                        <Border IsVisible="{Binding Hidden}" CornerRadius="4" Padding="6,1" Background="#2A2F36" VerticalAlignment="Center">
+                          <TextBlock Text="{l:T 'скрытая'}" FontSize="11" Foreground="{StaticResource AccentBrush}" />
+                        </Border>
+                      </StackPanel>
+                      <TextBlock Classes="dim" FontSize="12" Text="{Binding Hint}" TextWrapping="Wrap" />
+                    </StackPanel>
+                    <ComboBox Grid.Column="1" ItemsSource="{Binding Options}" SelectedItem="{Binding Selected}" HorizontalAlignment="Stretch" VerticalAlignment="Top" />
+                    <TextBlock Grid.Column="2" Text="{Binding SourceText}" Foreground="{Binding SourceBrush}" FontSize="12" Margin="10,7,0,0" TextWrapping="Wrap" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+      </StackPanel>
+    </Grid>
+  </StackPanel>
+</UserControl>

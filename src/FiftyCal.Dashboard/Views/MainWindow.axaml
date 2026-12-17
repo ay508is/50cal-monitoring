@@ -141,6 +141,9 @@
             <Panel IsVisible="{Binding IsSessionsPage}">
               <v:SessionsPage DataContext="{Binding Sessions}" />
             </Panel>
+            <Panel IsVisible="{Binding IsGamesPage}">
+              <v:GamesPage DataContext="{Binding Games}" />
+            </Panel>
             <v:StressPage IsVisible="{Binding IsStressPage}" />
             <v:ReportsPage IsVisible="{Binding IsReportsPage}" />
             <v:SettingsPage IsVisible="{Binding IsSettingsPage}" />

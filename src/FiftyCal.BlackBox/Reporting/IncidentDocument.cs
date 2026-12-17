@@ -201,6 +201,8 @@ public sealed record GameSessionRef
     public IReadOnlyList<FindingRef> Findings { get; init; } = [];
     /// <summary>Path of the session's own report (privacy-cleaned).</summary>
     public string? Report { get; init; }
+    /// <summary>Game config and NVIDIA driver profile when the session started (null for old sessions).</summary>
+    public FiftyCal.Core.Games.GameGraphics? Graphics { get; init; }
 }
 
 /// <summary>The latest stress test before T0 (stress reports), so the AI knows whether the hardware passed a load test.</summary>

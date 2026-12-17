@@ -36,6 +36,12 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
     public event Action<GameSession, string>? SessionSaved;
 
     public string? DataDirectory => _store?.Root;
+
+    /// <summary>
+    /// Reads the game's graphics settings (config + driver profile) by process name, e.g. "Cyberpunk2077.exe".
+    /// Called once per session on a thread-pool thread; may return null. Set by the agent.
+    /// </summary>
+    public Func<string, FiftyCal.Core.Games.GameGraphics?>? GraphicsProvider { get; set; }
     public GameSession? Current { get { lock (_lock) return _active is null ? null : Finish(_active, EndReasons.InProgress, save: false); } }
 
     /// <summary>Picks a writable folder and turns checkpoints left by a crash into "interrupted" reports.</summary>
@@ -144,6 +150,7 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
             if (_frames.TryGetValue(start.Game, out var e) && t - e.Last > _o.EndAfter) _frames.Remove(start.Game);
             _active.AddTick(t, start, LiveSnapshotBuilder.Build(sample, null));
             _log.LogInformation("Game sessions: {Game} started", start.Game);
+            CaptureGraphics(_active);
         }
 
         if (_active is { } run && t - _lastCheckpoint >= _o.CheckpointInterval)
@@ -190,6 +197,16 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
             s.Game, s.DurationSeconds / 60, s.Frames.AvgFps, s.Frames.Low1Fps, md);
         SessionSaved?.Invoke(s, md);
         return s;
+    }
+
+    private void CaptureGraphics(SessionAccumulator run)
+    {
+        if (GraphicsProvider is not { } provider) return;
+        _ = Task.Run(() =>
+        {
+            try { run.Graphics = provider(run.Game); }
+            catch (Exception e) { _log.LogWarning("Game sessions: graphics settings of {Game} not read: {Error}", run.Game, e.Message); }
+        });
     }
 
     private void Trim(DateTimeOffset now)

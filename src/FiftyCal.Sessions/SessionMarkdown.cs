@@ -36,6 +36,8 @@ public static class SessionMarkdown
         foreach (var x in s.Findings) sb.AppendLine($"- **{x.Severity}** `{x.Code}`: {x.Text}");
         sb.AppendLine();
 
+        FiftyCal.Core.Games.GameGraphicsMarkdown.Append(sb, s.Graphics);
+
         sb.AppendLine("## Frames");
         sb.AppendLine("| Metric | Value |");
         sb.AppendLine("|---|---|");
@@ -111,6 +113,7 @@ public static class SessionMarkdown
         sb.AppendLine("- 1% / 0.1% low use the percentile method (1000 / 99th or 99.9th percentile frame time), like CapFrameX and FrameView.");
         sb.AppendLine("- CPU load is the total over all cores: a game limited by one thread can show 30–50% here.");
         sb.AppendLine("- If the session ended unexpectedly, a 50cal crash report for the same time explains why.");
+        sb.AppendLine("- Graphics settings are what the game's config file and the NVIDIA driver profile said when the session started; settings changed in the game's menu during play are not included.");
         sb.AppendLine("- Please answer with: what limited performance, the likely cause of stutters/freezes, and concrete steps in order of impact.");
         return sb.ToString();
     }

@@ -106,6 +106,13 @@ Warnings the monitor showed to the user before the incident (thresholds are conf
 - Finding [warning] gpu-hot: GPU above 85 °C for 9 minutes.
 - Full session report: `C:\ProgramData\FiftyCal\sessions\Cyberpunk2077\20261213-191512_Cyberpunk2077.json`
 
+### Graphics settings at session start
+- **NVIDIA driver profile:** Cyberpunk 2077
+- **Driver settings changed by 50cal:** 2026-12-12 20:01 UTC (can be rolled back in Bullet Monitor → Games)
+- Driver: Max frame rate = 141 FPS (game profile, set by 50cal)
+- Driver: DLSS Super Resolution preset override = Latest (game profile, set by 50cal)
+- Note: Reading REDengine configs is not supported yet
+
 ## Last stress test
 - 2026-12-10 18:01 (3.1 days before T0), test quick: **StableWithWarnings** (Stable with warnings), stop reason Completed
 - Finding [warning] gpu-throttle: GPU clock dropped 12% at 87 °C: thermal throttling.

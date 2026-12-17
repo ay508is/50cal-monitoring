@@ -450,7 +450,25 @@
         "text": "GPU above 85 °C for 9 minutes."
       }
     ],
-    "report": "C:\\ProgramData\\FiftyCal\\sessions\\Cyberpunk2077\\20261213-191512_Cyberpunk2077.json"
+    "report": "C:\\ProgramData\\FiftyCal\\sessions\\Cyberpunk2077\\20261213-191512_Cyberpunk2077.json",
+    "graphics": {
+      "settings": [],
+      "driver_profile": "Cyberpunk 2077",
+      "driver_settings": [
+        {
+          "name": "Max frame rate",
+          "value": "141 FPS (game profile, set by 50cal)"
+        },
+        {
+          "name": "DLSS Super Resolution preset override",
+          "value": "Latest (game profile, set by 50cal)"
+        }
+      ],
+      "tuned_at": "2026-12-12T20:01:59+00:00",
+      "notes": [
+        "Reading REDengine configs is not supported yet"
+      ]
+    }
   },
   "last_stress_test": {
     "started_at": "2026-12-10T18:01:59+00:00",
