@@ -53,6 +53,9 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IFrameDet
     /// <summary>Per-program activity (CPU, GPU, disk, memory, page faults) for hitch causes and the background list. Set by the agent.</summary>
     public FiftyCal.Core.Processes.IProcessActivitySource? Processes { get; set; }
 
+    /// <summary>Pings and traffic per program while a game runs. Set by the agent.</summary>
+    public FiftyCal.Core.Network.INetworkQualitySource? Network { get; set; }
+
     public GameSession? Current { get { lock (_lock) return _active is null ? null : Finish(_active, EndReasons.InProgress, save: false); } }
 
     /// <summary>Picks a writable folder and turns checkpoints left by a crash into "interrupted" reports.</summary>
@@ -152,7 +155,7 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IFrameDet
     {
         var t = sample.Timestamp.ToUniversalTime();
         var games = ReadGames(sample.Readings);
-        var ctx = new TickContext(TickContext.MaxThread(sample.Readings), Processes?.Latest);
+        var ctx = new TickContext(TickContext.MaxThread(sample.Readings), Processes?.Latest) { Network = Network?.Latest };
 
         if (_active is { } a)
         {

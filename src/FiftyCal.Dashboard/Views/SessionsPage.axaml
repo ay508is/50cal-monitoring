@@ -119,6 +119,9 @@
         <Border Classes="card" Padding="14,10" IsVisible="{Binding HasPacing}">
           <TextBlock FontSize="12.5" Text="{Binding PacingText}" TextWrapping="Wrap" />
         </Border>
+        <Border Classes="card" Padding="14,10" IsVisible="{Binding HasNetwork}">
+          <TextBlock FontSize="12.5" Text="{Binding NetworkText}" TextWrapping="Wrap" />
+        </Border>
 
         <Border Classes="card" Height="230">
           <Grid RowDefinitions="Auto,*">

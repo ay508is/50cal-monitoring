@@ -76,6 +76,13 @@ builder.Services.AddSingleton<FiftyCal.Core.Processes.ProcessActivityMonitor>();
 builder.Services.AddSingleton<FiftyCal.Core.Processes.IProcessActivitySource>(sp => sp.GetRequiredService<FiftyCal.Core.Processes.ProcessActivityMonitor>());
 builder.Services.AddSingleton<IReadingContributor>(sp => sp.GetRequiredService<FiftyCal.Core.Processes.ProcessActivityMonitor>());
 
+// Сеть во время игры: пинг до роутера, провайдера и сервера игры, трафик по программам (ETW).
+builder.Services.Configure<FiftyCal.Core.Network.NetworkOptions>(builder.Configuration.GetSection(FiftyCal.Core.Network.NetworkOptions.SectionName));
+builder.Services.AddSingleton<NetworkQualityService>();
+builder.Services.AddSingleton<FiftyCal.Core.Network.INetworkQualitySource>(sp => sp.GetRequiredService<NetworkQualityService>());
+builder.Services.AddSingleton<IReadingContributor>(sp => sp.GetRequiredService<NetworkQualityService>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<NetworkQualityService>());
+
 // Что изменилось в системе (сборка Windows, драйвер GPU, BIOS, план питания, мониторы): история для отчётов о сбоях и сессий.
 builder.Services.AddSingleton<InventoryService>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<InventoryService>());
@@ -98,6 +105,7 @@ builder.Services.AddSingleton(sp => new GameSessionRecorder(
 {
     GraphicsProvider = sp.GetRequiredService<GameTuningService>().ReadGraphics,
     Processes = sp.GetRequiredService<FiftyCal.Core.Processes.IProcessActivitySource>(),
+    Network = sp.GetRequiredService<FiftyCal.Core.Network.INetworkQualitySource>(),
     InventoryProvider = sp.GetRequiredService<InventoryService>().ReadNow,
     GameVersionProvider = InventoryService.GameVersion,
 });

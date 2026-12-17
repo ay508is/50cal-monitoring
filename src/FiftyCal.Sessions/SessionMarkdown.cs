@@ -56,6 +56,7 @@ public static class SessionMarkdown
         AppendPacing(sb, s);
         AppendHitches(sb, s);
         AppendProcesses(sb, s);
+        AppendNetwork(sb, s);
 
         sb.AppendLine("## Hardware during the session");
         sb.AppendLine("| Sensor | Min | Avg | Max |");
@@ -166,6 +167,30 @@ public static class SessionMarkdown
         sb.AppendLine($"- Limited by: GPU {P(p.GpuLimitedShare)}, CPU {P(p.CpuLimitedShare)}, other (cap, V-Sync, waits) {P(p.OtherLimitedShare)} of frames");
         sb.AppendLine($"- Latency to screen: avg {N(p.AvgLatencyMs)} ms, 95th percentile {N(p.P95LatencyMs)} ms");
         sb.AppendLine($"- Pacing error > {N(FramePacingAccumulator.PacingErrorMs)} ms: {P(p.PacingErrorShare)} of frames; frames faster than the refresh: {P(p.AboveRefreshShare)}");
+        sb.AppendLine();
+    }
+
+    private static void AppendNetwork(StringBuilder sb, GameSession s)
+    {
+        if (s.Network is not { } n) return;
+        sb.AppendLine("## Network");
+        sb.AppendLine($"- Connection: {n.Connection ?? "unknown"}; game server: {n.GameServer ?? "not detected"}; game traffic avg {N(n.GameDownKbps)} kbit/s down, {N(n.GameUpKbps)} kbit/s up; measured {n.Seconds} s");
+        if (n.Pings.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("| Target | Address | Avg / p95 / max, ms | Jitter, ms | Loss | Loss bursts (3+) | Spikes (+50 ms) |");
+            sb.AppendLine("|---|---|---|---|---|---|---|");
+            foreach (var p in n.Pings)
+                sb.AppendLine($"| {p.Kind} | {p.Address} | {N(p.AvgMs, 1)} / {N(p.P95Ms, 1)} / {N(p.MaxMs)} | {N(p.JitterMs, 1)} | {N(p.LossPercent, 1)}% ({p.Lost}/{p.Sent}) | {p.LossBursts} | {p.Spikes} |");
+        }
+        if (n.Others.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("| Other program | Down avg / max, Mbit/s | Up avg / max, Mbit/s | Seconds > 1 Mbit/s |");
+            sb.AppendLine("|---|---|---|---|");
+            foreach (var o in n.Others)
+                sb.AppendLine($"| {o.Name} | {N(o.AvgDownMbps, 2)} / {N(o.MaxDownMbps, 1)} | {N(o.AvgUpMbps, 2)} / {N(o.MaxUpMbps, 1)} | {o.BusySeconds} |");
+        }
         sb.AppendLine();
     }
 

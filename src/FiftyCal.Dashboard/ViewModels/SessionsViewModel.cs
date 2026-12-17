@@ -170,6 +170,8 @@ public sealed class SessionsViewModel : ObservableObject
     /// <summary>Frame budget and display line (CPU vs GPU per frame, V-Sync, latency, pacing); empty without PresentMon detail.</summary>
     public string PacingText { get; private set; } = "";
     public bool HasPacing => PacingText.Length > 0;
+    public string NetworkText { get; private set; } = "";
+    public bool HasNetwork => NetworkText.Length > 0;
     public IBrush EndBrush { get; private set; } = Palette.TextDimBrush;
     public string ComparisonNote { get; private set; } = "";
     public IReadOnlyList<SessionTile> Tiles { get; private set; } = [];
@@ -261,8 +263,9 @@ public sealed class SessionsViewModel : ObservableObject
 
         BuildRunHistory(s);
         PacingText = Pacing(s);
+        NetworkText = Network(s);
 
-        foreach (var name in new[] { nameof(RunHistory), nameof(RunChanges), nameof(HasRunHistory), nameof(HasRunChanges), nameof(Title), nameof(Subtitle), nameof(EndText), nameof(EndBrush), nameof(PacingText), nameof(HasPacing), nameof(Tiles), nameof(Findings),
+        foreach (var name in new[] { nameof(RunHistory), nameof(RunChanges), nameof(HasRunHistory), nameof(HasRunChanges), nameof(Title), nameof(Subtitle), nameof(EndText), nameof(EndBrush), nameof(PacingText), nameof(HasPacing), nameof(NetworkText), nameof(HasNetwork), nameof(Tiles), nameof(Findings),
                      nameof(ComparisonNote), nameof(Comparison), nameof(HasComparison), nameof(FpsSeries), nameof(TempSeries), nameof(ClockSeries),
                      nameof(ChartSeconds), nameof(HasSelection) })
             OnPropertyChanged(name);
@@ -285,6 +288,20 @@ public sealed class SessionsViewModel : ObservableObject
             parts.Add(L.F("экран {0} Гц, V-Sync {1}", hz, p.VSyncShare is >= 0.5 ? L.T("вкл.") : p.VSyncShare is null ? "—" : L.T("выкл.")));
         if (p.AvgLatencyMs is { } lat) parts.Add(L.F("задержка до экрана {0:0} мс", lat));
         if (p.PacingErrorShare is { } pe) parts.Add(L.F("неровных кадров {0}", Pct(pe)));
+        return string.Join(" · ", parts);
+    }
+
+    private static string Network(GameSession s)
+    {
+        if (s.Network is not { } n) return "";
+        var parts = new List<string> { n.Connection switch { "wifi" => L.T("Сеть: Wi-Fi"), "ethernet" => L.T("Сеть: кабель"), _ => L.T("Сеть") } };
+        foreach (var p in n.Pings)
+        {
+            var name = p.Kind switch { FiftyCal.Core.Network.PingTargets.Gateway => L.T("роутер"), FiftyCal.Core.Network.PingTargets.Isp => L.T("провайдер"), _ => L.T("сервер игры") };
+            parts.Add(L.F("{0} {1:0} мс (джиттер {2:0.#}, потери {3:0.#}%)", name, p.AvgMs, p.JitterMs, p.LossPercent));
+        }
+        if (n.Others.FirstOrDefault() is { } o && o.AvgDownMbps + o.AvgUpMbps >= 1)
+            parts.Add(L.F("канал грузил {0}: {1:0.#} Мбит/с", o.Name, o.AvgDownMbps + o.AvgUpMbps));
         return string.Join(" · ", parts);
     }
 

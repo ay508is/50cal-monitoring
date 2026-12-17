@@ -226,6 +226,7 @@ public static class SessionAnalyzer
 
         HitchFindings(s, Add);
         PacingFindings(s, Add);
+        NetworkFindings(s, Add);
 
         // Against previous runs
         if (s.Comparison is { } c)
@@ -300,6 +301,50 @@ public static class SessionAnalyzer
     };
 
     /// <summary>Frame budget (CPU vs GPU), FPS above the refresh rate, V-Sync judder, latency and uneven pacing.</summary>
+    /// <summary>
+    /// Where the network breaks: router (Wi-Fi/cable) vs the provider vs the game server, by comparing loss and jitter
+    /// along the path. Plus programs that loaded the connection during the game.
+    /// </summary>
+    private static void NetworkFindings(GameSession s, Action<string, string, string, LocText> add)
+    {
+        if (s.Network is not { Seconds: >= 60 } n) return;
+        var gw = n.Ping(FiftyCal.Core.Network.PingTargets.Gateway);
+        var isp = n.Ping(FiftyCal.Core.Network.PingTargets.Isp);
+        var srv = n.Ping(FiftyCal.Core.Network.PingTargets.GameServer);
+        static bool Bad(FiftyCal.Core.Network.PingSummary? p, double loss, double jitter) =>
+            p is { Sent: >= 30 } && (p.LossPercent >= loss || p.JitterMs >= jitter || p.LossBursts >= 2);
+        var wifi = n.Connection == "wifi";
+
+        if (Bad(gw, 1, 10))
+            add("warning", "network-local",
+                $"The connection to the router itself is unstable: loss {N(gw!.LossPercent, 1)}%, jitter {N(gw.JitterMs, 1)} ms, ping up to {N(gw.MaxMs)} ms{(wifi ? " over Wi-Fi" : "")}. The problem is at home, not at the provider or the game: " +
+                (wifi ? "move closer to the router, use 5 GHz, or connect by cable." : "check the cable and the router (reboot, firmware)."),
+                LocText.Of(wifi
+                        ? "Нестабильна уже связь с роутером: потери {0}%, джиттер {1} мс, пинг до {2} мс по Wi-Fi. Проблема дома, а не у провайдера или игры: сядьте ближе к роутеру, включите 5 ГГц или подключите кабель."
+                        : "Нестабильна уже связь с роутером: потери {0}%, джиттер {1} мс, пинг до {2} мс. Проблема дома, а не у провайдера или игры: проверьте кабель и роутер (перезагрузка, прошивка).",
+                    N(gw.LossPercent, 1), N(gw.JitterMs, 1), N(gw.MaxMs)));
+        else if (gw is { Sent: >= 30 } && Bad(isp, 1, 15))
+            add("warning", "network-isp",
+                $"Home network is fine (router: loss {N(gw.LossPercent, 1)}%, jitter {N(gw.JitterMs, 1)} ms), but the provider's first node loses {N(isp!.LossPercent, 1)}% with jitter {N(isp.JitterMs, 1)} ms. The problem is on the provider's side: send them these numbers and the time of the game.",
+                LocText.Of("Домашняя сеть в порядке (роутер: потери {0}%, джиттер {1} мс), а первый узел провайдера теряет {2}% с джиттером {3} мс. Проблема у провайдера: отправьте ему эти цифры и время игры.",
+                    N(gw.LossPercent, 1), N(gw.JitterMs, 1), N(isp.LossPercent, 1), N(isp.JitterMs, 1)));
+        else if (srv is { Sent: >= 30 } && !Bad(gw, 1, 10) && !Bad(isp, 1, 15) && (srv.LossPercent >= 2 || srv.AvgMs >= 120))
+            add("info", "network-server",
+                $"Up to the provider everything is fine, but the game server ({n.GameServer}) answers with {N(srv.AvgMs)} ms on average and {N(srv.LossPercent, 1)}% loss. The server is far away or overloaded: pick a closer region in the game if it allows.",
+                LocText.Of("До провайдера всё в порядке, а сервер игры ({0}) отвечает в среднем за {1} мс с потерями {2}%. Сервер далеко или перегружен: если игра позволяет, выберите регион ближе.",
+                    n.GameServer, N(srv.AvgMs), N(srv.LossPercent, 1)));
+
+        var busy = n.Others.Where(o => o.AvgDownMbps >= 5 || o.AvgUpMbps >= 2 || o.BusySeconds >= n.Seconds / 3).Take(3).ToList();
+        if (busy.Count > 0)
+        {
+            var list = string.Join(", ", busy.Select(b => $"{b.Name} ({N(b.AvgDownMbps, 1)}↓/{N(b.AvgUpMbps, 1)}↑ Mbit/s, max {N(b.MaxDownMbps)})"));
+            var listLoc = string.Join(", ", busy.Select(b => $"{b.Name} ({N(b.AvgDownMbps, 1)}↓/{N(b.AvgUpMbps, 1)}↑, max {N(b.MaxDownMbps)})"));
+            add(Bad(gw, 1, 10) || Bad(isp, 1, 15) ? "warning" : "info", "network-busy",
+                $"Other programs used the connection during the game: {list}. Downloads and uploads (updates, torrents, cloud sync, streaming) raise ping and jitter; pause them while playing.",
+                LocText.Of("Во время игры сеть занимали другие программы (Мбит/с): {0}. Загрузки и отдача (обновления, торренты, облачная синхронизация, стримы) поднимают пинг и джиттер: ставьте их на паузу на время игры.", listLoc));
+        }
+    }
+
     private static void PacingFindings(GameSession s, Action<string, string, string, LocText> add)
     {
         if (s.FramePacing is not { } p) return;

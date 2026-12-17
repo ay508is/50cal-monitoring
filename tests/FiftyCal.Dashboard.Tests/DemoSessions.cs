@@ -21,6 +21,8 @@ internal static class DemoSessions
             Displays = [new("Built-in (DISPLAY1)", 2560, 1600, 165, true)],
         };
 
+        rec.Network = new DemoNetwork(() => now);
+
         void Play(string game, int minutes, double fps, double cpuBase, double cpuSwing, double clockAtHot, double vramMb, double gpuLoad = 95)
         {
             for (var i = 0; i < minutes * 60; i++)
@@ -72,6 +74,32 @@ internal static class DemoSessions
             Findings = [],
         };
         store.Save(SessionAnalyzer.Analyze(cut, store.LoadGame("eldenring.exe"), o));
+    }
+
+    /// <summary>Wi-Fi дома: роутер 3–20 мс с редкими провалами, провайдер +9 мс, сервер игры ~38 мс; Steam качает обновление.</summary>
+    private sealed class DemoNetwork(Func<DateTimeOffset> now) : FiftyCal.Core.Network.INetworkQualitySource
+    {
+        public FiftyCal.Core.Network.NetworkTick? Latest
+        {
+            get
+            {
+                var t = now();
+                var i = t.ToUnixTimeSeconds();
+                var lost = i % 97 is 0 or 1 or 2;
+                double? gw = lost ? null : 3 + i % 7 * 2.5;
+                return new FiftyCal.Core.Network.NetworkTick
+                {
+                    Seq = i, Time = t, Connection = "wifi", GameServer = "185.25.182.77",
+                    Pings =
+                    [
+                        new(FiftyCal.Core.Network.PingTargets.Gateway, "192.168.1.1", gw),
+                        new(FiftyCal.Core.Network.PingTargets.Isp, "93.184.x.x", gw + 9),
+                        new(FiftyCal.Core.Network.PingTargets.GameServer, "185.25.182.77", gw + 35),
+                    ],
+                    Traffic = [new("Cyberpunk2077.exe", 18, 6), new("steam.exe", i % 600 < 200 ? 3500 : 2, 20), new("Discord.exe", 4, 3)],
+                };
+            }
+        }
     }
 
     private static MetricSample Sample(DateTimeOffset t, string? game, float? fps, float cpuTemp, float cpuClock, float gpuTemp, float gpuLoad, float vramMb)

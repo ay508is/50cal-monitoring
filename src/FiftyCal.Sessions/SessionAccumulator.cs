@@ -10,6 +10,9 @@ public readonly record struct GameTick(string Game, double? Fps, double? Low1Fps
 /// <summary>Extra per-second data besides the dashboard snapshot: busiest CPU thread and per-program activity.</summary>
 public sealed record TickContext(double? MaxThreadLoad, ProcessActivitySnapshot? Processes)
 {
+    /// <summary>Pings and traffic per program this second (agent's network monitor), if any.</summary>
+    public FiftyCal.Core.Network.NetworkTick? Network { get; init; }
+
     /// <summary>Busiest CPU core/thread load from the LHM readings ("CPU Core #3", "CPU Core #3 Thread #1", "CPU Core Max").</summary>
     public static double? MaxThread(IReadOnlyList<SensorReading> readings)
     {
@@ -63,6 +66,7 @@ public sealed class SessionAccumulator
     public string Id => Start.UtcDateTime.ToString("yyyyMMdd-HHmmss") + "-" + SessionStore.SafeName(Game);
     public FrameHistogram Frames { get; } = new();
     public FramePacingAccumulator Pacing { get; } = new();
+    private NetworkAccumulator? _net;
     public string? CpuName { get; private set; }
     public string? GpuName { get; private set; }
     public int Ticks => _ticks;
@@ -153,6 +157,7 @@ public sealed class SessionAccumulator
     private void AddProcesses(DateTimeOffset t, GameTick g, LiveSnapshot hw, TickContext? ctx, bool frozen)
     {
         if (ctx?.MaxThreadLoad is { } th) Add("thread", (float)th);
+        if (ctx?.Network is { } net) (_net ??= new NetworkAccumulator(Game)).Add(net);
         var snap = ctx?.Processes;
         var game = snap?.Find(Game);
         if (snap is not null)
@@ -314,6 +319,7 @@ public sealed class SessionAccumulator
             Hitches = endReason == EndReasons.InProgress ? _hitches.Report() : _hitches.Build(),
             BackgroundProcesses = _procTicks == 0 ? null : BackgroundList(),
             GameProcess = GameProcessSummary(),
+            Network = _net?.Build(),
             FramePacing = Pacing.Build(Inventory?.Displays.FirstOrDefault(d => d.Primary)?.RefreshHz ?? Inventory?.Displays.FirstOrDefault()?.RefreshHz),
         };
     }
