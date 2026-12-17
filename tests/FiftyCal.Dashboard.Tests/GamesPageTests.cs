@@ -84,6 +84,10 @@ public sealed class GamesPageTests : IDisposable
         Assert.Contains(vm.AdviceRows, r => r.Advice.Setting == "Shadows" && r.Advice.Current == "3 (Epic)" && r.Advice.Suggested == "2 (High)");
         Assert.DoesNotContain(vm.AdviceRows, r => r.Advice.Setting == "Textures");
         Assert.True(vm.HasDriverAdvice);
+        var ab = Assert.Single(vm.ImpactRows);
+        Assert.Equal("Тени: 3 (Epic) → 1 (Medium)", ab.Changes);
+        Assert.Equal("FPS 50 → 59 (+16.3%)", ab.FpsText);
+        Assert.StartsWith("Замеров: 2.", vm.BenchmarkNote);
 
         vm.PrepareDriverAdviceCommand.Execute(null);
         Assert.Equal(2u, vm.DriverRows.Single(r => r.Def.Id == C.DlssSrMode).Selected!.Value);

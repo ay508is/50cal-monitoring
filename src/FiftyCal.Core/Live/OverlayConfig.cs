@@ -69,6 +69,9 @@ public sealed class OverlayConfig
     /// <summary>Горячая клавиша показать/скрыть, например "Ctrl+Shift+O", "Alt+F10".</summary>
     public string Hotkey { get; set; } = "Ctrl+Shift+O";
 
+    /// <summary>Горячая клавиша A/B-замера (60 с кадров игры с её настройками); пусто = выключена.</summary>
+    public string BenchmarkHotkey { get; set; } = "Ctrl+Shift+B";
+
     public OverlayLayoutMode Layout { get; set; } = OverlayLayoutMode.Block;
     public OverlayPosition Position { get; set; } = OverlayPosition.TopLeft;
 

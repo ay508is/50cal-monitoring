@@ -82,6 +82,28 @@ public static class OverlayLayout
     /// Строка предупреждения для оверлея: «⚠ CPU перегревается · 100 °C». В полноэкранной игре всплывающее
     /// уведомление Windows не видно, поэтому оверлей на несколько секунд ставит эту строку первой.
     /// </summary>
+    /// <summary>Строка замера: «Замер 23/60 с · 87 FPS», итог «Замер: 87 FPS, 1% low 61 · +8% к прошлому», ошибка.</summary>
+    public static OverlayRow BenchmarkRow(Benchmark.BenchmarkStatus st)
+    {
+        string N(double? v) => v is { } x ? x.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : "—";
+        return st.State switch
+        {
+            Benchmark.BenchmarkProtocol.Running => new("●", [new(L.F("Замер {0}/{1} с", N(st.ElapsedSeconds), N(st.DurationSeconds)), OverlaySeverity.Warn),
+                new(st.AvgFps is { } f ? $"{N(f)} FPS" : "…", OverlaySeverity.Normal)]),
+            Benchmark.BenchmarkProtocol.Done => new("✓", [new(L.F("Замер: {0} FPS, 1% low {1}", N(st.AvgFps), N(st.Low1Fps)), OverlaySeverity.Good),
+                .. st.AvgFpsChangePercent is { } c
+                    ? new[] { new OverlayCell(L.F("{0}% к прошлому замеру", (c > 0 ? "+" : "") + c.ToString("0.#", System.Globalization.CultureInfo.InvariantCulture)), c < -3 ? OverlaySeverity.Warn : OverlaySeverity.Dim) }
+                    : []]),
+            _ => new("!", [new(st.ErrorCode switch
+            {
+                "no-game" => L.T("Замер: игра не запущена"),
+                "too-short" => L.T("Замер слишком короткий: нужно хотя бы 10 с"),
+                "service-unavailable" => L.T("Замер: служба недоступна"),
+                _ => L.T("Замер не сохранён: ") + st.Error,
+            }, OverlaySeverity.Warn)]),
+        };
+    }
+
     public static OverlayRow AlertRow(Alerts.AlertNotice n)
     {
         var text = n.Title;

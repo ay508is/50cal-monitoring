@@ -103,6 +103,8 @@ builder.Services.AddSingleton(sp => new GameSessionRecorder(
 });
 builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<GameSessionRecorder>());
 builder.Services.AddHostedService<GameSessionService>();
+// A/B-замер по горячей клавише оверлея (Ctrl+Shift+B): 60 с кадров игры + её настройки → сравнение на странице «Игры».
+builder.Services.AddHostedService<BenchmarkService>();
 
 // Live-канал для оверлея (FiftyCal.Overlay): named pipe, пишет только когда оверлей подключён.
 builder.Services.AddSingleton<LiveFeedService>();

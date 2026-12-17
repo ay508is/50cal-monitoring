@@ -5,6 +5,7 @@ using System.Text;
 using System.Windows.Input;
 using Avalonia.Media;
 using FiftyCal.Core.Games;
+using FiftyCal.Core.Live;
 using FiftyCal.Core.Localization;
 using FiftyCal.Dashboard.Controls;
 using FiftyCal.Dashboard.Services;
@@ -53,6 +54,28 @@ public sealed class ConfigBackupRowViewModel(ConfigBackup backup, ICommand resto
     public string When => Backup.Time.ToLocalTime().ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
     public string Changes => string.Join("; ", Backup.Changes);
     public string RestoredText => Backup.RestoredAt is { } t ? L.F("возвращена {0:dd.MM HH:mm}", t.ToLocalTime()) : "";
+}
+
+/// <summary>Что дала смена настроек: замеры (одна сцена) или целые сессии (сцены разные).</summary>
+public sealed class ImpactRowViewModel(SettingImpact impact)
+{
+    public SettingImpact Impact { get; } = impact;
+    public string When => Impact.When.ToLocalTime().ToString("dd.MM HH:mm", CultureInfo.InvariantCulture);
+    public string SourceText => Impact.Source == "benchmark" ? L.T("замер") : L.F("сессии {0} → {1}", Impact.RunsBefore, Impact.RunsAfter);
+    public string Changes => Impact.Changes.Count == 0 ? L.T("те же настройки (повтор: так виден разброс)") : string.Join("; ", Impact.Changes.Select(Title));
+
+    /// <summary>"Shadows: 3 → 1" → «Тени: 3 → 1».</summary>
+    private static string Title(string change)
+    {
+        var i = change.IndexOf(": ", StringComparison.Ordinal);
+        return i > 0 ? GamesViewModel.SettingTitle(change[..i]) + change[i..] : change;
+    }
+    public string FpsText => L.F("FPS {0} → {1} ({2})", N(Impact.FpsBefore), N(Impact.FpsAfter), Pct(Impact.FpsChangePercent));
+    public string LowText => L.F("1% low {0} → {1} ({2})", N(Impact.LowBefore), N(Impact.LowAfter), Pct(Impact.LowChangePercent));
+    public IBrush FpsBrush => new SolidColorBrush(Impact.FpsChangePercent switch { >= 3 => Palette.Ok, <= -3 => Palette.Crit, _ => Palette.TextDim });
+
+    private static string N(double? v) => v is { } x ? x.ToString("0", CultureInfo.InvariantCulture) : "—";
+    private static string Pct(double? v) => v is { } x ? (x > 0 ? "+" : x < 0 ? "−" : "") + Math.Abs(x).ToString("0.#", CultureInfo.InvariantCulture) + "%" : "—";
 }
 
 /// <summary>Настройка из конфига игры (только чтение).</summary>
@@ -184,6 +207,11 @@ public sealed class GamesViewModel : ObservableObject
     public ObservableCollection<GameSettingRow> SettingRows { get; } = [];
     public ObservableCollection<AdviceRowViewModel> AdviceRows { get; } = [];
     public ObservableCollection<ConfigBackupRowViewModel> ConfigBackupRows { get; } = [];
+    public ObservableCollection<ImpactRowViewModel> ImpactRows { get; } = [];
+    public bool HasImpacts => ImpactRows.Count > 0;
+    private string _benchmarkNote = "";
+    /// <summary>Сколько замеров у игры и как сделать следующий.</summary>
+    public string BenchmarkNote { get => _benchmarkNote; private set => Set(ref _benchmarkNote, value); }
     public bool HasConfigBackups => ConfigBackupRows.Count > 0;
     public ObservableCollection<DriverSettingRowViewModel> DriverRows { get; } = [];
 
@@ -361,9 +389,27 @@ public sealed class GamesViewModel : ObservableObject
         _ => L.T("Не удалось записать файл настроек: ") + r.Error,
     };
 
+    private void LoadImpacts(GameItemViewModel item)
+    {
+        ImpactRows.Clear();
+        var benchmarks = item.Game.ExeName is { } exe ? BenchmarkRecorder.LoadAll(_sessions.Roots, exe) : [];
+        foreach (var i in SettingImpacts.FromBenchmarks(benchmarks).Take(10)) ImpactRows.Add(new ImpactRowViewModel(i));
+        foreach (var i in SettingImpacts.FromSessions(item.Sessions).Take(5)) ImpactRows.Add(new ImpactRowViewModel(i));
+        var hotkey = OverlayConfig.Load().BenchmarkHotkey;
+        BenchmarkNote = benchmarks.Count switch
+        {
+            0 => L.F("Замеров пока нет. В игре нажмите {0}: 60 секунд кадров с текущими настройками. Поменяйте одну настройку и повторите в том же месте — здесь появится разница.", hotkey),
+            1 => L.F("Один замер ({0:dd.MM HH:mm}): {1:0} FPS, 1% low {2:0}. Поменяйте настройку и нажмите {3} в том же месте игры.",
+                benchmarks[0].Start.ToLocalTime(), benchmarks[0].Frames.AvgFps ?? 0, benchmarks[0].Frames.Low1Fps ?? 0, hotkey),
+            _ => L.F("Замеров: {0}. Новый — {1} в игре.", benchmarks.Count, hotkey),
+        };
+        OnPropertyChanged(nameof(HasImpacts));
+    }
+
     private void LoadBackups()
     {
         ConfigBackupRows.Clear();
+        ImpactRows.Clear();
         if (_selected is { } item)
             foreach (var b in _backups.List(item.Game.Name))
                 ConfigBackupRows.Add(new ConfigBackupRowViewModel(b, new RelayCommand(() => RestoreBackup(b))));
@@ -472,6 +518,7 @@ public sealed class GamesViewModel : ObservableObject
             };
         RaiseDetails();
         LoadBackups();
+        LoadImpacts(item);
         Advise();
         await ReadDriverAsync(version);
     }

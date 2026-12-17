@@ -52,6 +52,7 @@ dotnet run --project src/FiftyCal.Overlay
 | `ShowLabels` | true | Подписи групп |
 | `Theme` | `Bullet` | `Bullet`, `Classic`, `Mono`, `Neon` или `Custom` (цвета из `CustomColors`, `#RRGGBB`) |
 | `Hotkey` | `Ctrl+Shift+O` | Показать/скрыть |
+| `BenchmarkHotkey` | `Ctrl+Shift+B` | A/B-замер FPS 60 с (см. docs/games.md); пусто = выключено |
 | `Margin` | 12 | Отступ от края, px при 100% |
 | `FontSize` | 10 | Размер шрифта, pt |
 | `BackgroundOpacity` | 0.55 | Подложка 0..1 |

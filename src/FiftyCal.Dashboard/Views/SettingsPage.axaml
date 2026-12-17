@@ -206,7 +206,7 @@
 
         <Grid ColumnDefinitions="*,24,*">
           <!-- Вид и положение -->
-          <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
+          <Grid ColumnDefinitions="180,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto">
             <TextBlock Text="{l:T 'Вид'}" VerticalAlignment="Center" FontSize="13" />
             <ComboBox Grid.Column="1" ItemsSource="{Binding Layouts}" SelectedIndex="{Binding LayoutIndex}" MinWidth="200" Margin="0,4" />
             <TextBlock Grid.Row="1" Text="{l:T 'Положение'}" VerticalAlignment="Center" FontSize="13" />
@@ -237,6 +237,9 @@
             </StackPanel>
             <TextBlock Grid.Row="8" Text="{l:T 'Горячая клавиша'}" VerticalAlignment="Center" FontSize="13" />
             <TextBox Grid.Row="8" Grid.Column="1" Text="{Binding Hotkey}" Width="200" HorizontalAlignment="Left" Margin="0,4" />
+            <TextBlock Grid.Row="9" Text="{l:T 'Замер FPS (A/B)'}" VerticalAlignment="Center" FontSize="13"
+                       ToolTip.Tip="{l:T 'В игре: 60 секунд кадров с текущими настройками. Поменяйте настройку, повторите в том же месте — сравнение на странице «Игры».'}" />
+            <TextBox Grid.Row="9" Grid.Column="1" Text="{Binding BenchmarkHotkey}" Width="200" HorizontalAlignment="Left" Margin="0,4" />
           </Grid>
 
           <!-- Метрики и порядок -->

@@ -167,6 +167,30 @@
         </Border>
 
         <Border Classes="card">
+          <StackPanel Spacing="10">
+            <TextBlock Classes="cardTitle" Text="{l:T 'Что дала смена настроек (A/B)'}" />
+            <TextBlock Classes="dim" Text="{Binding BenchmarkNote}" TextWrapping="Wrap" />
+            <ItemsControl ItemsSource="{Binding ImpactRows}" IsVisible="{Binding HasImpacts}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="110,*,230" Margin="0,0,0,8">
+                    <StackPanel Spacing="1">
+                      <TextBlock Text="{Binding When}" FontSize="12" />
+                      <TextBlock Text="{Binding SourceText}" FontSize="11" Foreground="{StaticResource TextDimBrush}" />
+                    </StackPanel>
+                    <TextBlock Grid.Column="1" Text="{Binding Changes}" FontSize="12.5" TextWrapping="Wrap" Margin="0,0,10,0" />
+                    <StackPanel Grid.Column="2" Spacing="1">
+                      <TextBlock Text="{Binding FpsText}" FontSize="12.5" FontWeight="SemiBold" Foreground="{Binding FpsBrush}" />
+                      <TextBlock Text="{Binding LowText}" FontSize="12" Foreground="{StaticResource TextDimBrush}" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
           <StackPanel Spacing="12">
             <DockPanel>
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" IsVisible="{Binding DriverAvailable}">

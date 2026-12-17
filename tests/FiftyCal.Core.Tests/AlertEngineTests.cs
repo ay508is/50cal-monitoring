@@ -191,4 +191,15 @@ public sealed class AlertEngineTests
         Assert.Equal("CPU перегревается · 100 °C", cell.Text);
         Assert.Equal(OverlaySeverity.Critical, cell.Severity);
     }
+
+    [Fact]
+    public void Overlay_benchmark_rows()
+    {
+        var running = OverlayLayout.BenchmarkRow(new FiftyCal.Core.Benchmark.BenchmarkStatus { State = "running", ElapsedSeconds = 23.4, DurationSeconds = 60, AvgFps = 87.2 });
+        Assert.Equal(["Замер 23/60 с", "87 FPS"], running.Cells.Select(c => c.Text));
+        var done = OverlayLayout.BenchmarkRow(new FiftyCal.Core.Benchmark.BenchmarkStatus { State = "done", AvgFps = 58, Low1Fps = 41, AvgFpsChangePercent = 16 });
+        Assert.Equal(["Замер: 58 FPS, 1% low 41", "+16% к прошлому замеру"], done.Cells.Select(c => c.Text));
+        Assert.Equal(OverlaySeverity.Good, done.Cells[0].Severity);
+        Assert.Equal("Замер: игра не запущена", OverlayLayout.BenchmarkRow(new FiftyCal.Core.Benchmark.BenchmarkStatus { State = "error", ErrorCode = "no-game" }).Cells[0].Text);
+    }
 }

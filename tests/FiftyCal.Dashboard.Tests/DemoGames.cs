@@ -94,6 +94,19 @@ internal static class DemoGames
                 new("Foliage", "2 (High)"), new("Anti-aliasing", "3 (Epic)"),
             ],
         };
+        // Два замера по Ctrl+Shift+B в одном месте: тени «Эпик» → «Средне».
+        var bench = Path.Combine(dir, "_benchmarks", "Stalker2-Win64-Shipping");
+        Directory.CreateDirectory(bench);
+        foreach (var (minutes, fps, low, shadows) in new[] { (-30, 50.4, 36.1, "3 (Epic)"), (-22, 58.6, 41.2, "1 (Medium)") })
+        {
+            var run = new BenchmarkRun
+            {
+                Id = $"bench{minutes}", Game = "Stalker2-Win64-Shipping.exe", Start = DemoData.Now.AddMinutes(minutes), DurationSeconds = 60,
+                Frames = new FrameSummary { Frames = (long)(fps * 60), AvgFps = fps, Low1Fps = low },
+                Graphics = graphics with { Settings = graphics.Settings.Select(x => x.Name == "Shadows" ? x with { Value = shadows } : x).ToList() },
+            };
+            File.WriteAllText(Path.Combine(bench, run.Id + ".json"), System.Text.Json.JsonSerializer.Serialize(run, GameSession.Json));
+        }
         var store = new SessionStore(dir);
         foreach (var (days, minutes, avg, low) in new[] { (7, 64, 51.0, 37.0), (6, 88, 49.0, 35.0) })
         {
