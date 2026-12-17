@@ -112,7 +112,7 @@ public sealed class GameTuningService(ILogger<GameTuningService> logger) : Backg
         return g;
     }
 
-    private static string? ExePath(string processName)
+    internal static string? ExePath(string processName)
     {
         try
         {

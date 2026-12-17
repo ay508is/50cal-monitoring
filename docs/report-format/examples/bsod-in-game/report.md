@@ -1,6 +1,6 @@
 # 50cal incident report: bsod — Blue screen (BSOD)
 
-<!-- 50cal-report incident v2.1 | id 20261213-200159_bsod | generated 2026-12-13T20:04:09+00:00 -->
+<!-- 50cal-report incident v2.2 | id 20261213-200159_bsod | generated 2026-12-13T20:04:09+00:00 -->
 
 ## Summary
 - **What happened:** Blue screen (BSOD) at 2026-12-13 20:01:59 +00:00. Most likely (guess, score 0.85): BSOD VIDEO_TDR_FAILURE was caused by nvlddmkm.sys (NVIDIA graphics driver).
@@ -123,6 +123,9 @@ Warnings the monitor showed to the user before the incident (thresholds are conf
 - GPU: RTX 4070
 - RAM: 31.3 GB
 - Monitor: 50cal-monitoring 0.2.0
+
+## Recent system changes (last 30 days, newest first)
+- 9 days before T0 (noticed 2026-12-04 20:01:59 +00:00): Windows: Windows 11 Home 24H2 build 26100.2454 → Windows 11 Home 24H2 build 26100.2605
 
 ## History
 - Earlier reports of type bsod in the last 30 days: 1, the latest 2026-12-07 20:01:59 +00:00

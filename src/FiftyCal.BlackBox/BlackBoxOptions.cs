@@ -85,6 +85,12 @@ public sealed class BlackBoxOptions
     /// <summary>Only stress tests this recent are mentioned.</summary>
     public TimeSpan StressLookBack { get; set; } = TimeSpan.FromDays(30);
 
+    /// <summary>Inventory history written by the agent (Windows build, GPU driver, BIOS, power plan changes). Empty = skip.</summary>
+    public string? InventoryDirectory { get; set; } = @"%ProgramData%\FiftyCal\inventory";
+
+    /// <summary>How far before the incident system changes are listed (recent_changes).</summary>
+    public TimeSpan ChangesLookBack { get; set; } = TimeSpan.FromDays(30);
+
     /// <summary>Language the AI is asked to answer in ("For the AI" block).</summary>
     public string AnswerLanguage { get; set; } = "Russian";
 

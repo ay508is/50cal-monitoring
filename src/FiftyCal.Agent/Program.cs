@@ -76,6 +76,10 @@ builder.Services.AddSingleton<FiftyCal.Core.Processes.ProcessActivityMonitor>();
 builder.Services.AddSingleton<FiftyCal.Core.Processes.IProcessActivitySource>(sp => sp.GetRequiredService<FiftyCal.Core.Processes.ProcessActivityMonitor>());
 builder.Services.AddSingleton<IReadingContributor>(sp => sp.GetRequiredService<FiftyCal.Core.Processes.ProcessActivityMonitor>());
 
+// Что изменилось в системе (сборка Windows, драйвер GPU, BIOS, план питания, мониторы): история для отчётов о сбоях и сессий.
+builder.Services.AddSingleton<InventoryService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<InventoryService>());
+
 // Предупреждения до сбоя: системные события (WHEA, TDR, диск) для live-канала и лог alerts-*.jsonl.
 builder.Services.AddSingleton<SystemEventFeed>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SystemEventFeed>());
@@ -94,6 +98,8 @@ builder.Services.AddSingleton(sp => new GameSessionRecorder(
 {
     GraphicsProvider = sp.GetRequiredService<GameTuningService>().ReadGraphics,
     Processes = sp.GetRequiredService<FiftyCal.Core.Processes.IProcessActivitySource>(),
+    InventoryProvider = sp.GetRequiredService<InventoryService>().ReadNow,
+    GameVersionProvider = InventoryService.GameVersion,
 });
 builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<GameSessionRecorder>());
 builder.Services.AddHostedService<GameSessionService>();

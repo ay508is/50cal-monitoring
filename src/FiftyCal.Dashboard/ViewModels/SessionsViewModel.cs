@@ -177,6 +177,12 @@ public sealed class SessionsViewModel : ObservableObject
     public IReadOnlyList<ChartSeries> TempSeries { get; private set; } = [];
     public IReadOnlyList<ChartSeries> ClockSeries { get; private set; } = [];
     public double ChartSeconds { get; private set; } = 60;
+    /// <summary>Последние запуски этой игры до выбранного: средний FPS, 1% low и отметки «что-то поменялось».</summary>
+    public IReadOnlyList<FiftyCal.Dashboard.Controls.RunPoint> RunHistory { get; private set; } = [];
+    /// <summary>Что менялось между этими запусками, новые сверху: «12.12 20:15 — драйвер видеокарты: 566.14 → 572.16».</summary>
+    public IReadOnlyList<string> RunChanges { get; private set; } = [];
+    public bool HasRunHistory => RunHistory.Count >= 2;
+    public bool HasRunChanges => RunChanges.Count > 0;
     public int Revision { get => _revision; private set => Set(ref _revision, value); }
 
     private void BuildDetail()
@@ -250,11 +256,40 @@ public sealed class SessionsViewModel : ObservableObject
         ClockSeries = [new("CPU", cpuC, Palette.Amber), new("GPU", gpuC, Palette.Steel, Fill: false)];
         ChartSeconds = Math.Max(60, s.Timeline.Count > 0 ? s.Timeline[^1].T : s.DurationSeconds);
 
-        foreach (var name in new[] { nameof(Title), nameof(Subtitle), nameof(EndText), nameof(EndBrush), nameof(Tiles), nameof(Findings),
+        BuildRunHistory(s);
+
+        foreach (var name in new[] { nameof(RunHistory), nameof(RunChanges), nameof(HasRunHistory), nameof(HasRunChanges), nameof(Title), nameof(Subtitle), nameof(EndText), nameof(EndBrush), nameof(Tiles), nameof(Findings),
                      nameof(ComparisonNote), nameof(Comparison), nameof(HasComparison), nameof(FpsSeries), nameof(TempSeries), nameof(ClockSeries),
                      nameof(ChartSeconds), nameof(HasSelection) })
             OnPropertyChanged(name);
         Revision++;
+    }
+
+    private const int MaxRuns = 20;
+
+    private void BuildRunHistory(GameSession s)
+    {
+        var runs = _all.Where(x => string.Equals(x.Game, s.Game, StringComparison.OrdinalIgnoreCase) && x.Start <= s.Start && (!x.IsInProgress || x.Id == s.Id))
+            .OrderBy(x => x.Start).ToList();
+        runs = runs.Skip(Math.Max(0, runs.Count - MaxRuns)).ToList();
+        var points = new List<FiftyCal.Dashboard.Controls.RunPoint>();
+        var changes = new List<string>();
+        for (var i = 0; i < runs.Count; i++)
+        {
+            var r = runs[i];
+            var what = new List<string>();
+            if (i > 0)
+            {
+                what.AddRange(SessionAnalyzer.GraphicsChanges(runs[i - 1].Graphics, r.Graphics).Take(3));
+                foreach (var c in r.ChangesSincePrevious ?? [])
+                    what.Add($"{L.Pick(SessionAnalyzer.KindLabel(c.Kind).Ru, c.Item, SessionAnalyzer.KindLabel(c.Kind).Uk)}: {c.Before ?? "—"} → {c.After ?? "—"}");
+            }
+            points.Add(new(r.Frames.AvgFps, r.Frames.Low1Fps, what.Count > 0, r.Id == s.Id));
+            if (what.Count > 0) changes.Add($"{r.Start.ToLocalTime():dd.MM HH:mm} — {string.Join("; ", what)}");
+        }
+        changes.Reverse();
+        RunHistory = points;
+        RunChanges = changes.Take(6).ToList();
     }
 
     // ---------- Форматирование ----------

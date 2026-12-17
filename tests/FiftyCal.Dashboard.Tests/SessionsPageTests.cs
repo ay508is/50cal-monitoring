@@ -27,6 +27,11 @@ public sealed class SessionsPageTests : IDisposable
         Assert.Equal(6, vm.Tiles.Count);
         Assert.StartsWith("−", vm.Items[0].DeltaText);
 
+        Assert.Equal(4, vm.RunHistory.Count);
+        Assert.True(vm.RunHistory[^1].Selected);
+        Assert.True(vm.RunHistory[^1].Changed);
+        Assert.Contains("566.14 (2024-12-10) → 572.16", Assert.Single(vm.RunChanges));
+
         Assert.Contains(vm.Items, i => i.Session.EndedBadly && i.StatusText == "оборвалась");
 
         vm.SelectedGame = "eldenring.exe";

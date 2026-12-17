@@ -285,6 +285,48 @@ public sealed class SessionTests : IDisposable
     }
 
     [Fact]
+    public void Driver_and_game_updates_since_the_previous_run_are_a_finding()
+    {
+        var rec = Recorder();
+        var driver = "32.0.15.6614";
+        var build = "100";
+        rec.InventoryProvider = () => new FiftyCal.Core.Inventory.SystemInventory
+        {
+            Windows = "Windows 11 Home 24H2", WindowsBuild = "26100.2605",
+            Gpus = [new("NVIDIA GeForce RTX 5070 Laptop GPU", driver, null)], PowerPlan = "Balanced",
+        };
+        rec.GameVersionProvider = _ => new FiftyCal.Core.Inventory.GameVersion { Exe = "Game.exe", Launcher = "Steam", BuildId = build };
+        var saved = new List<(GameSession S, string Md)>();
+        rec.SessionSaved += (s, md) => saved.Add((s, md));
+
+        Play(rec, "Game.exe", 3, 100);
+        SpinWait.SpinUntil(() => rec.Current?.GameVersion is not null, 2000);
+        Play(rec, "Game.exe", 90, 100);
+        Idle(rec, 25);
+        driver = "32.0.15.7216";
+        build = "101";
+        Play(rec, "Game.exe", 3, 80);
+        SpinWait.SpinUntil(() => rec.Current?.GameVersion?.BuildId == "101", 2000);
+        Play(rec, "Game.exe", 90, 80);
+        rec.Stop();
+
+        Assert.Equal(2, saved.Count);
+        Assert.DoesNotContain(saved[0].S.Findings, f => f.Code is "system-changed" or "game-updated");
+        var f = saved[1].S.Findings.Single(x => x.Code == "game-updated");
+        Assert.Equal("warning", f.Severity); // FPS fell by 20%
+        Assert.Contains("GPU driver (NVIDIA GeForce RTX 5070 Laptop GPU): 566.14 → 572.16", f.Text);
+        Assert.Contains("драйвер видеокарты: 566.14 → 572.16", f.TextRu);
+        Assert.Contains("версия игры: Steam build 100 → Steam build 101", f.TextRu);
+        Assert.Contains("Средний FPS 100 → 80 (-20%)", f.TextRu);
+        Assert.Contains(saved[1].S.Findings, x => x.Code == "slower-than-before" && x.Text.Contains("566.14 → 572.16"));
+        var md = File.ReadAllText(saved[1].Md);
+        Assert.Contains("## System at session start", md);
+        Assert.Contains("- **GPU driver:** NVIDIA GeForce RTX 5070 Laptop GPU 572.16", md);
+        Assert.Contains("- **Changed since the previous run:** GPU driver", md);
+        Assert.Equal(2, saved[1].S.ChangesSincePrevious!.Count);
+    }
+
+    [Fact]
     public void Graphics_settings_go_into_the_report_and_changes_between_runs_are_a_finding()
     {
         var rec = Recorder();

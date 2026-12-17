@@ -37,6 +37,7 @@ public static class SessionMarkdown
         sb.AppendLine();
 
         FiftyCal.Core.Games.GameGraphicsMarkdown.Append(sb, s.Graphics);
+        AppendSystem(sb, s);
 
         sb.AppendLine("## Frames");
         sb.AppendLine("| Metric | Value |");
@@ -175,6 +176,25 @@ public static class SessionMarkdown
         sb.AppendLine("|---|---|---|---|---|---|");
         foreach (var p in bg)
             sb.AppendLine($"| {p.Name} | {N(p.AvgCpuPercent, 1)} / {N(p.MaxCpuPercent, 1)} | {N(p.AvgGpuPercent, 1)} / {N(p.MaxGpuPercent, 1)} | {N(p.AvgIoMBps, 1)} / {N(p.MaxIoMBps, 1)} | {N(p.MaxPrivateMb)} | {p.Hitches} |");
+        sb.AppendLine();
+    }
+
+    private static void AppendSystem(StringBuilder sb, GameSession s)
+    {
+        if (s.Inventory is null && s.GameVersion is null) return;
+        sb.AppendLine("## System at session start");
+        if (s.Inventory is { } i)
+        {
+            sb.AppendLine($"- **Windows:** {i.Windows ?? "?"}, build {i.WindowsBuild ?? "?"}");
+            foreach (var g in i.Gpus) sb.AppendLine($"- **GPU driver:** {g.Name} {g.Display} (Windows version {g.Version}{(g.Date is null ? "" : ", " + g.Date)})");
+            if (i.Model is not null || i.Bios is not null) sb.AppendLine($"- **Model / BIOS:** {i.Model ?? "?"} / {i.Bios ?? "?"}");
+            sb.AppendLine($"- **Power plan:** {i.PowerPlan ?? "?"}");
+            if (i.Displays.Count > 0) sb.AppendLine($"- **Displays:** {string.Join("; ", i.Displays.Select(d => $"{d.Name} {d.Text}{(d.Primary ? " (primary)" : "")}"))}");
+            if (i.RamGb is { } ram) sb.AppendLine($"- **RAM:** {N(ram)} GB");
+        }
+        if (s.GameVersion is { } v) sb.AppendLine($"- **Game version:** {v.Exe} {v.Text}");
+        if (s.ChangesSincePrevious is { } ch)
+            sb.AppendLine(ch.Count == 0 ? "- **Changed since the previous run:** nothing (system, drivers, game version)." : $"- **Changed since the previous run:** {string.Join("; ", ch.Select(c => c.Text))}");
         sb.AppendLine();
     }
 

@@ -17,11 +17,14 @@ public static class SessionAnalyzer
             .Take(Math.Max(1, o.CompareWith))
             .ToList();
         var cmp = prev.Count == 0 ? null : Compare(s, prev);
-        s = s with { Comparison = cmp };
+        var changes = prev.Count == 0 ? null
+            : FiftyCal.Core.Inventory.InventoryDiff.Compare(prev[0].Inventory, s.Inventory)
+                .Concat(FiftyCal.Core.Inventory.InventoryDiff.Compare(prev[0].GameVersion, s.GameVersion)).ToList();
+        s = s with { Comparison = cmp, ChangesSincePrevious = changes };
         var findings = Findings(s, o);
-        if (prev.Count > 0 && GraphicsChanges(prev[0].Graphics, s.Graphics) is { Count: > 0 } changes)
+        if (prev.Count > 0 && GraphicsChanges(prev[0].Graphics, s.Graphics) is { Count: > 0 } graphicsChanges)
         {
-            var text = string.Join("; ", changes.Take(8));
+            var text = string.Join("; ", graphicsChanges.Take(8));
             findings.Add(new SessionFinding
             {
                 Severity = "info", Code = "graphics-settings-changed",
@@ -30,7 +33,45 @@ public static class SessionAnalyzer
                 TextUk = L.Format(L.Ukrainian, "С прошлого запуска изменились настройки графики: {0}. Сравните FPS и 1% low с прошлым запуском.", text),
             });
         }
+        if (prev.Count > 0 && changes is { Count: > 0 })
+            findings.Add(SystemChanged(s, prev[0], changes));
         return s with { Findings = findings };
+    }
+
+    /// <summary>Localized label of what changed.</summary>
+    public static LocText KindLabel(string kind) => kind switch
+    {
+        FiftyCal.Core.Inventory.InventoryKinds.Windows => LocText.Of("Windows"),
+        FiftyCal.Core.Inventory.InventoryKinds.GpuDriver => LocText.Of("драйвер видеокарты"),
+        FiftyCal.Core.Inventory.InventoryKinds.Bios => LocText.Of("BIOS"),
+        FiftyCal.Core.Inventory.InventoryKinds.PowerPlan => LocText.Of("план электропитания"),
+        FiftyCal.Core.Inventory.InventoryKinds.Display => LocText.Of("монитор"),
+        FiftyCal.Core.Inventory.InventoryKinds.Ram => LocText.Of("оперативная память"),
+        FiftyCal.Core.Inventory.InventoryKinds.Cpu => LocText.Of("процессор"),
+        FiftyCal.Core.Inventory.InventoryKinds.Gpu => LocText.Of("видеокарта"),
+        FiftyCal.Core.Inventory.InventoryKinds.Game => LocText.Of("версия игры"),
+        _ => new LocText(kind, kind),
+    };
+
+    private static SessionFinding SystemChanged(GameSession s, GameSession prev, List<FiftyCal.Core.Inventory.InventoryChange> changes)
+    {
+        string Item(FiftyCal.Core.Inventory.InventoryChange c, string label) => $"{label}: {c.Before ?? "—"} → {c.After ?? "—"}";
+        var en = string.Join("; ", changes.Select(c => c.Text));
+        var ru = string.Join("; ", changes.Select(c => Item(c, KindLabel(c.Kind).Ru)));
+        var uk = string.Join("; ", changes.Select(c => Item(c, KindLabel(c.Kind).Uk)));
+        var fps = Change(s.Frames.AvgFps, prev.Frames.AvgFps);
+        var low = Change(s.Frames.Low1Fps, prev.Frames.Low1Fps);
+        var game = changes.Any(c => c.Kind == FiftyCal.Core.Inventory.InventoryKinds.Game);
+        return new SessionFinding
+        {
+            Severity = fps is <= -10 || low is <= -15 ? "warning" : "info",
+            Code = game ? "game-updated" : "system-changed",
+            Text = $"Changed since the previous run ({prev.Id}): {en}. Average FPS {N(prev.Frames.AvgFps)} → {N(s.Frames.AvgFps)} ({Signed(fps)}%), 1% low {N(prev.Frames.Low1Fps)} → {N(s.Frames.Low1Fps)} ({Signed(low)}%). One run each can differ by scene; compare a few runs before blaming the change.",
+            TextRu = L.Format(L.Russian, "С прошлого запуска изменилось: {0}. Средний FPS {1} → {2} ({3}%), 1% low {4} → {5} ({6}%). Один запуск мог отличаться сценой: сравните несколько запусков, прежде чем винить изменение.",
+                ru, N(prev.Frames.AvgFps), N(s.Frames.AvgFps), Signed(fps), N(prev.Frames.Low1Fps), N(s.Frames.Low1Fps), Signed(low)),
+            TextUk = L.Format(L.Ukrainian, "С прошлого запуска изменилось: {0}. Средний FPS {1} → {2} ({3}%), 1% low {4} → {5} ({6}%). Один запуск мог отличаться сценой: сравните несколько запусков, прежде чем винить изменение.",
+                uk, N(prev.Frames.AvgFps), N(s.Frames.AvgFps), Signed(fps), N(prev.Frames.Low1Fps), N(s.Frames.Low1Fps), Signed(low)),
+        };
     }
 
     /// <summary>"Shadows: 3 (Epic) → 1 (Medium)" for every setting that differs between two runs.</summary>
@@ -199,6 +240,8 @@ public static class SessionAnalyzer
                 reasons.Add(($"GPU clock {gd}% lower ({N(s.Hardware.GpuClockMhz?.Avg)} vs {N(c.GpuClockAvg)} MHz)", LocText.Of("частота GPU ниже на {0}% ({1} против {2} МГц)", gd, N(s.Hardware.GpuClockMhz?.Avg), N(c.GpuClockAvg))));
             if (s.Hardware.OnBatteryShare is >= 0.5 && c.OnBatteryShare is < 0.5)
                 reasons.Add(("this run was on battery", LocText.Of("эта игра шла от батареи")));
+            foreach (var ch in s.ChangesSincePrevious ?? [])
+                reasons.Add((ch.Text, LocText.Of("{0}: {1} → {2}", KindLabel(ch.Kind), ch.Before ?? "—", ch.After ?? "—")));
             if (s.Hardware.VramUsedMb?.Max is { } vm && c.VramMaxMb is { } pvm && vm - pvm >= 1024)
                 reasons.Add(($"VRAM use up to {N(vm / 1024, 1)} GB vs {N(pvm / 1024, 1)} GB", LocText.Of("видеопамяти занято до {0} ГБ против {1} ГБ", N(vm / 1024, 1), N(pvm / 1024, 1))));
             var why = reasons.Count == 0

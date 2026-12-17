@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.1",
+  "schema_version": "2.2",
   "report_kind": "incident",
   "report_id": "20261213-200159_bsod",
   "generated_at": "2026-12-13T20:04:09+00:00",
@@ -494,6 +494,16 @@
     ],
     "ram_gb": 31.3
   },
+  "recent_changes": [
+    {
+      "noticed_at": "2026-12-04T20:01:59+00:00",
+      "days_before": 9,
+      "kind": "windows",
+      "item": "Windows",
+      "before": "Windows 11 Home 24H2 build 26100.2454",
+      "after": "Windows 11 Home 24H2 build 26100.2605"
+    }
+  ],
   "history": {
     "same_type_last30_days": 1,
     "all_last30_days": 2,

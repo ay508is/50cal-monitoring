@@ -21,6 +21,8 @@ internal static class Program
         if (instance is null)
             return 0;
         using var _ = instance;
+        // Режим мониторов для службы (она их не видит); оверлей обновляет файл раз в минуту.
+        ThreadPool.QueueUserWorkItem(_ => FiftyCal.Core.Inventory.DisplayProbe.WriteIfChanged());
 
         return BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
     }

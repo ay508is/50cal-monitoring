@@ -86,7 +86,7 @@ Minidump и событие BugCheck Windows пишет уже после пер�
 ```markdown
 # 50cal incident report: <type> — <title>
 
-<!-- 50cal-report incident v2.1 | id <report_id> | generated <ISO> -->
+<!-- 50cal-report incident v2.2 | id <report_id> | generated <ISO> -->
 
 ## Summary              что случилось, T0, триггер, перезагрузка, программа, игра, число предупреждений,
                         сбои того же типа за 30 дней, вердикт последнего стресс-теста
@@ -116,7 +116,7 @@ Minidump и событие BugCheck Windows пишет уже после пер�
 
 | Поле | Что внутри |
 |---|---|
-| `schema_version` | `"2.1"` |
+| `schema_version` | `"2.2"` |
 | `report_kind` | `"incident"` |
 | `report_id` | `ГГГГММДД-ччммсс_<type>` по UTC времени T0 |
 | `generated_at` | когда написан отчёт |
@@ -133,6 +133,7 @@ Minidump и событие BugCheck Windows пишет уже после пер�
 | `game_session` | `game`, `id`, `start_t_s`, `end_t_s`, `duration_s`, `end_reason`, `avg_fps`, `low1_fps`, `stutters`, `freeze_seconds`, `findings[]`, `report` |
 | `last_stress_test` | `started_at`, `days_before`, `plan`, `verdict`, `verdict_title`, `stop_reason`, `findings[]`, `report` |
 | `system` | `os`, `cpu`, `gpus[]`, `ram_gb` |
+| `recent_changes[]` | с 2.2. Изменения системы за 30 дней до T0, новые сверху (история инвентаризации агента, проверка при старте и раз в 30 минут): `noticed_at`, `days_before`, `kind` (windows, gpu-driver, gpu, bios, power-plan, display, ram, cpu), `item`, `before`, `after`. Если драйвер видеокарты сменился за 7 дней до TDR/BSOD/падения игры/зависания, добавляется слабая гипотеза `recent-gpu-driver-change` |
 | `history` | `same_type_last30_days`, `all_last30_days`, `previous_same_type` |
 | `data_gaps[]` | `what`, `reason` |
 | `metrics_window` | `from_t_s`, `samples`, `step_s`, `omitted_sensors`, `t_s[]` (общая ось), `series[]` (`id`, `label`, `unit`, `values[]`, выровнены по концу, `null` = нет показания) |
@@ -187,7 +188,7 @@ Summary, Suspected causes, Evidence и отклонения в метриках 
 
 | Отчёт | Файлы | Версия | Что общего |
 |---|---|---|---|
-| Сбой (этот документ) | `blackbox\reports\<время>_<type>\report.{json,md}` | `schema_version` `"2.1"`, `report_kind` `"incident"` | всё выше |
+| Сбой (этот документ) | `blackbox\reports\<время>_<type>\report.{json,md}` | `schema_version` `"2.2"`, `report_kind` `"incident"` | всё выше |
 | Игровая сессия ([sessions.md](sessions.md)) | `sessions\<игра>\<id>.{json,md}` | `schema` `"fiftycal.game-session/1"` | json источник истины, md из него, английские заголовки, `null` вместо выдуманного нуля, время UTC |
 | Стресс-тест ([stress-test.md](stress-test.md)) | `stress\stress-<время>\report.{json,md}` | `schema_version` `"1.0"` | json источник истины, md из него, английские заголовки, вердикт и находки сверху, блок «For the AI» |
 
@@ -212,3 +213,4 @@ Summary, Suspected causes, Evidence и отклонения в метриках 
   поэтому схема и код не расходятся.
 - История: `1.0`/`1.1` (декабрь 2026, camelCase, факты и гипотезы списками строк) → `2.0` (этот формат).
   Bullet Monitor читает старые отчёты. `2.1`: добавлено `game_crashes[]` (отчёты движка игры, дампы NVIDIA Aftermath).
+  `2.2`: добавлено `recent_changes[]` (что менялось в системе: сборка Windows, драйвер видеокарты, BIOS, план питания).

@@ -33,6 +33,12 @@ public sealed record GameSession
     public List<SessionFinding> Findings { get; init; } = [];
     /// <summary>Graphics settings when the session started: game config + NVIDIA driver profile. Null in old reports.</summary>
     public GameGraphics? Graphics { get; init; }
+    /// <summary>Windows build, GPU driver, BIOS, power plan and displays when the session started. Null before 0.5.</summary>
+    public FiftyCal.Core.Inventory.SystemInventory? Inventory { get; init; }
+    /// <summary>Version of the game's exe and Steam build id. Null before 0.5 or when the exe was not found.</summary>
+    public FiftyCal.Core.Inventory.GameVersion? GameVersion { get; init; }
+    /// <summary>What differs from the previous run of this game (system, drivers, game version). Filled by the analyzer.</summary>
+    public List<FiftyCal.Core.Inventory.InventoryChange>? ChangesSincePrevious { get; init; }
     /// <summary>Every hitch with its likely causes. Null in reports written before 0.5.</summary>
     public HitchReport? Hitches { get; init; }
     /// <summary>Other programs that used CPU, GPU or disk during the game, busiest first. Null before 0.5 or without process data.</summary>

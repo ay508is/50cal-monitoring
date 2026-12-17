@@ -293,6 +293,15 @@ public static class ReportWriter
         sb.AppendLine($"- Monitor: {d.Tool.Name} {d.Tool.Version}");
         sb.AppendLine();
 
+        // ---------- Recent system changes ----------
+        if (d.RecentChanges.Count > 0)
+        {
+            sb.AppendLine("## Recent system changes (last 30 days, newest first)");
+            foreach (var c in d.RecentChanges)
+                sb.AppendLine($"- {N(c.DaysBefore)} days before T0 (noticed {Fmt(c.NoticedAt)}): {c.Item}: {c.Before ?? "none"} → {c.After ?? "none"}");
+            sb.AppendLine();
+        }
+
         // ---------- History ----------
         sb.AppendLine("## History");
         sb.AppendLine($"- Earlier reports of type {i.Type} in the last 30 days: {d.History.SameTypeLast30Days}" +

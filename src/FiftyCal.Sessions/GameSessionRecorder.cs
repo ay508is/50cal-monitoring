@@ -42,6 +42,12 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
     /// Called once per session on a thread-pool thread; may return null. Set by the agent.
     /// </summary>
     public Func<string, FiftyCal.Core.Games.GameGraphics?>? GraphicsProvider { get; set; }
+    /// <summary>Windows/driver/BIOS/power plan/displays at the session start. Called on a thread-pool thread. Set by the agent.</summary>
+    public Func<FiftyCal.Core.Inventory.SystemInventory?>? InventoryProvider { get; set; }
+
+    /// <summary>Version of the running game by process name. Called on a thread-pool thread; may return null. Set by the agent.</summary>
+    public Func<string, FiftyCal.Core.Inventory.GameVersion?>? GameVersionProvider { get; set; }
+
     /// <summary>Per-program activity (CPU, GPU, disk, memory, page faults) for hitch causes and the background list. Set by the agent.</summary>
     public FiftyCal.Core.Processes.IProcessActivitySource? Processes { get; set; }
 
@@ -205,11 +211,15 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
 
     private void CaptureGraphics(SessionAccumulator run)
     {
-        if (GraphicsProvider is not { } provider) return;
+        if (GraphicsProvider is null && InventoryProvider is null && GameVersionProvider is null) return;
         _ = Task.Run(() =>
         {
-            try { run.Graphics = provider(run.Game); }
+            try { if (GraphicsProvider is { } g) run.Graphics = g(run.Game); }
             catch (Exception e) { _log.LogWarning("Game sessions: graphics settings of {Game} not read: {Error}", run.Game, e.Message); }
+            try { if (InventoryProvider is { } i) run.Inventory = i(); }
+            catch (Exception e) { _log.LogWarning("Game sessions: system inventory not read: {Error}", e.Message); }
+            try { if (GameVersionProvider is { } v) run.Version = v(run.Game); }
+            catch (Exception e) { _log.LogWarning("Game sessions: version of {Game} not read: {Error}", run.Game, e.Message); }
         });
     }
 

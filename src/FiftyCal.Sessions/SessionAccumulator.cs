@@ -56,6 +56,8 @@ public sealed class SessionAccumulator
 
     /// <summary>Filled in the background soon after the start (reading configs and the driver takes a moment).</summary>
     public volatile FiftyCal.Core.Games.GameGraphics? Graphics;
+    public volatile FiftyCal.Core.Inventory.SystemInventory? Inventory;
+    public volatile FiftyCal.Core.Inventory.GameVersion? Version;
     public DateTimeOffset Start { get; }
     public DateTimeOffset End { get; private set; }
     public string Id => Start.UtcDateTime.ToString("yyyyMMdd-HHmmss") + "-" + SessionStore.SafeName(Game);
@@ -303,6 +305,8 @@ public sealed class SessionAccumulator
             Hardware = hw,
             Timeline = _buckets.Where(b => b.Any).Select(b => b.ToPoint()).ToList(),
             Graphics = Graphics,
+            Inventory = Inventory,
+            GameVersion = Version,
             Hitches = endReason == EndReasons.InProgress ? _hitches.Report() : _hitches.Build(),
             BackgroundProcesses = _procTicks == 0 ? null : BackgroundList(),
             GameProcess = GameProcessSummary(),

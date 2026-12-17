@@ -11,7 +11,7 @@ namespace FiftyCal.BlackBox.Reporting;
 /// </summary>
 public sealed record IncidentDocument
 {
-    public const string Version = "2.1";
+    public const string Version = "2.2";
     public const string Kind = "incident";
 
     public string SchemaVersion { get; init; } = Version;
@@ -32,6 +32,8 @@ public sealed record IncidentDocument
     public GameSessionRef? GameSession { get; init; }
     public StressTestRef? LastStressTest { get; init; }
     public SystemSnapshot System { get; init; } = new();
+    /// <summary>System changes noticed in the 30 days before T0: Windows build, GPU driver, BIOS, power plan, displays. Since 2.2.</summary>
+    public IReadOnlyList<RecentChange> RecentChanges { get; init; } = [];
     public HistoryInfo History { get; init; } = new();
     public IReadOnlyList<DataGap> DataGaps { get; init; } = [];
     public MetricsWindowData? MetricsWindow { get; init; }
@@ -272,4 +274,16 @@ public sealed record ForAi
 {
     public string AnswerLanguage { get; init; } = "Russian";
     public string Instruction { get; init; } = "";
+}
+
+/// <summary>One system change from the agent's inventory history. The time is when the agent noticed it (checks every 30 min and at start).</summary>
+public sealed record RecentChange
+{
+    public DateTimeOffset NoticedAt { get; init; }
+    public double DaysBefore { get; init; }
+    /// <summary>windows, gpu-driver, gpu, bios, power-plan, display, ram, cpu.</summary>
+    public string Kind { get; init; } = "";
+    public string Item { get; init; } = "";
+    public string? Before { get; init; }
+    public string? After { get; init; }
 }

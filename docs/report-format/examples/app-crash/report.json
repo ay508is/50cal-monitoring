@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.1",
+  "schema_version": "2.2",
   "report_kind": "incident",
   "report_id": "20261213-200159_app_crash",
   "generated_at": "2026-12-13T20:02:05+00:00",
@@ -187,6 +187,7 @@
     ],
     "ram_gb": 31.3
   },
+  "recent_changes": [],
   "history": {
     "same_type_last30_days": 0,
     "all_last30_days": 0

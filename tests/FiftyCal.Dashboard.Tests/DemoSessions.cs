@@ -13,6 +13,13 @@ internal static class DemoSessions
         var rec = new GameSessionRecorder(o, utcNow: () => now);
         rec.Start();
         var rnd = new Random(7);
+        var driver = "32.0.15.6614";
+        rec.InventoryProvider = () => new FiftyCal.Core.Inventory.SystemInventory
+        {
+            Time = now, Windows = "Windows 11 Home 24H2", WindowsBuild = "26100.2605", Cpu = "AMD Ryzen 9 8940HX", RamGb = 32,
+            Gpus = [new("NVIDIA GeForce RTX 5070 Laptop GPU", driver, "2024-12-10")], PowerPlan = "Balanced",
+            Displays = [new("Built-in (DISPLAY1)", 2560, 1600, 165, true)],
+        };
 
         void Play(string game, int minutes, double fps, double cpuBase, double cpuSwing, double clockAtHot, double vramMb, double gpuLoad = 95)
         {
@@ -42,6 +49,7 @@ internal static class DemoSessions
         Play("eldenring.exe", 35, 60, 78, 3, 4650, 5200, gpuLoad: 72);
         Play("Cyberpunk2077.exe", 55, 97, 85, 4, 4650, 7000);
         Play("Cyberpunk2077.exe", 38, 99, 83, 5, 4650, 6950);
+        driver = "32.0.15.7216";
         // Последний запуск: CPU упирается в 100 °C, частота падает, FPS ниже, видеопамять почти полная.
         Play("Cyberpunk2077.exe", 47, 96, 93, 7, 3500, 7900);
 

@@ -1,6 +1,6 @@
 # 50cal incident report: gpu_tdr — GPU driver timeout (TDR)
 
-<!-- 50cal-report incident v2.1 | id 20261213-200159_gpu_tdr | generated 2026-12-13T20:02:39+00:00 -->
+<!-- 50cal-report incident v2.2 | id 20261213-200159_gpu_tdr | generated 2026-12-13T20:02:39+00:00 -->
 
 ## Summary
 - **What happened:** GPU driver timeout at 2026-12-13 20:01:59 +00:00. Most likely (guess, score 0.65): Skyforge (SkyforgeClient-Win64-Shipping.exe): the GPU stopped executing the game's work (GPU crash / device removed), reported by the game engine.
@@ -20,7 +20,10 @@ Ranked by a local rule engine. Scores are heuristic (0..1), not probabilities.
    - Check: Close overlays and other programs that render on the GPU (Discord/Steam/NVIDIA overlays, RTSS, Wallpaper Engine) and test again.
    - Check: Check Skyforge's known issues for this driver and engine version, and send the crash report with the .nv-gpudmp file to its developer: only they can decode it.
    - Check: On a laptop, set the GPU mode to discrete only (dGPU / MUX switch) in the vendor's control app, so the display does not switch between GPUs during the game.
-2. **Overheating may have contributed** (confidence: low, score 0.30, category thermal). Evidence: E8.
+2. **Recent GPU driver change** (confidence: low, score 0.35, category driver). Evidence: E12.
+   - Check: Did the crashes start after this driver update? If yes, install the previous version with a clean install (or DDU) and compare.
+   - Check: Check the driver's release notes / known issues for this game.
+3. **Overheating may have contributed** (confidence: low, score 0.30, category thermal). Evidence: E8.
    - Check: Improve cooling and check fans; temperatures near the limit make hardware unstable.
 
 ## Key metrics at failure
@@ -61,6 +64,7 @@ Facts were recorded by Windows, crash dumps or sensors. Observations were derive
 - **E9** (observation, rule engine (derived)): Unreal Engine crash report: crash type GPUCrash, "Aftermath crash dump"
 - **E10** (observation, rule engine (derived)): NVIDIA Aftermath GPU crash dump written by the game
 - **E11** (observation, rule engine (derived)): Engine reported a stuck thread (waiting for the GPU)
+- **E12** (observation, rule engine (derived)): GPU driver changed 2.1 day(s) before the incident: GPU driver (NVIDIA GeForce RTX 4060 Laptop GPU): 566.14 (2024-12-10) -> 572.16 (2025-01-30).
 
 ## Relevant events
 No relevant Windows events in the window.
@@ -94,6 +98,9 @@ Written by the game engine's own crash reporter (Windows often logs nothing for 
 - GPU: RTX 4070
 - RAM: 31.3 GB
 - Monitor: 50cal-monitoring 0.2.0
+
+## Recent system changes (last 30 days, newest first)
+- 2.1 days before T0 (noticed 2026-12-11 17:01:59 +00:00): GPU driver (NVIDIA GeForce RTX 4060 Laptop GPU): 566.14 (2024-12-10) → 572.16 (2025-01-30)
 
 ## History
 - Earlier reports of type gpu_tdr in the last 30 days: 0
