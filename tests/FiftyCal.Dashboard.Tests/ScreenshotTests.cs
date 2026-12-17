@@ -32,12 +32,15 @@ public sealed class ScreenshotTests : IDisposable
     [InlineData("sessions", 1440, 940)]
     [InlineData("sessions", 1440, 1500)]
     [InlineData("games", 1440, 1700)]
+    [InlineData("health", 1440, 1700)]
     [InlineData("settings", 1440, 940)]
     [InlineData("settings", 1440, 1900)]
     public void Renders_page(string page, int width, int height)
     {
         var vm = DemoData.CreateViewModel(_reports);
+        if (page == "health") vm.Health = DemoHealth.Create(System.IO.Path.Combine(_reports, "health"), withLatest: true);
         vm.Page = page;
+        if (page == "health") DemoGames.Pump(() => vm.Health.Tiles.Count > 0 && !vm.Health.IsLoading);
         if (page == "games")
         {
             // Поиск и загрузка настроек идут в фоне: ждём их и выбираем игру на Unreal с конфигом и профилем драйвера.

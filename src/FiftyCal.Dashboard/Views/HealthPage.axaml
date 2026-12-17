@@ -1,0 +1,120 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:l="using:FiftyCal.Dashboard"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:c="using:FiftyCal.Dashboard.Controls"
+             xmlns:local="using:FiftyCal.Dashboard"
+             x:Class="FiftyCal.Dashboard.Views.HealthPage">
+  <!-- DataContext = HealthViewModel. История за полгода из SQLite: ошибки железа, охлаждение, SSD, режимы питания, задержки драйверов. -->
+  <UserControl.Resources>
+    <DataTemplate x:Key="HealthRowTemplate">
+      <Grid ColumnDefinitions="Auto,200,*,Auto" Margin="0,0,0,8">
+        <Ellipse Classes="dot" Fill="{Binding Brush}" VerticalAlignment="Center" Margin="0,0,10,0" />
+        <TextBlock Grid.Column="1" Text="{Binding Left}" FontSize="13" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="2" Text="{Binding Middle}" FontSize="13" Foreground="#D5D9DE" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+        <TextBlock Grid.Column="3" Text="{Binding Right}" FontSize="12.5" Foreground="{Binding Brush}" />
+      </Grid>
+    </DataTemplate>
+  </UserControl.Resources>
+  <StackPanel Spacing="16">
+    <Border Classes="card">
+      <DockPanel>
+        <c:StrokeIcon DockPanel.Dock="Left" Data="{StaticResource Icon.Shield}" Width="28" Height="28" Foreground="{StaticResource AccentBrush}" Margin="0,0,14,0" VerticalAlignment="Center" />
+        <Button DockPanel.Dock="Right" Classes="secondary" Command="{Binding RefreshCommand}" IsEnabled="{Binding !IsLoading}" VerticalAlignment="Center" Margin="16,0,0,0">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <c:StrokeIcon Data="{StaticResource Icon.Refresh}" Width="16" Height="16" Foreground="{StaticResource TextBrush}" />
+            <TextBlock Text="{l:T 'Обновить'}" />
+          </StackPanel>
+        </Button>
+        <StackPanel Spacing="4" VerticalAlignment="Center">
+          <TextBlock Classes="cardTitle" Text="{l:T 'Здоровье ПК за полгода'}" />
+          <TextBlock Classes="dim" TextWrapping="Wrap"
+                     Text="{l:T 'Собрано из игровых сессий, стресс-тестов, журнала Windows и датчиков SSD. Показывает, что меняется со временем: растёт ли температура при той же мощности, появляются ли ошибки железа, изнашивается ли SSD.'}" />
+          <TextBlock FontSize="12" Text="{Binding Status}" Foreground="{StaticResource AccentBrush}" IsVisible="{Binding Status, Converter={x:Static local:Converters.NotEmpty}}" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <ItemsControl ItemsSource="{Binding Tiles}">
+      <ItemsControl.ItemsPanel>
+        <ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate>
+      </ItemsControl.ItemsPanel>
+      <ItemsControl.ItemTemplate>
+        <DataTemplate>
+          <Border Classes="card" Margin="0,0,12,0">
+            <StackPanel Spacing="4">
+              <TextBlock Classes="dim" Text="{Binding Title}" TextWrapping="Wrap" />
+              <TextBlock Text="{Binding Value}" FontSize="26" FontWeight="SemiBold" Foreground="{Binding Brush}" />
+              <TextBlock Classes="dim" FontSize="12" Text="{Binding Sub}" />
+            </StackPanel>
+          </Border>
+        </DataTemplate>
+      </ItemsControl.ItemTemplate>
+    </ItemsControl>
+
+    <Border Classes="card">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="cardTitle" Text="{l:T 'Выводы'}" />
+        <ItemsControl ItemsSource="{Binding Findings}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="Auto,86,*" Margin="0,0,0,8">
+                <Ellipse Classes="dot" Fill="{Binding Brush}" VerticalAlignment="Top" Margin="0,5,10,0" />
+                <TextBlock Grid.Column="1" Text="{Binding LevelText}" FontSize="12.5" Foreground="{Binding Brush}" />
+                <TextBlock Grid.Column="2" Text="{Binding Text}" FontSize="13" TextWrapping="Wrap" Foreground="#D5D9DE" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="cardTitle" Text="{l:T 'Охлаждение при той же мощности'}" />
+        <TextBlock FontSize="13" Text="{Binding CoolingText}" TextWrapping="Wrap" Foreground="#D5D9DE" />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card">
+      <StackPanel Spacing="10">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="primary" Command="{Binding LatencyCommand}" IsEnabled="{Binding CanRunLatency}" Content="{l:T 'Проверить задержки драйверов (20 с)'}" />
+          <StackPanel Spacing="4" VerticalAlignment="Center">
+            <TextBlock Classes="cardTitle" Text="{l:T 'Задержки драйверов (DPC/ISR)'}" />
+            <TextBlock Classes="dim" TextWrapping="Wrap" Margin="0,0,16,0"
+                       Text="{l:T 'Драйвер, который надолго занимает ядро процессора, даёт рывки кадров и щелчки звука даже при низкой загрузке. Проверка смотрит, какие драйверы и сколько держали процессор.'}" />
+          </StackPanel>
+        </DockPanel>
+        <TextBlock FontSize="13" Text="{Binding LatencyText}" TextWrapping="Wrap" Foreground="{StaticResource AccentBrush}" IsVisible="{Binding LatencyText, Converter={x:Static local:Converters.NotEmpty}}" />
+        <ItemsControl ItemsSource="{Binding LatencyRows}" ItemTemplate="{StaticResource HealthRowTemplate}" IsVisible="{Binding HasLatency}" />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="cardTitle" Text="{l:T 'По неделям'}" />
+        <ItemsControl ItemsSource="{Binding Weeks}" ItemTemplate="{StaticResource HealthRowTemplate}" />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card" IsVisible="{Binding HasPowerModes}">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="cardTitle" Text="{l:T 'Режимы питания ноутбука в играх'}" />
+        <ItemsControl ItemsSource="{Binding PowerModes}" ItemTemplate="{StaticResource HealthRowTemplate}" />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card" IsVisible="{Binding HasDisks}">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="cardTitle" Text="{l:T 'SSD'}" />
+        <ItemsControl ItemsSource="{Binding Disks}" ItemTemplate="{StaticResource HealthRowTemplate}" />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card" IsVisible="{Binding HasStress}">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="cardTitle" Text="{l:T 'Стресс-тесты'}" />
+        <ItemsControl ItemsSource="{Binding Stress}" ItemTemplate="{StaticResource HealthRowTemplate}" />
+      </StackPanel>
+    </Border>
+  </StackPanel>
+</UserControl>

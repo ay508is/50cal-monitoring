@@ -31,6 +31,7 @@
     <ProjectReference Include="..\FiftyCal.Sessions\FiftyCal.Sessions.csproj" />
     <ProjectReference Include="..\FiftyCal.Stress\FiftyCal.Stress.csproj" />
     <ProjectReference Include="..\FiftyCal.Games\FiftyCal.Games.csproj" />
+    <ProjectReference Include="..\FiftyCal.Health\FiftyCal.Health.csproj" />
   </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="FiftyCal.Dashboard.Tests" />
