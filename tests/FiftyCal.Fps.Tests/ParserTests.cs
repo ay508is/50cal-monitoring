@@ -65,11 +65,36 @@ public class ParserTests
         var args = PresentMonRunner.BuildArguments(new FpsOptions());
         Assert.Contains("--output_stdout", args);
         Assert.Contains("--qpc_time_ms", args);
-        Assert.Contains("--no_track_gpu", args);
+        Assert.DoesNotContain("--no_track_gpu", args); // GPU busy per frame is on by default since 0.5
         var i = args.ToList().IndexOf("--session_name");
         Assert.Equal("FiftyCal_PresentMon", args[i + 1]);
         Assert.Contains("dwm.exe", args);
-        Assert.DoesNotContain("--no_track_gpu", PresentMonRunner.BuildArguments(new FpsOptions { TrackGpu = true }));
+        Assert.Contains("--no_track_gpu", PresentMonRunner.BuildArguments(new FpsOptions { TrackGpu = false }));
+    }
+
+    // PresentMon 2.6.1 default CSV with GPU tracking (CsvOutput.cpp WriteCsvHeader<FrameMetrics>, mUseV2Metrics = false).
+    private const string GpuHeader =
+        "Application,ProcessID,SwapChainAddress,PresentRuntime,SyncInterval,PresentFlags,AllowsTearing,PresentMode,TimeInSeconds,MsBetweenSimulationStart,MsBetweenPresents,MsBetweenDisplayChange,MsInPresentAPI,MsRenderPresentLatency,MsUntilDisplayed,CPUStartQPCTimeInMs,MsBetweenAppStart,MsCPUBusy,MsCPUWait,MsGPULatency,MsGPUTime,MsGPUBusy,MsGPUWait,MsAnimationError,AnimationTime,MsFlipDelay";
+
+    [Fact]
+    public void ReadsBusyTimesLatencyAndSync()
+    {
+        var p = new PresentMonCsvParser();
+        p.TryParse(GpuHeader, out _);
+        Assert.True(p.TryParse("Game.exe,10,0x1,DXGI,1,0,0,Hardware: Independent Flip,1.0,NA,16.7,16.6,0.2,9,12.5,5000.0,16.7,4.1,1.2,0.5,13.9,14.2,2.4,-0.8,1234,0", out var f));
+        Assert.Equal(4.1, f.CpuBusyMs, 3);
+        Assert.Equal(14.2, f.GpuBusyMs, 3);
+        Assert.Equal(4.1 + 1.2 + 12.5, f.DisplayLatencyMs, 3);
+        Assert.Equal(-0.8, f.AnimationErrorMs, 3);
+        Assert.Equal(1, f.SyncInterval);
+        Assert.False(f.AllowsTearing);
+
+        var old = new PresentMonCsvParser();
+        old.TryParse(Header, out _);
+        Assert.True(old.TryParse("Cyberpunk2077.exe,4242,0x1,DXGI,0,512,1,Hardware: Independent Flip,123456.789,6.944,3.1,3.8,0.0,0.0,0.0", out var g));
+        Assert.True(double.IsNaN(g.GpuBusyMs));
+        Assert.True(double.IsNaN(g.DisplayLatencyMs)); // no MsUntilDisplayed in this layout
+        Assert.True(g.AllowsTearing);
     }
 
     // PresentMon 2.6.1 default CSV per its CsvOutput.cpp: the 1.x block (MsBetweenPresents, MsBetweenDisplayChange) comes first.

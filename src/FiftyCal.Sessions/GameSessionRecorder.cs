@@ -11,7 +11,7 @@ namespace FiftyCal.Sessions;
 /// A run starts when a game shows FPS, and ends when the game has had no FPS readings for <see cref="SessionOptions.EndAfter"/>
 /// (frozen games keep reporting FPS 0 and stay in the session). Saved every minute, so a BSOD leaves an "interrupted" report.
 /// </summary>
-public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposable
+public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IFrameDetailObserver, IDisposable
 {
     /// <summary>Frames of games that are not the current session are dropped after this long without frames.</summary>
     private static readonly TimeSpan HistogramIdle = TimeSpan.FromMinutes(2);
@@ -21,6 +21,8 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
     private readonly Func<DateTimeOffset> _now;
     private readonly object _lock = new();
     private readonly Dictionary<string, (FrameHistogram Hist, DateTimeOffset Last)> _frames = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Detailed timings per game (CPU/GPU busy, latency, pacing), same lifetime as <see cref="_frames"/>.</summary>
+    private readonly Dictionary<string, FramePacingAccumulator> _details = new(StringComparer.OrdinalIgnoreCase);
     private SessionStore? _store;
     private SessionAccumulator? _active;
     private DateTimeOffset _lastSeen, _lastCheckpoint;
@@ -117,6 +119,21 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
     }
 
     /// <inheritdoc />
+    public void OnFrameDetail(string processName, int processId, in FrameDetail frame)
+    {
+        if (!_o.Enabled) return;
+        lock (_lock)
+        {
+            if (!_details.TryGetValue(processName, out var d))
+            {
+                if (_details.Count >= 16) return; // Trim in OnFrame keeps this in step with _frames
+                _details[processName] = d = new FramePacingAccumulator();
+            }
+            d.Add(frame);
+        }
+    }
+
+    /// <inheritdoc />
     public ValueTask WriteAsync(MetricSample sample, CancellationToken cancellationToken)
     {
         if (!_o.Enabled || _store is null) return ValueTask.CompletedTask;
@@ -157,7 +174,7 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
             _active = new SessionAccumulator(start.Game, t, _o);
             _lastSeen = _lastCheckpoint = t;
             // Frames collected before the session started (ETW delay, menus) belong to it; frames of an older run do not.
-            if (_frames.TryGetValue(start.Game, out var e) && t - e.Last > _o.EndAfter) _frames.Remove(start.Game);
+            if (_frames.TryGetValue(start.Game, out var e) && t - e.Last > _o.EndAfter) { _frames.Remove(start.Game); _details.Remove(start.Game); }
             _active.AddTick(t, start, LiveSnapshotBuilder.Build(sample, null), ctx);
             _log.LogInformation("Game sessions: {Game} started", start.Game);
             CaptureGraphics(_active);
@@ -186,14 +203,17 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
     private GameSession Finish(SessionAccumulator a, string reason, bool save)
     {
         if (_frames.TryGetValue(a.Game, out var e)) a.Frames.Merge(e.Hist);
+        if (_details.TryGetValue(a.Game, out var d)) a.Pacing.Merge(d);
         var raw = a.Build(reason);
         if (!save)
         {
             a.Frames.Clear();
+            a.Pacing.Clear();
             return raw;
         }
 
         _frames.Remove(a.Game);
+        _details.Remove(a.Game);
         _store!.DeleteCheckpoint(raw.Id);
         if (raw.DurationSeconds < _o.MinDuration.TotalSeconds)
         {
@@ -227,7 +247,11 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
     {
         foreach (var (k, v) in _frames.ToList())
             if (now - v.Last > HistogramIdle && !string.Equals(k, _active?.Game, StringComparison.OrdinalIgnoreCase))
+            {
                 _frames.Remove(k);
+                _details.Remove(k);
+            }
+        foreach (var k in _details.Keys.Where(k => !_frames.ContainsKey(k)).ToList()) _details.Remove(k);
     }
 
     /// <summary>FPS readings per game in the sample's order (the FPS tracker puts the most likely game first).</summary>

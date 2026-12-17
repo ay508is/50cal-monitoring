@@ -167,6 +167,9 @@ public sealed class SessionsViewModel : ObservableObject
     public string Title { get; private set; } = "";
     public string Subtitle { get; private set; } = "";
     public string EndText { get; private set; } = "";
+    /// <summary>Frame budget and display line (CPU vs GPU per frame, V-Sync, latency, pacing); empty without PresentMon detail.</summary>
+    public string PacingText { get; private set; } = "";
+    public bool HasPacing => PacingText.Length > 0;
     public IBrush EndBrush { get; private set; } = Palette.TextDimBrush;
     public string ComparisonNote { get; private set; } = "";
     public IReadOnlyList<SessionTile> Tiles { get; private set; } = [];
@@ -257,8 +260,9 @@ public sealed class SessionsViewModel : ObservableObject
         ChartSeconds = Math.Max(60, s.Timeline.Count > 0 ? s.Timeline[^1].T : s.DurationSeconds);
 
         BuildRunHistory(s);
+        PacingText = Pacing(s);
 
-        foreach (var name in new[] { nameof(RunHistory), nameof(RunChanges), nameof(HasRunHistory), nameof(HasRunChanges), nameof(Title), nameof(Subtitle), nameof(EndText), nameof(EndBrush), nameof(Tiles), nameof(Findings),
+        foreach (var name in new[] { nameof(RunHistory), nameof(RunChanges), nameof(HasRunHistory), nameof(HasRunChanges), nameof(Title), nameof(Subtitle), nameof(EndText), nameof(EndBrush), nameof(PacingText), nameof(HasPacing), nameof(Tiles), nameof(Findings),
                      nameof(ComparisonNote), nameof(Comparison), nameof(HasComparison), nameof(FpsSeries), nameof(TempSeries), nameof(ClockSeries),
                      nameof(ChartSeconds), nameof(HasSelection) })
             OnPropertyChanged(name);
@@ -266,6 +270,23 @@ public sealed class SessionsViewModel : ObservableObject
     }
 
     private const int MaxRuns = 20;
+
+    private static string Pacing(GameSession s)
+    {
+        if (s.FramePacing is not { } p) return "";
+        string Pct(double? v) => v is { } x ? (x * 100).ToString("0") + "%" : "—";
+        var parts = new List<string>();
+        if (p.AvgCpuBusyMs is { } cpu && p.AvgGpuBusyMs is { } gpu)
+        {
+            var bound = p.CpuLimitedShare >= 0.5 ? L.T("упор в процессор") : p.GpuLimitedShare >= 0.5 ? L.T("упор в видеокарту") : L.T("упор в ограничитель FPS или V-Sync");
+            parts.Add(L.F("Кадр: CPU {0:0.0} мс, GPU {1:0.0} мс, {2} (GPU {3}, CPU {4} кадров)", cpu, gpu, bound, Pct(p.GpuLimitedShare), Pct(p.CpuLimitedShare)));
+        }
+        if (p.RefreshHz is { } hz)
+            parts.Add(L.F("экран {0} Гц, V-Sync {1}", hz, p.VSyncShare is >= 0.5 ? L.T("вкл.") : p.VSyncShare is null ? "—" : L.T("выкл.")));
+        if (p.AvgLatencyMs is { } lat) parts.Add(L.F("задержка до экрана {0:0} мс", lat));
+        if (p.PacingErrorShare is { } pe) parts.Add(L.F("неровных кадров {0}", Pct(pe)));
+        return string.Join(" · ", parts);
+    }
 
     private void BuildRunHistory(GameSession s)
     {

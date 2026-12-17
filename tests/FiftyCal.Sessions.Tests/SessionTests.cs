@@ -373,4 +373,66 @@ public sealed class SessionTests : IDisposable
         Assert.Equal(["Driver: Vertical sync: Fast → default"], SessionAnalyzer.GraphicsChanges(b, a));
         Assert.Empty(SessionAnalyzer.GraphicsChanges(null, b));
     }
+
+    [Fact]
+    public void Frame_pacing_shows_cpu_bound_frames_and_fps_above_the_refresh_rate()
+    {
+        var rec = Recorder();
+        rec.InventoryProvider = () => new FiftyCal.Core.Inventory.SystemInventory { Displays = [new("\\\\.\\DISPLAY1", 2560, 1600, 165, true)] };
+        var saved = new List<(GameSession S, string Md)>();
+        rec.SessionSaved += (s, md) => saved.Add((s, md));
+        Play(rec, "Game.exe", 2, 200);
+        SpinWait.SpinUntil(() => rec.Current?.Inventory is not null, 2000);
+        for (var i = 0; i < 90; i++)
+        {
+            _now = _now.AddSeconds(1);
+            for (var k = 0; k < 200; k++)
+            {
+                rec.OnFrame("Game.exe", 100, 5);
+                // CPU busy 4.6 of 5 ms, GPU 2.5 ms, V-Sync off, tearing allowed, every 5th frame off the animation timing by 3 ms
+                rec.OnFrameDetail("Game.exe", 100, new FiftyCal.Core.Abstractions.FrameDetail(5, 4.6, 2.5, 18, k % 5 == 0 ? 3 : 0.2, true, 0, "Hardware: Independent Flip"));
+            }
+            Write(rec, Sample(_now, "Game.exe", 200));
+        }
+        rec.Stop();
+
+        var p = saved.Single().S.FramePacing!;
+        Assert.Equal(165, p.RefreshHz);
+        Assert.Equal("Hardware: Independent Flip", p.PresentMode);
+        Assert.Equal(1, p.CpuLimitedShare);
+        Assert.Equal(0, p.GpuLimitedShare);
+        Assert.Equal(0, p.VSyncShare);
+        Assert.Equal(1, p.TearingShare);
+        Assert.Equal(18, p.AvgLatencyMs);
+        Assert.Equal(19, p.P95LatencyMs);
+        Assert.Equal(0.2, p.PacingErrorShare);
+        Assert.Equal(1, p.AboveRefreshShare);
+        var f = saved[0].S.Findings;
+        Assert.Contains(f, x => x.Code == "frame-budget-cpu" && x.TextRu.Contains("Упор в процессор: в 100% кадров"));
+        Assert.Contains(f, x => x.Code == "fps-above-refresh" && x.TextRu.Contains("около 162"));
+        Assert.Contains(f, x => x.Code == "pacing-uneven" && x.Severity == "info");
+        Assert.DoesNotContain(f, x => x.Code is "high-latency" or "vsync-judder" or "frame-budget-gpu");
+        var md = File.ReadAllText(saved[0].Md);
+        Assert.Contains("## Frame pacing and display", md);
+        Assert.Contains("Limited by: GPU 0%, CPU 100%", md);
+        var json = JsonSerializer.Serialize(saved[0].S, GameSession.Json);
+        Assert.Contains("\"cpuLimitedShare\": 1", json);
+    }
+
+    [Fact]
+    public void Vsync_below_the_refresh_rate_is_judder()
+    {
+        var acc = new FramePacingAccumulator();
+        for (var i = 0; i < 1000; i++) acc.Add(new FiftyCal.Core.Abstractions.FrameDetail(1000 / 45.0, 8, 21, 70, 0.5, false, 1, "Composed: Flip"));
+        var p = acc.Build(60)!;
+        Assert.Equal(1, p.VSyncShare);
+        Assert.Equal(1, p.GpuLimitedShare);
+        Assert.Equal(0, p.AboveRefreshShare);
+        var s = new GameSession { Id = "x", Game = "G.exe", DurationSeconds = 600, Frames = new FrameSummary { AvgFps = 45 }, FramePacing = p };
+        var f = SessionAnalyzer.Analyze(s, [], Options()).Findings;
+        Assert.Contains(f, x => x.Code == "vsync-judder" && x.Severity == "warning" && x.Text.Contains("cap FPS at 30"));
+        Assert.Contains(f, x => x.Code == "high-latency" && x.Severity == "info");
+        Assert.Contains(f, x => x.Code == "frame-budget-gpu");
+        Assert.Null(new FramePacingAccumulator().Build(60));
+    }
 }

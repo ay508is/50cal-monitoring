@@ -33,7 +33,12 @@ internal static class DemoSessions
                 var f = fps * (hot ? clockAtHot / 4650 : 1) * (0.92 + rnd.NextDouble() * 0.16);
                 var n = (int)f;
                 for (var k = 0; k < n; k++)
-                    rec.OnFrame(game, 4242, (i * 7 + k) % 900 == 0 ? 1000 / f * 3.2 : 1000 / f * (0.85 + rnd.NextDouble() * 0.3));
+                {
+                    var ft = (i * 7 + k) % 900 == 0 ? 1000 / f * 3.2 : 1000 / f * (0.85 + rnd.NextDouble() * 0.3);
+                    rec.OnFrame(game, 4242, ft);
+                    rec.OnFrameDetail(game, 4242, new FiftyCal.Core.Abstractions.FrameDetail(ft, ft * (gpuLoad < 80 ? 0.6 : 0.45), ft * gpuLoad / 100,
+                        ft * 2.4, k % 12 == 0 ? 2.5 : 0.4, false, 0, "Hardware: Independent Flip"));
+                }
                 rec.WriteAsync(Sample(now, game, (float)f, (float)cpuTemp, (float)clock, (float)(76 + wave * 4), (float)gpuLoad, (float)vramMb), default)
                     .AsTask().GetAwaiter().GetResult();
             }

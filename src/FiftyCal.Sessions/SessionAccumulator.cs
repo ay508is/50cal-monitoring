@@ -62,6 +62,7 @@ public sealed class SessionAccumulator
     public DateTimeOffset End { get; private set; }
     public string Id => Start.UtcDateTime.ToString("yyyyMMdd-HHmmss") + "-" + SessionStore.SafeName(Game);
     public FrameHistogram Frames { get; } = new();
+    public FramePacingAccumulator Pacing { get; } = new();
     public string? CpuName { get; private set; }
     public string? GpuName { get; private set; }
     public int Ticks => _ticks;
@@ -310,6 +311,7 @@ public sealed class SessionAccumulator
             Hitches = endReason == EndReasons.InProgress ? _hitches.Report() : _hitches.Build(),
             BackgroundProcesses = _procTicks == 0 ? null : BackgroundList(),
             GameProcess = GameProcessSummary(),
+            FramePacing = Pacing.Build(Inventory?.Displays.FirstOrDefault(d => d.Primary)?.RefreshHz ?? Inventory?.Displays.FirstOrDefault()?.RefreshHz),
         };
     }
 

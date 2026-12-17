@@ -208,8 +208,8 @@ public static class SessionAnalyzer
                 $"The game froze: no frames for up to {f.LongestFreezeSeconds} s while the process was running ({f.FreezeSeconds} s in total).",
                 LocText.Of("Игра замирала: до {0} с без кадров при работающем процессе (всего {1} с).", f.LongestFreezeSeconds, f.FreezeSeconds));
 
-        // Bottleneck
-        if (h.GpuLoad is { } gl && f.AvgFps is > 0)
+        // Bottleneck by GPU load; per-frame CPU/GPU busy times (PacingFindings) are more precise when PresentMon gives them
+        if (s.FramePacing?.GpuLimitedShare is null && h.GpuLoad is { } gl && f.AvgFps is > 0)
         {
             if (gl.Avg >= 90)
                 Add("info", "gpu-bound", $"GPU-bound: average GPU load {N(gl.Avg)}%. FPS is limited by the graphics card (normal for demanding games).",
@@ -225,6 +225,7 @@ public static class SessionAnalyzer
                 LocText.Of("{0}% сессии ноутбук работал от батареи: в этом режиме мощность CPU и GPU урезается.", N(h.OnBatteryShare * 100)));
 
         HitchFindings(s, Add);
+        PacingFindings(s, Add);
 
         // Against previous runs
         if (s.Comparison is { } c)
@@ -294,6 +295,53 @@ public static class SessionAnalyzer
             "the cause is outside what 50cal measures yet (driver latency, network, the game itself)",
             LocText.Of("причина вне того, что 50cal пока измеряет (задержки драйверов, сеть, сама игра)")),
     };
+
+    /// <summary>Frame budget (CPU vs GPU), FPS above the refresh rate, V-Sync judder, latency and uneven pacing.</summary>
+    private static void PacingFindings(GameSession s, Action<string, string, string, LocText> add)
+    {
+        if (s.FramePacing is not { } p) return;
+        var fps = s.Frames.AvgFps;
+
+        if (p.CpuLimitedShare is >= 0.6)
+            add("info", "frame-budget-cpu",
+                $"CPU-bound: in {N(p.CpuLimitedShare * 100)}% of frames the game's CPU work took almost the whole frame (CPU {N(p.AvgCpuBusyMs, 1)} ms vs GPU {N(p.AvgGpuBusyMs, 1)} ms per frame). Lowering resolution or upscaling will not add FPS; lower CPU-heavy settings (view distance, crowds, physics, shadows distance) or enable frame generation.",
+                LocText.Of("Упор в процессор: в {0}% кадров процессор был занят почти весь кадр (CPU {1} мс против GPU {2} мс на кадр). Снижение разрешения и DLSS/FSR FPS не прибавят; снижайте то, что грузит процессор: дальность прорисовки, толпы, физику, дальность теней, или включите генерацию кадров.",
+                    N(p.CpuLimitedShare * 100), N(p.AvgCpuBusyMs, 1), N(p.AvgGpuBusyMs, 1)));
+        else if (p.GpuLimitedShare is >= 0.6)
+            add("info", "frame-budget-gpu",
+                $"GPU-bound: in {N(p.GpuLimitedShare * 100)}% of frames the GPU was busy almost the whole frame (GPU {N(p.AvgGpuBusyMs, 1)} ms vs CPU {N(p.AvgCpuBusyMs, 1)} ms per frame). Resolution, upscaling (DLSS/FSR quality mode), shadows and ray tracing change FPS the most.",
+                LocText.Of("Упор в видеокарту: в {0}% кадров видеокарта была занята почти весь кадр (GPU {1} мс против CPU {2} мс на кадр). Сильнее всего на FPS влияют разрешение, DLSS/FSR, тени и трассировка лучей.",
+                    N(p.GpuLimitedShare * 100), N(p.AvgGpuBusyMs, 1), N(p.AvgCpuBusyMs, 1)));
+        else if (p.OtherLimitedShare is >= 0.6)
+            add("info", "frame-budget-other",
+                $"Neither CPU nor GPU is the limit: in {N(p.OtherLimitedShare * 100)}% of frames both had spare time (CPU {N(p.AvgCpuBusyMs, 1)} ms, GPU {N(p.AvgGpuBusyMs, 1)} ms per frame). FPS is set by an FPS cap, V-Sync, or the game waiting on something (one engine thread, loading, network). If you did not cap FPS, check the in-game limiter, V-Sync and the driver's Max Frame Rate.",
+                LocText.Of("Ни процессор, ни видеокарта не упираются: в {0}% кадров у обоих оставалось свободное время (CPU {1} мс, GPU {2} мс на кадр). FPS задаёт ограничитель FPS, V-Sync или ожидание внутри игры (один поток движка, подгрузка, сеть). Если вы FPS не ограничивали, проверьте ограничитель в игре, V-Sync и «Макс. частоту кадров» в драйвере.",
+                    N(p.OtherLimitedShare * 100), N(p.AvgCpuBusyMs, 1), N(p.AvgGpuBusyMs, 1)));
+
+        if (p.RefreshHz is > 0 and var hz && fps is { } avg && avg > hz * 1.15 && p.VSyncShare is not >= 0.5)
+            add("info", "fps-above-refresh",
+                $"Average {N(avg)} FPS on a {hz} Hz display without V-Sync: frames above {hz} are never fully shown, they only add heat, power and tearing. Cap FPS at about {hz - 3} (in the game or the driver's Max Frame Rate) for lower temperatures and steadier frame times; in competitive shooters an uncapped FPS still lowers input latency a little.",
+                LocText.Of("Средний FPS {0} на экране {1} Гц без V-Sync: кадры сверх {1} целиком не показываются, а только греют и дают разрывы картинки. Ограничьте FPS на уровне около {2} (в игре или «Макс. частота кадров» в драйвере): будет холоднее и ровнее. В соревновательных шутерах FPS без ограничения всё же чуть снижает задержку ввода.",
+                    N(avg), hz, hz - 3));
+
+        if (p.RefreshHz is > 0 and var hz2 && fps is { } avg2 && p.VSyncShare is >= 0.5 && avg2 < hz2 * 0.9 && avg2 > hz2 * 0.4)
+            add("warning", "vsync-judder",
+                $"V-Sync is on but the game runs at {N(avg2)} FPS on a {hz2} Hz display: frames alternate between one and two refreshes, which looks like judder and adds latency. Use G-SYNC/FreeSync if the display supports it, or cap FPS at {hz2 / 2} for even motion, or lower settings to hold {hz2}.",
+                LocText.Of("V-Sync включён, а игра выдаёт {0} FPS на экране {1} Гц: кадры показываются то один, то два обновления экрана, отсюда подёргивания и лишняя задержка. Включите G-SYNC/FreeSync, если монитор умеет, или ограничьте FPS на {2} для ровной картинки, или снизьте настройки, чтобы держать {1}.",
+                    N(avg2), hz2, hz2 / 2));
+
+        if (p.AvgLatencyMs is >= 60)
+            add(p.AvgLatencyMs >= 90 ? "warning" : "info", "high-latency",
+                $"Average latency from the frame's start to the screen is {N(p.AvgLatencyMs)} ms (95% of frames under {N(p.P95LatencyMs)} ms). Usual causes: V-Sync with a full render queue, GPU at 100% without a frame cap, frame generation. Turn on NVIDIA Reflex / AMD Anti-Lag or Low Latency Mode in the driver, or cap FPS a little below what the GPU can do.",
+                LocText.Of("Задержка от начала кадра до экрана в среднем {0} мс (у 95% кадров до {1} мс). Обычно виноваты V-Sync с полной очередью кадров, видеокарта на 100% без ограничения FPS или генерация кадров. Включите NVIDIA Reflex / AMD Anti-Lag или «Режим низкой задержки» в драйвере, либо ограничьте FPS чуть ниже того, что выдаёт видеокарта.",
+                    N(p.AvgLatencyMs), N(p.P95LatencyMs)));
+
+        if (p.PacingErrorShare is >= 0.1)
+            add(p.PacingErrorShare >= 0.25 ? "warning" : "info", "pacing-uneven",
+                $"Uneven pacing: in {N(p.PacingErrorShare * 100)}% of frames the moment shown on screen was off the game's animation time by more than {N(FramePacingAccumulator.PacingErrorMs)} ms. Motion looks jerky even when FPS is fine. A frame cap that the game always reaches (in-game limiter or RTSS) and VRR usually fix it.",
+                LocText.Of("Неровная подача кадров: в {0}% кадров момент показа на экране расходился со временем анимации игры больше чем на {1} мс. Движение выглядит рваным даже при хорошем FPS. Обычно помогает ограничение FPS, которое игра всегда держит (в игре или через RTSS), и G-SYNC/FreeSync.",
+                    N(p.PacingErrorShare * 100), N(FramePacingAccumulator.PacingErrorMs)));
+    }
 
     private static void HitchFindings(GameSession s, Action<string, string, string, LocText> add)
     {

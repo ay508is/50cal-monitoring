@@ -53,6 +53,7 @@ public static class SessionMarkdown
         sb.AppendLine($"| Data source | {(f.Source == "frames" ? "every frame (PresentMon)" : "one-second FPS only, lows approximate")} |");
         sb.AppendLine();
 
+        AppendPacing(sb, s);
         AppendHitches(sb, s);
         AppendProcesses(sb, s);
 
@@ -151,6 +152,19 @@ public static class SessionMarkdown
         }
         if (hr.Events.Count > MaxHitchRows || hr.Episodes > hr.Events.Count)
             sb.AppendLine($"\nShown: the {Math.Min(MaxHitchRows, hr.Events.Count)} worst of {hr.Episodes}.");
+        sb.AppendLine();
+    }
+
+    private static void AppendPacing(StringBuilder sb, GameSession s)
+    {
+        if (s.FramePacing is not { } p) return;
+        string P(double? v) => v is { } x ? N(x * 100) + "%" : "n/a";
+        sb.AppendLine("## Frame pacing and display");
+        sb.AppendLine($"- Display: {(p.RefreshHz is { } hz ? hz + " Hz" : "unknown")}; present mode: {p.PresentMode ?? "unknown"}; V-Sync in {P(p.VSyncShare)} of frames; tearing allowed in {P(p.TearingShare)}");
+        sb.AppendLine($"- Per frame: CPU busy {N(p.AvgCpuBusyMs, 2)} ms, GPU busy {N(p.AvgGpuBusyMs, 2)} ms (avg frame {N(s.Frames.AvgFps is > 0 ? 1000 / s.Frames.AvgFps : null, 2)} ms)");
+        sb.AppendLine($"- Limited by: GPU {P(p.GpuLimitedShare)}, CPU {P(p.CpuLimitedShare)}, other (cap, V-Sync, waits) {P(p.OtherLimitedShare)} of frames");
+        sb.AppendLine($"- Latency to screen: avg {N(p.AvgLatencyMs)} ms, 95th percentile {N(p.P95LatencyMs)} ms");
+        sb.AppendLine($"- Pacing error > {N(FramePacingAccumulator.PacingErrorMs)} ms: {P(p.PacingErrorShare)} of frames; frames faster than the refresh: {P(p.AboveRefreshShare)}");
         sb.AppendLine();
     }
 

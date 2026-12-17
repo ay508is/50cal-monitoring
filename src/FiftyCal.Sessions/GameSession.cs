@@ -45,6 +45,8 @@ public sealed record GameSession
     public List<BackgroundProcess>? BackgroundProcesses { get; init; }
     /// <summary>The game's own process: CPU, memory and its growth. Null before 0.5 or without process data.</summary>
     public GameProcessSummary? GameProcess { get; init; }
+    /// <summary>CPU vs GPU time per frame, V-Sync/tearing, latency to the screen, pacing. Null before 0.5 or without PresentMon detail.</summary>
+    public FramePacing? FramePacing { get; init; }
 
     [JsonIgnore] public bool IsInProgress => EndReason == EndReasons.InProgress;
     [JsonIgnore] public bool EndedBadly => EndReason == EndReasons.Interrupted;

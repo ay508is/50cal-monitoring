@@ -31,6 +31,9 @@ public sealed class SessionsPageTests : IDisposable
         Assert.True(vm.RunHistory[^1].Selected);
         Assert.True(vm.RunHistory[^1].Changed);
         Assert.Contains("566.14 (2024-12-10) → 572.16", Assert.Single(vm.RunChanges));
+        Assert.True(vm.HasPacing);
+        Assert.Contains("упор в видеокарту", vm.PacingText);
+        Assert.Contains("экран 165 Гц, V-Sync выкл.", vm.PacingText);
 
         Assert.Contains(vm.Items, i => i.Session.EndedBadly && i.StatusText == "оборвалась");
 

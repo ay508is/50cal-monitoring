@@ -79,7 +79,7 @@
 ## Настройки (`appsettings.json`, секция `Fps`)
 
 `Enabled`, `GamesOnly`, `GameProcesses`, `GamePathHints`, `SteadyWindow`, `SteadyMinFps`, `PresentMonPath`, `StatsWindow`, `LowsWindow`, `StaleAfter`, `FreezeHold`, `StutterFactor`, `StutterMinExtraMs`,
-`MaxReportedProcesses`, `ExcludeProcesses`, `TrackGpu` (время работы GPU на кадр, чуть больше нагрузки; выключено), `RestartDelay`.
+`MaxReportedProcesses`, `ExcludeProcesses`, `TrackGpu` (время работы GPU на кадр для раскладки «упор в CPU или GPU» по каждому кадру, чуть больше нагрузки; включено с 0.5), `RestartDelay`.
 
 ## Не проверено на реальном железе
 
