@@ -98,8 +98,20 @@ public static class GraphicsAdvisor
         // A frame cap (game, V-Sync or driver) holds FPS flat with the GPU not fully loaded: that is a choice, not a limit.
         var capped = (driverCap > 0 && avg >= driverCap * 0.93) || (maxFps > 0 && maxFps <= avg * 1.06 && gpu < GpuBoundLoad);
 
-        var gpuBound = gpu >= GpuBoundLoad || busy >= 0.6;
-        var cpuBound = !gpuBound && !capped && gpu < CpuBoundLoad;
+        // Per-frame CPU/GPU busy times (PresentMon) beat average load when the runs have them.
+        var gpuShare = W(s => s.FramePacing?.GpuLimitedShare);
+        var cpuShare = W(s => s.FramePacing?.CpuLimitedShare);
+        bool gpuBound, cpuBound;
+        if (!double.IsNaN(gpuShare) && !double.IsNaN(cpuShare))
+        {
+            gpuBound = gpuShare >= 0.6;
+            cpuBound = !gpuBound && cpuShare >= 0.6;
+        }
+        else
+        {
+            gpuBound = gpu >= GpuBoundLoad || busy >= 0.6;
+            cpuBound = !gpuBound && !capped && gpu < CpuBoundLoad;
+        }
         var unstable = low / avg < UnstableLowRatio || stutters > UnstableStutters;
         var vramFull = vram >= VramFullShare;
         var target = goal.TargetFps;

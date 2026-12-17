@@ -107,7 +107,8 @@ public sealed class ViewModelTests : IDisposable
         Assert.Null(h.Last);
     }
 
-    [Theory]
+    // LineChart's static fields (Typeface) need the Avalonia thread: a plain [Theory] that runs first poisons every later chart test.
+    [Avalonia.Headless.XUnit.AvaloniaTheory]
     [InlineData(0.7, 0.8)]
     [InlineData(87, 100)]
     [InlineData(115, 200)]

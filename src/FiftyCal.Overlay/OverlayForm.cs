@@ -10,6 +10,7 @@ namespace FiftyCal.Overlay;
 internal sealed class OverlayForm : Form
 {
     private const int HotkeyId = 0x50CA;
+    private const int BenchHotkeyId = 0x50CB;
     /// <summary>Если снимков нет дольше, показываем «нет данных» (служба зависла или остановлена).</summary>
     private static readonly TimeSpan StaleAfter = TimeSpan.FromSeconds(5);
 
@@ -25,10 +26,14 @@ internal sealed class OverlayForm : Form
     private bool _connected;
     private bool _wanted;
     private bool _hotkeyRegistered;
+    private bool _benchHotkeyRegistered;
+    private bool _alertForced;
     private Size _bitmapSize;
     private Point _shownAt;
 
     public event Action<string>? Notice;
+    /// <summary>Горячая клавиша замера (Ctrl+Shift+B): UI-поток.</summary>
+    public event Action? BenchmarkHotkey;
 
     public OverlayForm(OverlayConfig cfg)
     {
@@ -80,12 +85,24 @@ internal sealed class OverlayForm : Form
         _hotkeyRegistered = Native.RegisterHotKey(Handle, HotkeyId, mods | Native.MOD_NOREPEAT, (uint)key);
         if (!_hotkeyRegistered)
             Notice?.Invoke(L.F("Горячая клавиша {0} занята другой программой. Поменяйте её в Bullet Monitor → Настройки → Оверлей.", _cfg.Hotkey));
+
+        if (_benchHotkeyRegistered)
+        {
+            Native.UnregisterHotKey(Handle, BenchHotkeyId);
+            _benchHotkeyRegistered = false;
+        }
+        if (string.IsNullOrWhiteSpace(_cfg.BenchmarkHotkey)) return;
+        if (Hotkey.TryParse(_cfg.BenchmarkHotkey, out var bm, out var bk))
+            _benchHotkeyRegistered = Native.RegisterHotKey(Handle, BenchHotkeyId, bm | Native.MOD_NOREPEAT, (uint)bk);
+        if (!_benchHotkeyRegistered)
+            Notice?.Invoke(L.F("Горячая клавиша замера {0} занята другой программой или не распознана.", _cfg.BenchmarkHotkey));
     }
 
     /// <summary>Применить новые настройки (из файла или из меню трея) сразу, без перезапуска.</summary>
     public void ApplyConfig(OverlayConfig cfg)
     {
-        var hotkeyChanged = !string.Equals(cfg.Hotkey, _cfg.Hotkey, StringComparison.OrdinalIgnoreCase);
+        var hotkeyChanged = !string.Equals(cfg.Hotkey, _cfg.Hotkey, StringComparison.OrdinalIgnoreCase)
+                            || !string.Equals(cfg.BenchmarkHotkey, _cfg.BenchmarkHotkey, StringComparison.OrdinalIgnoreCase);
         _cfg = cfg;
         if (hotkeyChanged && IsHandleCreated) RegisterHotkey();
         Redraw();
@@ -98,13 +115,20 @@ internal sealed class OverlayForm : Form
             Toggle();
             return;
         }
+        if (m.Msg == Native.WM_HOTKEY && (int)m.WParam == BenchHotkeyId)
+        {
+            BenchmarkHotkey?.Invoke();
+            return;
+        }
         base.WndProc(ref m);
     }
 
     /// <summary>Показать строку предупреждения поверх игры на <paramref name="duration"/>. Только из UI-потока.</summary>
-    public void ShowAlert(OverlayRow row, TimeSpan duration)
+    /// <param name="force">Показать строку, даже если оверлей скрыт (замер запущен клавишей — человек ждёт ответа).</param>
+    public void ShowAlert(OverlayRow row, TimeSpan duration, bool force = false)
     {
         _alertRow = row;
+        _alertForced = force;
         _alertUntilUtc = DateTime.UtcNow + duration;
         Redraw();
     }
@@ -153,14 +177,15 @@ internal sealed class OverlayForm : Form
 
     private void Redraw()
     {
-        var show = _wanted && (!_cfg.OnlyWhenGameRunning || (_snapshot?.Fps is not null && !IsStale));
-        if (!show)
+        var normal = _wanted && (!_cfg.OnlyWhenGameRunning || (_snapshot?.Fps is not null && !IsStale));
+        var forced = AlertShown && _alertForced;
+        if (!normal && !forced)
         {
             if (Visible) Hide();
             return;
         }
 
-        var rows = OverlayLayout.Build(_snapshot, _connected, IsStale, _cfg.EffectiveMetrics);
+        var rows = normal ? OverlayLayout.Build(_snapshot, _connected, IsStale, _cfg.EffectiveMetrics) : [];
         if (AlertShown) rows = [_alertRow!, .. rows];
         var scale = DeviceDpi / 96f;
         var screen = TargetScreen();
@@ -253,6 +278,7 @@ internal sealed class OverlayForm : Form
     {
         _tick.Dispose();
         if (IsHandleCreated && _hotkeyRegistered) Native.UnregisterHotKey(Handle, HotkeyId);
+        if (IsHandleCreated && _benchHotkeyRegistered) Native.UnregisterHotKey(Handle, BenchHotkeyId);
         _renderer.Dispose();
         base.OnFormClosed(e);
     }

@@ -116,11 +116,31 @@
           </ItemsControl.ItemTemplate>
         </ItemsControl>
 
+        <Border Classes="card" Padding="14,10" IsVisible="{Binding HasPacing}">
+          <TextBlock FontSize="12.5" Text="{Binding PacingText}" TextWrapping="Wrap" />
+        </Border>
+        <Border Classes="card" Padding="14,10" IsVisible="{Binding HasNetwork}">
+          <TextBlock FontSize="12.5" Text="{Binding NetworkText}" TextWrapping="Wrap" />
+        </Border>
+
         <Border Classes="card" Height="230">
           <Grid RowDefinitions="Auto,*">
             <TextBlock Classes="cardTitle" Text="{l:T 'FPS за игру (среднее и 1% low за каждые 30 с)'}" />
             <c:LineChart Grid.Row="1" Margin="0,10,0,0" Series="{Binding FpsSeries}" Revision="{Binding Revision}" WindowSeconds="{Binding ChartSeconds}" YMin="0" ShowDot="False" />
           </Grid>
+        </Border>
+        <Border Classes="card" IsVisible="{Binding HasRunHistory}">
+          <StackPanel Spacing="8">
+            <TextBlock Classes="cardTitle" Text="{l:T 'FPS по запускам этой игры (столбик — средний, точка — 1% low, пунктир — что-то поменялось)'}" />
+            <c:RunHistoryChart Height="120" Runs="{Binding RunHistory}" Revision="{Binding Revision}" />
+            <ItemsControl ItemsSource="{Binding RunChanges}" IsVisible="{Binding HasRunChanges}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <TextBlock Text="{Binding}" FontSize="12.5" TextWrapping="Wrap" Foreground="{StaticResource TextDimBrush}" Margin="0,2" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
         </Border>
         <UniformGrid Columns="2">
           <Border Classes="card" Height="210" Margin="0,0,12,0">

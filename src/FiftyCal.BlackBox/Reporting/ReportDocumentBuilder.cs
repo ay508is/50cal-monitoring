@@ -82,6 +82,41 @@ public static partial class ReportDocumentBuilder
             Checks = h.NextSteps.Select(clean.Text).ToList(),
         }).ToList();
 
+        // ---- System changes before the incident (inventory history) ----
+        var recent = context.RecentChanges
+            .SelectMany(e => e.Changes.Select(c => new RecentChange
+            {
+                NoticedAt = e.Time,
+                DaysBefore = Math.Round((t0 - e.Time).TotalDays, 1),
+                Kind = c.Kind,
+                Item = clean.Text(c.Item),
+                Before = c.Before is null ? null : clean.Text(c.Before),
+                After = c.After is null ? null : clean.Text(c.After),
+            }))
+            .OrderByDescending(c => c.NoticedAt).Take(30).ToList();
+        // A GPU driver changed shortly before a GPU/system crash: a common cause, worth checking first. Weak on its own.
+        if (r.Type is IncidentType.GpuDriverTimeout or IncidentType.Bsod or IncidentType.AppCrash or IncidentType.FreezeThenPowerButton
+            && recent.FirstOrDefault(c => c.Kind is "gpu-driver" or "gpu" && c.DaysBefore <= 7) is { } drv)
+        {
+            var ev = AddEvidence($"GPU driver changed {drv.DaysBefore:0.#} day(s) before the incident: {drv.Item}: {drv.Before ?? "none"} -> {drv.After ?? "none"}.", "observation");
+            var score = r.Type == IncidentType.GpuDriverTimeout ? 0.35 : 0.25;
+            causes.Add(new SuspectedCause
+            {
+                Id = "recent-gpu-driver-change",
+                Cause = "Recent GPU driver change",
+                Category = "driver",
+                Confidence = ConfidenceOf(score),
+                Score = score,
+                EvidenceIds = [ev],
+                Checks =
+                [
+                    "Did the crashes start after this driver update? If yes, install the previous version with a clean install (or DDU) and compare.",
+                    "Check the driver's release notes / known issues for this game.",
+                ],
+            });
+            causes = causes.OrderByDescending(c => c.Score).ToList();
+        }
+
         // ---- Metrics ----
         var m = r.Metrics;
         var keyMetrics = m.Sensors.Select(s => new KeyMetric
@@ -288,6 +323,7 @@ public static partial class ReportDocumentBuilder
                 Gpus = gpus,
                 RamGb = ram > 0 ? ram : null,
             },
+            RecentChanges = recent,
             History = new HistoryInfo
             {
                 SameTypeLast30Days = same.Count,

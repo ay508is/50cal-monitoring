@@ -11,7 +11,7 @@ namespace FiftyCal.Sessions;
 /// A run starts when a game shows FPS, and ends when the game has had no FPS readings for <see cref="SessionOptions.EndAfter"/>
 /// (frozen games keep reporting FPS 0 and stay in the session). Saved every minute, so a BSOD leaves an "interrupted" report.
 /// </summary>
-public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposable
+public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IFrameDetailObserver, IDisposable
 {
     /// <summary>Frames of games that are not the current session are dropped after this long without frames.</summary>
     private static readonly TimeSpan HistogramIdle = TimeSpan.FromMinutes(2);
@@ -21,6 +21,8 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
     private readonly Func<DateTimeOffset> _now;
     private readonly object _lock = new();
     private readonly Dictionary<string, (FrameHistogram Hist, DateTimeOffset Last)> _frames = new(StringComparer.OrdinalIgnoreCase);
+    /// <summary>Detailed timings per game (CPU/GPU busy, latency, pacing), same lifetime as <see cref="_frames"/>.</summary>
+    private readonly Dictionary<string, FramePacingAccumulator> _details = new(StringComparer.OrdinalIgnoreCase);
     private SessionStore? _store;
     private SessionAccumulator? _active;
     private DateTimeOffset _lastSeen, _lastCheckpoint;
@@ -42,6 +44,18 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
     /// Called once per session on a thread-pool thread; may return null. Set by the agent.
     /// </summary>
     public Func<string, FiftyCal.Core.Games.GameGraphics?>? GraphicsProvider { get; set; }
+    /// <summary>Windows/driver/BIOS/power plan/displays at the session start. Called on a thread-pool thread. Set by the agent.</summary>
+    public Func<FiftyCal.Core.Inventory.SystemInventory?>? InventoryProvider { get; set; }
+
+    /// <summary>Version of the running game by process name. Called on a thread-pool thread; may return null. Set by the agent.</summary>
+    public Func<string, FiftyCal.Core.Inventory.GameVersion?>? GameVersionProvider { get; set; }
+
+    /// <summary>Per-program activity (CPU, GPU, disk, memory, page faults) for hitch causes and the background list. Set by the agent.</summary>
+    public FiftyCal.Core.Processes.IProcessActivitySource? Processes { get; set; }
+
+    /// <summary>Pings and traffic per program while a game runs. Set by the agent.</summary>
+    public FiftyCal.Core.Network.INetworkQualitySource? Network { get; set; }
+
     public GameSession? Current { get { lock (_lock) return _active is null ? null : Finish(_active, EndReasons.InProgress, save: false); } }
 
     /// <summary>Picks a writable folder and turns checkpoints left by a crash into "interrupted" reports.</summary>
@@ -108,6 +122,21 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
     }
 
     /// <inheritdoc />
+    public void OnFrameDetail(string processName, int processId, in FrameDetail frame)
+    {
+        if (!_o.Enabled) return;
+        lock (_lock)
+        {
+            if (!_details.TryGetValue(processName, out var d))
+            {
+                if (_details.Count >= 16) return; // Trim in OnFrame keeps this in step with _frames
+                _details[processName] = d = new FramePacingAccumulator();
+            }
+            d.Add(frame);
+        }
+    }
+
+    /// <inheritdoc />
     public ValueTask WriteAsync(MetricSample sample, CancellationToken cancellationToken)
     {
         if (!_o.Enabled || _store is null) return ValueTask.CompletedTask;
@@ -126,13 +155,14 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
     {
         var t = sample.Timestamp.ToUniversalTime();
         var games = ReadGames(sample.Readings);
+        var ctx = new TickContext(TickContext.MaxThread(sample.Readings), Processes?.Latest) { Network = Network?.Latest };
 
         if (_active is { } a)
         {
             var g = games.FirstOrDefault(x => string.Equals(x.Game, a.Game, StringComparison.OrdinalIgnoreCase));
             if (g.Game is not null)
             {
-                a.AddTick(t, g, LiveSnapshotBuilder.Build(sample, null));
+                a.AddTick(t, g, LiveSnapshotBuilder.Build(sample, null), ctx);
                 _lastSeen = t;
             }
             else if (t - _lastSeen > _o.EndAfter)
@@ -147,8 +177,8 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
             _active = new SessionAccumulator(start.Game, t, _o);
             _lastSeen = _lastCheckpoint = t;
             // Frames collected before the session started (ETW delay, menus) belong to it; frames of an older run do not.
-            if (_frames.TryGetValue(start.Game, out var e) && t - e.Last > _o.EndAfter) _frames.Remove(start.Game);
-            _active.AddTick(t, start, LiveSnapshotBuilder.Build(sample, null));
+            if (_frames.TryGetValue(start.Game, out var e) && t - e.Last > _o.EndAfter) { _frames.Remove(start.Game); _details.Remove(start.Game); }
+            _active.AddTick(t, start, LiveSnapshotBuilder.Build(sample, null), ctx);
             _log.LogInformation("Game sessions: {Game} started", start.Game);
             CaptureGraphics(_active);
         }
@@ -176,14 +206,17 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
     private GameSession Finish(SessionAccumulator a, string reason, bool save)
     {
         if (_frames.TryGetValue(a.Game, out var e)) a.Frames.Merge(e.Hist);
+        if (_details.TryGetValue(a.Game, out var d)) a.Pacing.Merge(d);
         var raw = a.Build(reason);
         if (!save)
         {
             a.Frames.Clear();
+            a.Pacing.Clear();
             return raw;
         }
 
         _frames.Remove(a.Game);
+        _details.Remove(a.Game);
         _store!.DeleteCheckpoint(raw.Id);
         if (raw.DurationSeconds < _o.MinDuration.TotalSeconds)
         {
@@ -201,11 +234,15 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
 
     private void CaptureGraphics(SessionAccumulator run)
     {
-        if (GraphicsProvider is not { } provider) return;
+        if (GraphicsProvider is null && InventoryProvider is null && GameVersionProvider is null) return;
         _ = Task.Run(() =>
         {
-            try { run.Graphics = provider(run.Game); }
+            try { if (GraphicsProvider is { } g) run.Graphics = g(run.Game); }
             catch (Exception e) { _log.LogWarning("Game sessions: graphics settings of {Game} not read: {Error}", run.Game, e.Message); }
+            try { if (InventoryProvider is { } i) run.Inventory = i(); }
+            catch (Exception e) { _log.LogWarning("Game sessions: system inventory not read: {Error}", e.Message); }
+            try { if (GameVersionProvider is { } v) run.Version = v(run.Game); }
+            catch (Exception e) { _log.LogWarning("Game sessions: version of {Game} not read: {Error}", run.Game, e.Message); }
         });
     }
 
@@ -213,7 +250,11 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
     {
         foreach (var (k, v) in _frames.ToList())
             if (now - v.Last > HistogramIdle && !string.Equals(k, _active?.Game, StringComparison.OrdinalIgnoreCase))
+            {
                 _frames.Remove(k);
+                _details.Remove(k);
+            }
+        foreach (var k in _details.Keys.Where(k => !_frames.ContainsKey(k)).ToList()) _details.Remove(k);
     }
 
     /// <summary>FPS readings per game in the sample's order (the FPS tracker puts the most likely game first).</summary>
@@ -229,6 +270,8 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
             if (r.Identifier.EndsWith("/fps", StringComparison.Ordinal)) g = g with { Fps = v };
             else if (r.Identifier.EndsWith("/low1", StringComparison.Ordinal)) g = g with { Low1Fps = v };
             else if (r.Identifier.EndsWith("/stutters", StringComparison.Ordinal)) g = g with { Stutters = v };
+            else if (r.Identifier.EndsWith("/frametime-max", StringComparison.Ordinal)) g = g with { FrameTimeMaxMs = v };
+            else if (r.Identifier.EndsWith("/frametime", StringComparison.Ordinal)) g = g with { AvgFrameTimeMs = v };
             if (i >= 0) list[i] = g; else list.Add(g);
         }
         return list;

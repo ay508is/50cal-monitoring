@@ -13,6 +13,15 @@ internal static class DemoSessions
         var rec = new GameSessionRecorder(o, utcNow: () => now);
         rec.Start();
         var rnd = new Random(7);
+        var driver = "32.0.15.6614";
+        rec.InventoryProvider = () => new FiftyCal.Core.Inventory.SystemInventory
+        {
+            Time = now, Windows = "Windows 11 Home 24H2", WindowsBuild = "26100.2605", Cpu = "AMD Ryzen 9 8940HX", RamGb = 32,
+            Gpus = [new("NVIDIA GeForce RTX 5070 Laptop GPU", driver, "2024-12-10")], PowerPlan = "Balanced",
+            Displays = [new("Built-in (DISPLAY1)", 2560, 1600, 165, true)],
+        };
+
+        rec.Network = new DemoNetwork(() => now);
 
         void Play(string game, int minutes, double fps, double cpuBase, double cpuSwing, double clockAtHot, double vramMb, double gpuLoad = 95)
         {
@@ -26,7 +35,12 @@ internal static class DemoSessions
                 var f = fps * (hot ? clockAtHot / 4650 : 1) * (0.92 + rnd.NextDouble() * 0.16);
                 var n = (int)f;
                 for (var k = 0; k < n; k++)
-                    rec.OnFrame(game, 4242, (i * 7 + k) % 900 == 0 ? 1000 / f * 3.2 : 1000 / f * (0.85 + rnd.NextDouble() * 0.3));
+                {
+                    var ft = (i * 7 + k) % 900 == 0 ? 1000 / f * 3.2 : 1000 / f * (0.85 + rnd.NextDouble() * 0.3);
+                    rec.OnFrame(game, 4242, ft);
+                    rec.OnFrameDetail(game, 4242, new FiftyCal.Core.Abstractions.FrameDetail(ft, ft * (gpuLoad < 80 ? 0.6 : 0.45), ft * gpuLoad / 100,
+                        ft * 2.4, k % 12 == 0 ? 2.5 : 0.4, false, 0, "Hardware: Independent Flip"));
+                }
                 rec.WriteAsync(Sample(now, game, (float)f, (float)cpuTemp, (float)clock, (float)(76 + wave * 4), (float)gpuLoad, (float)vramMb), default)
                     .AsTask().GetAwaiter().GetResult();
             }
@@ -42,6 +56,7 @@ internal static class DemoSessions
         Play("eldenring.exe", 35, 60, 78, 3, 4650, 5200, gpuLoad: 72);
         Play("Cyberpunk2077.exe", 55, 97, 85, 4, 4650, 7000);
         Play("Cyberpunk2077.exe", 38, 99, 83, 5, 4650, 6950);
+        driver = "32.0.15.7216";
         // Последний запуск: CPU упирается в 100 °C, частота падает, FPS ниже, видеопамять почти полная.
         Play("Cyberpunk2077.exe", 47, 96, 93, 7, 3500, 7900);
 
@@ -59,6 +74,32 @@ internal static class DemoSessions
             Findings = [],
         };
         store.Save(SessionAnalyzer.Analyze(cut, store.LoadGame("eldenring.exe"), o));
+    }
+
+    /// <summary>Wi-Fi дома: роутер 3–20 мс с редкими провалами, провайдер +9 мс, сервер игры ~38 мс; Steam качает обновление.</summary>
+    private sealed class DemoNetwork(Func<DateTimeOffset> now) : FiftyCal.Core.Network.INetworkQualitySource
+    {
+        public FiftyCal.Core.Network.NetworkTick? Latest
+        {
+            get
+            {
+                var t = now();
+                var i = t.ToUnixTimeSeconds();
+                var lost = i % 97 is 0 or 1 or 2;
+                double? gw = lost ? null : 3 + i % 7 * 2.5;
+                return new FiftyCal.Core.Network.NetworkTick
+                {
+                    Seq = i, Time = t, Connection = "wifi", GameServer = "185.25.182.77",
+                    Pings =
+                    [
+                        new(FiftyCal.Core.Network.PingTargets.Gateway, "192.168.1.1", gw),
+                        new(FiftyCal.Core.Network.PingTargets.Isp, "93.184.x.x", gw + 9),
+                        new(FiftyCal.Core.Network.PingTargets.GameServer, "185.25.182.77", gw + 35),
+                    ],
+                    Traffic = [new("Cyberpunk2077.exe", 18, 6), new("steam.exe", i % 600 < 200 ? 3500 : 2, 20), new("Discord.exe", 4, 3)],
+                };
+            }
+        }
     }
 
     private static MetricSample Sample(DateTimeOffset t, string? game, float? fps, float cpuTemp, float cpuClock, float gpuTemp, float gpuLoad, float vramMb)

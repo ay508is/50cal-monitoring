@@ -1,5 +1,5 @@
 {
-  "schema_version": "2.1",
+  "schema_version": "2.2",
   "report_kind": "incident",
   "report_id": "20261213-200159_gpu_tdr",
   "generated_at": "2026-12-13T20:02:39+00:00",
@@ -37,6 +37,20 @@
         "Close overlays and other programs that render on the GPU (Discord/Steam/NVIDIA overlays, RTSS, Wallpaper Engine) and test again.",
         "Check Skyforge's known issues for this driver and engine version, and send the crash report with the .nv-gpudmp file to its developer: only they can decode it.",
         "On a laptop, set the GPU mode to discrete only (dGPU / MUX switch) in the vendor's control app, so the display does not switch between GPUs during the game."
+      ]
+    },
+    {
+      "id": "recent-gpu-driver-change",
+      "cause": "Recent GPU driver change",
+      "category": "driver",
+      "confidence": "low",
+      "score": 0.35,
+      "evidence_ids": [
+        "E12"
+      ],
+      "checks": [
+        "Did the crashes start after this driver update? If yes, install the previous version with a clean install (or DDU) and compare.",
+        "Check the driver's release notes / known issues for this game."
       ]
     },
     {
@@ -228,6 +242,12 @@
       "kind": "observation",
       "source": "rule engine (derived)",
       "summary": "Engine reported a stuck thread (waiting for the GPU)"
+    },
+    {
+      "id": "E12",
+      "kind": "observation",
+      "source": "rule engine (derived)",
+      "summary": "GPU driver changed 2.1 day(s) before the incident: GPU driver (NVIDIA GeForce RTX 4060 Laptop GPU): 566.14 (2024-12-10) -> 572.16 (2025-01-30)."
     }
   ],
   "events": [],
@@ -286,6 +306,16 @@
     ],
     "ram_gb": 31.3
   },
+  "recent_changes": [
+    {
+      "noticed_at": "2026-12-11T17:01:59+00:00",
+      "days_before": 2.1,
+      "kind": "gpu-driver",
+      "item": "GPU driver (NVIDIA GeForce RTX 4060 Laptop GPU)",
+      "before": "566.14 (2024-12-10)",
+      "after": "572.16 (2025-01-30)"
+    }
+  ],
   "history": {
     "same_type_last30_days": 0,
     "all_last30_days": 0

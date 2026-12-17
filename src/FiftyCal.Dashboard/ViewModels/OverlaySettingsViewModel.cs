@@ -97,6 +97,7 @@ public sealed class OverlaySettingsViewModel : ObservableObject
     public double OpacityPercent { get => Math.Round(_cfg.BackgroundOpacity * 100); set { _cfg.BackgroundOpacity = (float)Math.Clamp(value / 100, 0, 1); Changed(); } }
 
     public string Hotkey { get => _cfg.Hotkey; set { _cfg.Hotkey = value.Trim(); Changed(); } }
+    public string BenchmarkHotkey { get => _cfg.BenchmarkHotkey; set { _cfg.BenchmarkHotkey = (value ?? "").Trim(); Changed(); } }
 
     public int ThemeIndex
     {

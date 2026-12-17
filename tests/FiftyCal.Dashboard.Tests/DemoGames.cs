@@ -14,7 +14,7 @@ namespace FiftyCal.Dashboard.Tests;
 /// <summary>Игры на ноутбуке пользователя для страницы «Игры»: лаунчеры, конфиг Unreal и профили драйвера в памяти.</summary>
 internal static class DemoGames
 {
-    public static (GamesViewModel Vm, MemoryDriverStore Driver) Create(string root, string? sessionsDir = null, List<string>? toasts = null)
+    public static (GamesViewModel Vm, MemoryDriverStore Driver) Create(string root, string? sessionsDir = null, List<string>? toasts = null, bool running = false)
     {
         string Exe(string rel)
         {
@@ -77,7 +77,24 @@ internal static class DemoGames
         if (sessionsDir is not null) WriteStalkerSessions(sessionsDir);
         var vm = new GamesViewModel(t => toasts?.Add(t), new SessionScanner([sessionsDir ?? Path.Combine(root, "no-sessions")]),
             () => new LibraryScan(games, []), r => Task.FromResult(handler.Handle(r)), () => [new UserProfile(profile, "HKCU")],
-            new GameGoals(Path.Combine(root, "games.json")));
+            new GameGoals(Path.Combine(root, "games.json")), new ConfigBackups(Path.Combine(root, "config-backups")), _ => running);
+        // Совместимость и кэш шейдеров: правдоподобный ноутбук, без обращения к настоящей системе.
+        var cacheDir = Path.Combine(root, "shader-cache");
+        Directory.CreateDirectory(cacheDir);
+        File.WriteAllBytes(Path.Combine(cacheDir, "a.nvph"), new byte[2048]);
+        vm.Compat = (g, last) =>
+        [
+            new FiftyCal.Games.Compatibility.CompatFinding("runtimes-ok", "ok", FiftyCal.Games.Advisor.Loc.Of("Нужные библиотеки на месте: {0}.", "Visual C++ 2015–2022 x64")),
+            new FiftyCal.Games.Compatibility.CompatFinding("overlays", "info", FiftyCal.Games.Advisor.Loc.Of(
+                "Запущено несколько программ, рисующих поверх игр: {0}. Вместе они иногда конфликтуют (падение при запуске, чёрный экран, статтеры). Если игра ведёт себя странно, закройте их по одной.",
+                "Discord, MSI Afterburner, RivaTuner Statistics Server")),
+        ];
+        vm.ShaderCaches = _ =>
+        [
+            new("NVIDIA DirectX", cacheDir, 3912, 1840, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(-60), true),
+            new("Windows D3D12", cacheDir, 214, 96, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(-30), true),
+        ];
+        vm.ClearCaches = c => c.Sum(x => x.SizeMb);
         return (vm, driver);
     }
 
@@ -94,6 +111,19 @@ internal static class DemoGames
                 new("Foliage", "2 (High)"), new("Anti-aliasing", "3 (Epic)"),
             ],
         };
+        // Два замера по Ctrl+Shift+B в одном месте: тени «Эпик» → «Средне».
+        var bench = Path.Combine(dir, "_benchmarks", "Stalker2-Win64-Shipping");
+        Directory.CreateDirectory(bench);
+        foreach (var (minutes, fps, low, shadows) in new[] { (-30, 50.4, 36.1, "3 (Epic)"), (-22, 58.6, 41.2, "1 (Medium)") })
+        {
+            var run = new BenchmarkRun
+            {
+                Id = $"bench{minutes}", Game = "Stalker2-Win64-Shipping.exe", Start = DemoData.Now.AddMinutes(minutes), DurationSeconds = 60,
+                Frames = new FrameSummary { Frames = (long)(fps * 60), AvgFps = fps, Low1Fps = low },
+                Graphics = graphics with { Settings = graphics.Settings.Select(x => x.Name == "Shadows" ? x with { Value = shadows } : x).ToList() },
+            };
+            File.WriteAllText(Path.Combine(bench, run.Id + ".json"), System.Text.Json.JsonSerializer.Serialize(run, GameSession.Json));
+        }
         var store = new SessionStore(dir);
         foreach (var (days, minutes, avg, low) in new[] { (7, 64, 51.0, 37.0), (6, 88, 49.0, 35.0) })
         {

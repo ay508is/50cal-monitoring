@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    PC Health: local history index (SQLite, %LocalAppData%\FiftyCal\history.db) over game sessions, stress tests,
+    Windows hardware events and SSD readings, and the trends on top of it (cooling at comparable power, hardware errors,
+    unstable overclock/undervolt, SSD wear, laptop power modes). Read by Bullet Monitor; files stay the source of truth.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>FiftyCal.Health</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.11" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FiftyCal.Core\FiftyCal.Core.csproj" />
+    <ProjectReference Include="..\FiftyCal.Sessions\FiftyCal.Sessions.csproj" />
+    <ProjectReference Include="..\FiftyCal.Stress\FiftyCal.Stress.csproj" />
+    <ProjectReference Include="..\FiftyCal.BlackBox\FiftyCal.BlackBox.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FiftyCal.Health.Tests" />
+  </ItemGroup>
+
+</Project>

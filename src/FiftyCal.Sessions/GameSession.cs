@@ -33,6 +33,22 @@ public sealed record GameSession
     public List<SessionFinding> Findings { get; init; } = [];
     /// <summary>Graphics settings when the session started: game config + NVIDIA driver profile. Null in old reports.</summary>
     public GameGraphics? Graphics { get; init; }
+    /// <summary>Windows build, GPU driver, BIOS, power plan and displays when the session started. Null before 0.5.</summary>
+    public FiftyCal.Core.Inventory.SystemInventory? Inventory { get; init; }
+    /// <summary>Version of the game's exe and Steam build id. Null before 0.5 or when the exe was not found.</summary>
+    public FiftyCal.Core.Inventory.GameVersion? GameVersion { get; init; }
+    /// <summary>What differs from the previous run of this game (system, drivers, game version). Filled by the analyzer.</summary>
+    public List<FiftyCal.Core.Inventory.InventoryChange>? ChangesSincePrevious { get; init; }
+    /// <summary>Every hitch with its likely causes. Null in reports written before 0.5.</summary>
+    public HitchReport? Hitches { get; init; }
+    /// <summary>Other programs that used CPU, GPU or disk during the game, busiest first. Null before 0.5 or without process data.</summary>
+    public List<BackgroundProcess>? BackgroundProcesses { get; init; }
+    /// <summary>The game's own process: CPU, memory and its growth. Null before 0.5 or without process data.</summary>
+    public GameProcessSummary? GameProcess { get; init; }
+    /// <summary>CPU vs GPU time per frame, V-Sync/tearing, latency to the screen, pacing. Null before 0.5 or without PresentMon detail.</summary>
+    public FramePacing? FramePacing { get; init; }
+    /// <summary>Pings to the router / provider / game server and other programs' traffic while the game ran.</summary>
+    public NetworkSummary? Network { get; init; }
 
     [JsonIgnore] public bool IsInProgress => EndReason == EndReasons.InProgress;
     [JsonIgnore] public bool EndedBadly => EndReason == EndReasons.Interrupted;
@@ -114,6 +130,13 @@ public sealed record HardwareSummary
     public double? GpuClockWhenHotMhz { get; init; }
     public double? GpuClockWhenCoolMhz { get; init; }
 
+    /// <summary>Busiest CPU thread/core, %: shows a main-thread limit that the total load hides.</summary>
+    public Stat? CpuMaxThreadLoad { get; init; }
+    /// <summary>System-wide hard page faults per second.</summary>
+    public Stat? HardFaultsPerSec { get; init; }
+    /// <summary>Busiest CPU's time in driver DPCs + interrupts, % (whole system). Null before 0.5.</summary>
+    public Stat? DriverTimeMaxCorePercent { get; init; }
+
     /// <summary>Share of the session on battery power, 0..1.</summary>
     public double? OnBatteryShare { get; init; }
 }
@@ -165,4 +188,35 @@ public sealed record SessionFinding
     public string TextRu { get; init; } = "";
     /// <summary>For Bullet Monitor (Ukrainian). Empty in reports written before 0.3: English is shown instead.</summary>
     public string TextUk { get; init; } = "";
+}
+
+/// <summary>Another program during the game. CPU and GPU in % of the whole machine; averages over the seconds with process data.</summary>
+public sealed record BackgroundProcess
+{
+    public string Name { get; init; } = "";
+    public double AvgCpuPercent { get; init; }
+    public double MaxCpuPercent { get; init; }
+    public double? AvgGpuPercent { get; init; }
+    public double? MaxGpuPercent { get; init; }
+    public double AvgIoMBps { get; init; }
+    public double MaxIoMBps { get; init; }
+    public double MaxPrivateMb { get; init; }
+    /// <summary>Hitches in which this program was named as a likely cause.</summary>
+    public int Hitches { get; init; }
+}
+
+public sealed record GameProcessSummary
+{
+    /// <summary>% of the whole CPU.</summary>
+    public Stat? CpuPercent { get; init; }
+    public Stat? GpuPercent { get; init; }
+    /// <summary>Private memory (commit) of the game, MB.</summary>
+    public Stat? PrivateMb { get; init; }
+    public double? PrivateMbStart { get; init; }
+    public double? PrivateMbEnd { get; init; }
+    /// <summary>Linear trend of private memory over the session, MB per hour, and how well a straight line fits (R², 0..1).</summary>
+    public double? PrivateGrowthMbPerHour { get; init; }
+    public double? PrivateGrowthR2 { get; init; }
+    public Stat? ReadMBps { get; init; }
+    public Stat? HardFaultsPerSec { get; init; }
 }

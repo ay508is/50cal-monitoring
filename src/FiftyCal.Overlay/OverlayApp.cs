@@ -22,11 +22,16 @@ internal sealed class OverlayApp : ApplicationContext
     private readonly Task _client;
     private readonly FileSystemWatcher? _watcher;
     private readonly System.Windows.Forms.Timer _reloadDebounce = new() { Interval = 300 };
+    /// <summary>Режим мониторов (разрешение, частота) для службы: из сессии 0 она мониторов не видит.</summary>
+    private readonly System.Windows.Forms.Timer _displays = new() { Interval = 60_000 };
 
     /// <summary>Предупреждения до сбоя: тот же движок, что в Bullet Monitor, пороги из alerts.json.</summary>
     private readonly AlertEngine _alerts = new(AlertSettings.Load());
     private static readonly TimeSpan AlertBannerTime = TimeSpan.FromSeconds(20);
     private AlertNotice? _lastNotice;
+    /// <summary>Пока замер идёт, раз в секунду спрашиваем службу о ходе и показываем строку поверх игры.</summary>
+    private readonly System.Windows.Forms.Timer _bench = new() { Interval = 1000 };
+    private bool _benchBusy;
 
     public OverlayApp()
     {
@@ -45,7 +50,12 @@ internal sealed class OverlayApp : ApplicationContext
         RebuildMenu(_tray.ContextMenuStrip);
         // Клик по значку открывает главное окно (Bullet Monitor); оверлей переключается горячей клавишей или из меню.
         _tray.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) OpenDashboard(null); };
+        _displays.Tick += (_, _) => FiftyCal.Core.Inventory.DisplayProbe.WriteIfChanged();
+        _displays.Start();
+        FiftyCal.Core.Inventory.DisplayProbe.WriteIfChanged();
         _form.Notice += msg => _tray.ShowBalloonTip(5000, "50cal overlay", msg, ToolTipIcon.Warning);
+        _form.BenchmarkHotkey += () => _ = BenchmarkAsync(FiftyCal.Core.Benchmark.BenchmarkProtocol.Toggle);
+        _bench.Tick += (_, _) => _ = BenchmarkAsync(FiftyCal.Core.Benchmark.BenchmarkProtocol.Status);
 
         // Bullet Monitor пишет overlay.json: подхватываем изменения сразу.
         _reloadDebounce.Tick += (_, _) =>
@@ -88,6 +98,22 @@ internal sealed class OverlayApp : ApplicationContext
         var client = new LiveFeedClient();
         _client = Task.Run(() => client.RunAsync(OnSnapshot, _form.PostConnection, _cts.Token));
         _tray.BalloonTipClicked += (_, _) => OpenDashboard(_lastNotice is null ? "settings" : "dashboard");
+    }
+
+    /// <summary>A/B-замер: клавиша переключает, таймер показывает ход, итог висит 15 с. UI-поток.</summary>
+    private async Task BenchmarkAsync(string op)
+    {
+        if (_benchBusy) return;
+        _benchBusy = true;
+        try
+        {
+            var st = await FiftyCal.Core.Benchmark.BenchmarkClient.SendAsync(new() { Op = op });
+            var running = st.State == FiftyCal.Core.Benchmark.BenchmarkProtocol.Running;
+            if (op == FiftyCal.Core.Benchmark.BenchmarkProtocol.Status && !running && !_bench.Enabled) return;
+            _form.ShowAlert(OverlayLayout.BenchmarkRow(st), running ? TimeSpan.FromSeconds(3) : TimeSpan.FromSeconds(15), force: true);
+            if (running) _bench.Start(); else _bench.Stop();
+        }
+        finally { _benchBusy = false; }
     }
 
     private static bool IsWatched(string? name) =>
@@ -264,6 +290,8 @@ internal sealed class OverlayApp : ApplicationContext
         try { _client.Wait(TimeSpan.FromSeconds(1)); } catch { /* выходим всё равно */ }
         _watcher?.Dispose();
         _reloadDebounce.Dispose();
+        _displays.Dispose();
+        _bench.Dispose();
         _tray.Visible = false;
         _tray.Dispose();
         _form.Close();

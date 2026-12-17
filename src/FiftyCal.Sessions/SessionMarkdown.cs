@@ -37,6 +37,7 @@ public static class SessionMarkdown
         sb.AppendLine();
 
         FiftyCal.Core.Games.GameGraphicsMarkdown.Append(sb, s.Graphics);
+        AppendSystem(sb, s);
 
         sb.AppendLine("## Frames");
         sb.AppendLine("| Metric | Value |");
@@ -52,6 +53,11 @@ public static class SessionMarkdown
         sb.AppendLine($"| Data source | {(f.Source == "frames" ? "every frame (PresentMon)" : "one-second FPS only, lows approximate")} |");
         sb.AppendLine();
 
+        AppendPacing(sb, s);
+        AppendHitches(sb, s);
+        AppendProcesses(sb, s);
+        AppendNetwork(sb, s);
+
         sb.AppendLine("## Hardware during the session");
         sb.AppendLine("| Sensor | Min | Avg | Max |");
         sb.AppendLine("|---|---|---|---|");
@@ -66,6 +72,9 @@ public static class SessionMarkdown
         Row(sb, "GPU power, W", h.GpuPowerW);
         Row(sb, $"VRAM used, MB (of {N(h.VramTotalMb)})", h.VramUsedMb);
         Row(sb, $"RAM used, GB (of {N(h.RamTotalGb, 1)})", h.RamUsedGb);
+        if (h.CpuMaxThreadLoad is not null) Row(sb, "Busiest CPU thread, %", h.CpuMaxThreadLoad);
+        if (h.HardFaultsPerSec is not null) Row(sb, "Hard page faults, /s (whole system)", h.HardFaultsPerSec);
+        if (h.DriverTimeMaxCorePercent is not null) Row(sb, "Driver DPC + interrupt time, busiest CPU, %", h.DriverTimeMaxCorePercent);
         sb.AppendLine();
         sb.AppendLine($"- CPU at/above hot limit: {h.CpuHotSeconds} s; avg clock hot {N(h.CpuClockWhenHotMhz)} MHz vs cooler {N(h.CpuClockWhenCoolMhz)} MHz");
         sb.AppendLine($"- GPU at/above hot limit: {h.GpuHotSeconds} s; avg clock hot {N(h.GpuClockWhenHotMhz)} MHz vs cooler {N(h.GpuClockWhenCoolMhz)} MHz");
@@ -114,8 +123,119 @@ public static class SessionMarkdown
         sb.AppendLine("- CPU load is the total over all cores: a game limited by one thread can show 30–50% here.");
         sb.AppendLine("- If the session ended unexpectedly, a 50cal crash report for the same time explains why.");
         sb.AppendLine("- Graphics settings are what the game's config file and the NVIDIA driver profile said when the session started; settings changed in the game's menu during play are not included.");
+        sb.AppendLine("- Hitch causes are rule-based: each lists the numbers it saw in the seconds around the hitch against the minute before. Confidence is heuristic, not a probability. CPU/GPU % of programs is of the whole machine (one busy thread of 16 = ~6%).");
         sb.AppendLine("- Please answer with: what limited performance, the likely cause of stutters/freezes, and concrete steps in order of impact.");
         return sb.ToString();
+    }
+
+    private const int MaxHitchRows = 25;
+
+    private static void AppendHitches(StringBuilder sb, GameSession s)
+    {
+        if (s.Hitches is not { } hr) return;
+        sb.AppendLine("## Hitches and likely causes");
+        if (hr.Episodes == 0)
+        {
+            sb.AppendLine($"- No hitches (no frame ≥ {N(hr.ThresholdMs)} ms, no seconds without frames).");
+            sb.AppendLine();
+            return;
+        }
+        sb.AppendLine($"{hr.Episodes} hitch episode(s): a frame ≥ {N(hr.ThresholdMs)} ms (4× the usual frame time, at least 50 ms) or seconds without frames; neighbouring seconds count as one.");
+        sb.AppendLine($"Most likely cause per hitch: {string.Join(", ", hr.PrimaryCauses.Select(c => $"`{c.Code}` ×{c.Count}"))}.");
+        if (hr.AnyCauses.Count > 0) sb.AppendLine($"Present at all: {string.Join(", ", hr.AnyCauses.Select(c => $"`{c.Code}` ×{c.Count}"))}.");
+        sb.AppendLine();
+        sb.AppendLine("| Min | Worst frame, ms | Length | Causes (confidence): evidence |");
+        sb.AppendLine("|---|---|---|---|");
+        foreach (var e in hr.Events.OrderByDescending(e => e.FrozenSeconds * 1000.0 + (e.WorstFrameMs ?? 0)).Take(MaxHitchRows).OrderBy(e => e.T))
+        {
+            var len = e.FrozenSeconds > 0 ? $"{e.Seconds} s, {e.FrozenSeconds} s frozen" : $"{e.Seconds} s";
+            var causes = string.Join("<br>", e.Causes.Select(c => $"`{c.Code}` ({N(c.Confidence, 2)}): {c.Evidence.Replace("|", "/")}"));
+            sb.AppendLine($"| {N(e.T / 60, 1)} | {N(e.WorstFrameMs)} | {len} | {causes} |");
+        }
+        if (hr.Events.Count > MaxHitchRows || hr.Episodes > hr.Events.Count)
+            sb.AppendLine($"\nShown: the {Math.Min(MaxHitchRows, hr.Events.Count)} worst of {hr.Episodes}.");
+        sb.AppendLine();
+    }
+
+    private static void AppendPacing(StringBuilder sb, GameSession s)
+    {
+        if (s.FramePacing is not { } p) return;
+        string P(double? v) => v is { } x ? N(x * 100) + "%" : "n/a";
+        sb.AppendLine("## Frame pacing and display");
+        sb.AppendLine($"- Display: {(p.RefreshHz is { } hz ? hz + " Hz" : "unknown")}; present mode: {p.PresentMode ?? "unknown"}; V-Sync in {P(p.VSyncShare)} of frames; tearing allowed in {P(p.TearingShare)}");
+        sb.AppendLine($"- Per frame: CPU busy {N(p.AvgCpuBusyMs, 2)} ms, GPU busy {N(p.AvgGpuBusyMs, 2)} ms (avg frame {N(s.Frames.AvgFps is > 0 ? 1000 / s.Frames.AvgFps : null, 2)} ms)");
+        sb.AppendLine($"- Limited by: GPU {P(p.GpuLimitedShare)}, CPU {P(p.CpuLimitedShare)}, other (cap, V-Sync, waits) {P(p.OtherLimitedShare)} of frames");
+        sb.AppendLine($"- Latency to screen: avg {N(p.AvgLatencyMs)} ms, 95th percentile {N(p.P95LatencyMs)} ms");
+        sb.AppendLine($"- Pacing error > {N(FramePacingAccumulator.PacingErrorMs)} ms: {P(p.PacingErrorShare)} of frames; frames faster than the refresh: {P(p.AboveRefreshShare)}");
+        sb.AppendLine();
+    }
+
+    private static void AppendNetwork(StringBuilder sb, GameSession s)
+    {
+        if (s.Network is not { } n) return;
+        sb.AppendLine("## Network");
+        sb.AppendLine($"- Connection: {n.Connection ?? "unknown"}; game server: {n.GameServer ?? "not detected"}; game traffic avg {N(n.GameDownKbps)} kbit/s down, {N(n.GameUpKbps)} kbit/s up; measured {n.Seconds} s");
+        if (n.Pings.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("| Target | Address | Avg / p95 / max, ms | Jitter, ms | Loss | Loss bursts (3+) | Spikes (+50 ms) |");
+            sb.AppendLine("|---|---|---|---|---|---|---|");
+            foreach (var p in n.Pings)
+                sb.AppendLine($"| {p.Kind} | {p.Address} | {N(p.AvgMs, 1)} / {N(p.P95Ms, 1)} / {N(p.MaxMs)} | {N(p.JitterMs, 1)} | {N(p.LossPercent, 1)}% ({p.Lost}/{p.Sent}) | {p.LossBursts} | {p.Spikes} |");
+        }
+        if (n.Others.Count > 0)
+        {
+            sb.AppendLine();
+            sb.AppendLine("| Other program | Down avg / max, Mbit/s | Up avg / max, Mbit/s | Seconds > 1 Mbit/s |");
+            sb.AppendLine("|---|---|---|---|");
+            foreach (var o in n.Others)
+                sb.AppendLine($"| {o.Name} | {N(o.AvgDownMbps, 2)} / {N(o.MaxDownMbps, 1)} | {N(o.AvgUpMbps, 2)} / {N(o.MaxUpMbps, 1)} | {o.BusySeconds} |");
+        }
+        sb.AppendLine();
+    }
+
+    private static void AppendProcesses(StringBuilder sb, GameSession s)
+    {
+        if (s.GameProcess is { } g)
+        {
+            sb.AppendLine("## The game process");
+            sb.AppendLine($"- CPU: avg {N(g.CpuPercent?.Avg, 1)}%, max {N(g.CpuPercent?.Max, 1)}% of the whole CPU; GPU: avg {N(g.GpuPercent?.Avg, 1)}%");
+            sb.AppendLine($"- Private memory: {N(g.PrivateMbStart)} MB at start → {N(g.PrivateMbEnd)} MB at end (max {N(g.PrivateMb?.Max)} MB); trend {N(g.PrivateGrowthMbPerHour)} MB/h, R² {N(g.PrivateGrowthR2, 2)}");
+            sb.AppendLine($"- Disk/IO reads: avg {N(g.ReadMBps?.Avg, 1)} MB/s, max {N(g.ReadMBps?.Max, 1)} MB/s; hard page faults avg {N(g.HardFaultsPerSec?.Avg)}/s");
+            sb.AppendLine();
+        }
+        if (s.BackgroundProcesses is not { } bg) return;
+        sb.AppendLine("## Background programs during the game");
+        if (bg.Count == 0)
+        {
+            sb.AppendLine("- No other program used noticeable CPU, GPU or disk.");
+            sb.AppendLine();
+            return;
+        }
+        sb.AppendLine("| Program | CPU avg / max, % | GPU avg / max, % | I/O avg / max, MB/s | Memory max, MB | Named in hitches |");
+        sb.AppendLine("|---|---|---|---|---|---|");
+        foreach (var p in bg)
+            sb.AppendLine($"| {p.Name} | {N(p.AvgCpuPercent, 1)} / {N(p.MaxCpuPercent, 1)} | {N(p.AvgGpuPercent, 1)} / {N(p.MaxGpuPercent, 1)} | {N(p.AvgIoMBps, 1)} / {N(p.MaxIoMBps, 1)} | {N(p.MaxPrivateMb)} | {p.Hitches} |");
+        sb.AppendLine();
+    }
+
+    private static void AppendSystem(StringBuilder sb, GameSession s)
+    {
+        if (s.Inventory is null && s.GameVersion is null) return;
+        sb.AppendLine("## System at session start");
+        if (s.Inventory is { } i)
+        {
+            sb.AppendLine($"- **Windows:** {i.Windows ?? "?"}, build {i.WindowsBuild ?? "?"}");
+            foreach (var g in i.Gpus) sb.AppendLine($"- **GPU driver:** {g.Name} {g.Display} (Windows version {g.Version}{(g.Date is null ? "" : ", " + g.Date)})");
+            if (i.Model is not null || i.Bios is not null) sb.AppendLine($"- **Model / BIOS:** {i.Model ?? "?"} / {i.Bios ?? "?"}");
+            sb.AppendLine($"- **Power plan:** {i.PowerPlan ?? "?"}");
+            if (i.Displays.Count > 0) sb.AppendLine($"- **Displays:** {string.Join("; ", i.Displays.Select(d => $"{d.Name} {d.Text}{(d.Primary ? " (primary)" : "")}"))}");
+            if (i.RamGb is { } ram) sb.AppendLine($"- **RAM:** {N(ram)} GB");
+        }
+        if (s.GameVersion is { } v) sb.AppendLine($"- **Game version:** {v.Exe} {v.Text}");
+        if (s.ChangesSincePrevious is { } ch)
+            sb.AppendLine(ch.Count == 0 ? "- **Changed since the previous run:** nothing (system, drivers, game version)." : $"- **Changed since the previous run:** {string.Join("; ", ch.Select(c => c.Text))}");
+        sb.AppendLine();
     }
 
     internal static List<TimelinePoint> Downsample(List<TimelinePoint> points, int max)

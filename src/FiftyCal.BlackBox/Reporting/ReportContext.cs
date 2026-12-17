@@ -15,6 +15,8 @@ public sealed record ReportContext
     public IReadOnlyList<(DateTimeOffset Time, string Type)> PreviousReports { get; init; } = [];
     public string? CpuName { get; init; }
     public string? GpuName { get; init; }
+    /// <summary>System changes noticed before T0 (inventory history), oldest first.</summary>
+    public IReadOnlyList<FiftyCal.Core.Inventory.InventoryHistoryEntry> RecentChanges { get; init; } = [];
     /// <summary>Things the loader could not read (folder not accessible...), go to data_gaps.</summary>
     public IReadOnlyList<string> Problems { get; init; } = [];
 }
@@ -45,6 +47,9 @@ public static class ReportContextLoader
         var session = FindGameSession(o.SessionDirectories.Select(Resolve), t0);
         var stress = FindLastStressTest(StressRoots(o), t0, o.StressLookBack);
         var previous = reportsDirectory is null ? [] : ReadPreviousReports(reportsDirectory, t0, TimeSpan.FromDays(30));
+        var changes = o.InventoryDirectory is { Length: > 0 } inv
+            ? new FiftyCal.Core.Inventory.InventoryHistory(Resolve(inv)).Read(t0 - o.ChangesLookBack, t0)
+            : [];
         return new ReportContext
         {
             Alerts = alerts,
@@ -53,6 +58,7 @@ public static class ReportContextLoader
             GpuName = session.Gpu,
             LastStressTest = stress,
             PreviousReports = previous,
+            RecentChanges = changes,
             Problems = problems,
         };
     }

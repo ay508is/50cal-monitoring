@@ -125,8 +125,11 @@ public sealed class FpsOptions
         @"\Battle.net\Games\", @"\Amazon Games\Library\", @"\itch\apps\",
     ];
 
-    /// <summary>Also measure GPU busy time per frame (more ETW events, a bit more CPU). Off by default to stay lightweight.</summary>
-    public bool TrackGpu { get; set; }
+    /// <summary>
+    /// Also measure GPU busy time per frame (more ETW events, a bit more CPU). On since 0.5: the session report splits every
+    /// frame into CPU-limited / GPU-limited from it (performance budget). Set false on very weak PCs.
+    /// </summary>
+    public bool TrackGpu { get; set; } = true;
 
     /// <summary>Delay before restarting PresentMon after it exits; doubles on each failure up to 5 minutes.</summary>
     public TimeSpan RestartDelay { get; set; } = TimeSpan.FromSeconds(5);

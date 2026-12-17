@@ -68,6 +68,7 @@ public sealed class MainViewModel : ObservableObject
         _scanner = scanner;
         Sessions = new SessionsViewModel(sessions ?? new SessionScanner(), text => Toast = text);
         Games = new GamesViewModel(text => Toast = text, Sessions.Scanner);
+        Health = new HealthViewModel(text => Toast = text, Sessions.Scanner);
         _rangeIndex = Math.Max(0, Array.IndexOf(RangeMinutes, settings.ChartMinutes));
 
         Nav =
@@ -79,6 +80,7 @@ public sealed class MainViewModel : ObservableObject
             new("network", L.T("Сеть"), "Network"),
             new("sessions", L.T("Игровые сессии"), "Gamepad"),
             new("games", L.T("Игры"), "Sliders"),
+            new("health", L.T("Здоровье ПК"), "Shield"),
             new("stress", L.T("Стресс-тест"), "Zap"),
             new("reports", L.T("Сбои"), "Logs"),
             new("settings", L.T("Настройки"), "Settings"),
@@ -87,6 +89,8 @@ public sealed class MainViewModel : ObservableObject
         Update.Notify = text => Toast = text;
         OpenUpdatesCommand = new RelayCommand(() => Page = "settings");
         Stress = new StressViewModel(this);
+        Health.OpenStress = t => { Stress.Apply(t); Page = "stress"; };
+        Health.Copy = text => CopyToClipboard?.Invoke(text) ?? Task.CompletedTask;
 
         SystemLoadSeries = [new("CPU", CpuLoadH, Palette.Accent), new("GPU", GpuLoadH, Palette.Steel, Fill: false)];
         TempSeries = [new("CPU", CpuTempH, Palette.Accent), new("GPU", GpuTempH, Palette.Steel, Fill: false)];
@@ -165,6 +169,7 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>Страница «Игры»: установленные игры, их настройки графики и профиль драйвера NVIDIA.</summary>
     public GamesViewModel Games { get; set; }
+    public HealthViewModel Health { get; set; }
     public string Version => L.T("версия ") + (typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "?");
     public IReadOnlyList<NavItem> Nav { get; }
 
@@ -190,13 +195,14 @@ public sealed class MainViewModel : ObservableObject
         {
             if (!Set(ref _page, value)) return;
             if (value == "games") Games.EnsureScanned();
+            if (value == "health") Health.EnsureLoaded();
             var nav = Nav.FirstOrDefault(n => n.Key == value);
             if (nav is not null && nav != _selectedNav)
             {
                 _selectedNav = nav;
                 OnPropertyChanged(nameof(SelectedNav));
             }
-            foreach (var p in new[] { nameof(IsDashboardPage), nameof(IsCpuPage), nameof(IsGpuPage), nameof(IsMemoryPage), nameof(IsNetworkPage), nameof(IsReportsPage), nameof(IsSessionsPage), nameof(IsGamesPage), nameof(IsSettingsPage), nameof(IsStressPage), nameof(PageTitle) })
+            foreach (var p in new[] { nameof(IsDashboardPage), nameof(IsCpuPage), nameof(IsGpuPage), nameof(IsMemoryPage), nameof(IsNetworkPage), nameof(IsReportsPage), nameof(IsSessionsPage), nameof(IsGamesPage), nameof(IsHealthPage), nameof(IsSettingsPage), nameof(IsStressPage), nameof(PageTitle) })
                 OnPropertyChanged(p);
         }
     }
@@ -210,6 +216,7 @@ public sealed class MainViewModel : ObservableObject
     public bool IsReportsPage => Page == "reports";
     public bool IsSessionsPage => Page == "sessions";
     public bool IsGamesPage => Page == "games";
+    public bool IsHealthPage => Page == "health";
     public bool IsSettingsPage => Page == "settings";
     public bool IsStressPage => Page == "stress";
 
@@ -447,6 +454,7 @@ public sealed class MainViewModel : ObservableObject
     {
         if (IsSettingsPage) Overlay.ApplyLive(s);
         Stress.Observe(s);
+        Health.Observe(s);
         var t = s.T;
         var st = Alerts;
         if (!IsConnected) SetConnected(true, t);

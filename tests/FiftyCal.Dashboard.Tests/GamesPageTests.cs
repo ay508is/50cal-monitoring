@@ -30,6 +30,16 @@ public sealed class GamesPageTests : IDisposable
         DemoGames.Pump(() => vm.DriverRows.Count > 0 && vm.HasSettings);
 
         Assert.Contains(vm.SettingRows, r => r.Name == "Тени" && r.Value == "3 (Epic)");
+        // Совместимость и кэш шейдеров: кэш NVIDIA у предела 4 ГБ, очистка в два нажатия.
+        DemoGames.Pump(() => vm.HasCompat);
+        Assert.Equal("Внимание", vm.CompatRows[0].LevelText);
+        Assert.StartsWith("Кэш шейдеров NVIDIA занимает 3.8 ГБ", vm.CompatRows[0].Text);
+        Assert.Contains("NVIDIA DirectX: 3.8 ГБ", vm.ShaderCacheText);
+        Assert.Equal("Очистить кэш шейдеров (4126 МБ)", vm.ClearShaderCacheLabel);
+        vm.ClearShaderCacheCommand.Execute(null);
+        Assert.Equal("Точно очистить? Нажмите ещё раз", vm.ClearShaderCacheLabel);
+        vm.ClearShaderCacheCommand.Execute(null);
+        Assert.Contains(toasts, x => x.StartsWith("Кэш шейдеров очищен: освобождено 4126 МБ"));
         Assert.True(vm.HasConfigFile);
         Assert.Contains("S.T.A.L.K.E.R. 2", vm.DriverProfileText);
         Assert.True(vm.CanRollback);
@@ -84,6 +94,10 @@ public sealed class GamesPageTests : IDisposable
         Assert.Contains(vm.AdviceRows, r => r.Advice.Setting == "Shadows" && r.Advice.Current == "3 (Epic)" && r.Advice.Suggested == "2 (High)");
         Assert.DoesNotContain(vm.AdviceRows, r => r.Advice.Setting == "Textures");
         Assert.True(vm.HasDriverAdvice);
+        var ab = Assert.Single(vm.ImpactRows);
+        Assert.Equal("Тени: 3 (Epic) → 1 (Medium)", ab.Changes);
+        Assert.Equal("FPS 50 → 59 (+16.3%)", ab.FpsText);
+        Assert.StartsWith("Замеров: 2.", vm.BenchmarkNote);
 
         vm.PrepareDriverAdviceCommand.Execute(null);
         Assert.Equal(2u, vm.DriverRows.Single(r => r.Def.Id == C.DlssSrMode).Selected!.Value);
@@ -96,6 +110,54 @@ public sealed class GamesPageTests : IDisposable
         Assert.Contains(vm.AdviceRows, r => r.Advice.Setting == "Shadows" && r.Advice.Suggested == "0 (Low)");
         Assert.Contains("## 50cal advisor", vm.Markdown());
         Assert.Equal(PlayStyleCompetitive(), new FiftyCal.Games.Advisor.GameGoals(Path.Combine(_dir, "games.json")).Get("stalker2-win64-shipping.exe").Style);
+    }
+
+    [AvaloniaFact]
+    public void Game_advice_is_written_to_the_unreal_config_and_can_be_restored()
+    {
+        var sessions = Path.Combine(_dir, "sessions");
+        DemoSessions.Write(sessions);
+        var toasts = new List<string>();
+        var (vm, _) = DemoGames.Create(_dir, sessions, toasts);
+        vm.EnsureScanned();
+        DemoGames.Pump(() => vm.HasGames && vm.HasSelection);
+        vm.Selected = vm.Items.Single(i => i.Name.StartsWith("S.T.A.L.K.E.R."));
+        DemoGames.Pump(() => vm.DriverRows.Count > 0 && vm.HasVerdict);
+
+        Assert.True(vm.HasWritableAdvice);
+        Assert.Contains(vm.AdviceRows, r => r.Writable && r.Advice.Setting == "Shadows" && r.AreaText.Contains("Записать"));
+        var ini = vm.ConfigPath!;
+        var before = File.ReadAllText(ini);
+        vm.WriteGameAdviceCommand.Execute(null);
+        Assert.Contains(toasts, t => t.StartsWith("Записано в файл настроек игры: Shadows: 3 → 2"));
+        Assert.Contains("sg.ShadowQuality=2", File.ReadAllText(ini));
+        DemoGames.Pump(() => vm.HasConfigBackups && vm.SettingRows.Any(r => r.Value == "2 (High)" && r.Name == "Тени"));
+        var row = Assert.Single(vm.ConfigBackupRows);
+        Assert.Contains("Shadows: 3 → 2", row.Changes);
+        Assert.DoesNotContain(vm.AdviceRows, r => r.Advice.Setting == "Shadows" && r.Advice.Suggested == "2 (High)");
+
+        row.RestoreCommand.Execute(null);
+        Assert.Equal(before, File.ReadAllText(ini));
+        DemoGames.Pump(() => vm.ConfigBackupRows.Count == 2);
+        Assert.Contains(vm.ConfigBackupRows, r => r.RestoredText.StartsWith("возвращена"));
+    }
+
+    [AvaloniaFact]
+    public void Config_is_not_written_while_the_game_runs()
+    {
+        var sessions = Path.Combine(_dir, "sessions");
+        DemoSessions.Write(sessions);
+        var toasts = new List<string>();
+        var (vm, _) = DemoGames.Create(_dir, sessions, toasts, running: true);
+        vm.EnsureScanned();
+        DemoGames.Pump(() => vm.HasGames && vm.HasSelection);
+        vm.Selected = vm.Items.Single(i => i.Name.StartsWith("S.T.A.L.K.E.R."));
+        DemoGames.Pump(() => vm.DriverRows.Count > 0 && vm.HasVerdict);
+        var before = File.ReadAllText(vm.ConfigPath!);
+        vm.WriteGameAdviceCommand.Execute(null);
+        Assert.Equal(before, File.ReadAllText(vm.ConfigPath!));
+        Assert.Contains(toasts, t => t.StartsWith("Игра запущена: закройте её"));
+        Assert.False(vm.HasConfigBackups);
     }
 
     private static FiftyCal.Games.Advisor.PlayStyle PlayStyleCompetitive() => FiftyCal.Games.Advisor.PlayStyle.Competitive;

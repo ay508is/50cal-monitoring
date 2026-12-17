@@ -66,6 +66,21 @@ public static class GraphicsSettingsReader
 
     private const int MaxEngineIniEntries = 30;
 
+    /// <summary>Section and key in GameUserSettings.ini of a setting by its report name ("Shadows" → ScalabilityGroups, sg.ShadowQuality).</summary>
+    public static (string Section, string Key)? UnrealKey(string label)
+    {
+        foreach (var (key, l) in ScalabilityGroups)
+            if (l == label) return ("ScalabilityGroups", key);
+        foreach (var (key, l) in UnrealGeneral)
+            if (l == label) return (UnrealConfigWriter.DefaultSettingsSection, key);
+        return null;
+    }
+
+    /// <summary>The GameUserSettings.ini the game uses now (newest of the known folders), or null.</summary>
+    public static string? UnrealSettingsFile(string exePath, IReadOnlyList<UserProfile> users) =>
+        EngineDetector.UnrealProjectName(exePath) is { } project && UnrealConfigDirs(project, users).FirstOrDefault() is { } dir
+            ? Path.Combine(dir, "GameUserSettings.ini") : null;
+
     public static GameGraphics Read(string? exePath, string? engine, IReadOnlyList<UserProfile> users, IRegistryReader? registry = null)
     {
         registry ??= Registries.System;

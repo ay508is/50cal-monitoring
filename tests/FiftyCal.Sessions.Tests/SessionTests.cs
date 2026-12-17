@@ -285,6 +285,48 @@ public sealed class SessionTests : IDisposable
     }
 
     [Fact]
+    public void Driver_and_game_updates_since_the_previous_run_are_a_finding()
+    {
+        var rec = Recorder();
+        var driver = "32.0.15.6614";
+        var build = "100";
+        rec.InventoryProvider = () => new FiftyCal.Core.Inventory.SystemInventory
+        {
+            Windows = "Windows 11 Home 24H2", WindowsBuild = "26100.2605",
+            Gpus = [new("NVIDIA GeForce RTX 5070 Laptop GPU", driver, null)], PowerPlan = "Balanced",
+        };
+        rec.GameVersionProvider = _ => new FiftyCal.Core.Inventory.GameVersion { Exe = "Game.exe", Launcher = "Steam", BuildId = build };
+        var saved = new List<(GameSession S, string Md)>();
+        rec.SessionSaved += (s, md) => saved.Add((s, md));
+
+        Play(rec, "Game.exe", 3, 100);
+        SpinWait.SpinUntil(() => rec.Current?.GameVersion is not null, 2000);
+        Play(rec, "Game.exe", 90, 100);
+        Idle(rec, 25);
+        driver = "32.0.15.7216";
+        build = "101";
+        Play(rec, "Game.exe", 3, 80);
+        SpinWait.SpinUntil(() => rec.Current?.GameVersion?.BuildId == "101", 2000);
+        Play(rec, "Game.exe", 90, 80);
+        rec.Stop();
+
+        Assert.Equal(2, saved.Count);
+        Assert.DoesNotContain(saved[0].S.Findings, f => f.Code is "system-changed" or "game-updated");
+        var f = saved[1].S.Findings.Single(x => x.Code == "game-updated");
+        Assert.Equal("warning", f.Severity); // FPS fell by 20%
+        Assert.Contains("GPU driver (NVIDIA GeForce RTX 5070 Laptop GPU): 566.14 → 572.16", f.Text);
+        Assert.Contains("драйвер видеокарты: 566.14 → 572.16", f.TextRu);
+        Assert.Contains("версия игры: Steam build 100 → Steam build 101", f.TextRu);
+        Assert.Contains("Средний FPS 100 → 80 (-20%)", f.TextRu);
+        Assert.Contains(saved[1].S.Findings, x => x.Code == "slower-than-before" && x.Text.Contains("566.14 → 572.16"));
+        var md = File.ReadAllText(saved[1].Md);
+        Assert.Contains("## System at session start", md);
+        Assert.Contains("- **GPU driver:** NVIDIA GeForce RTX 5070 Laptop GPU 572.16", md);
+        Assert.Contains("- **Changed since the previous run:** GPU driver", md);
+        Assert.Equal(2, saved[1].S.ChangesSincePrevious!.Count);
+    }
+
+    [Fact]
     public void Graphics_settings_go_into_the_report_and_changes_between_runs_are_a_finding()
     {
         var rec = Recorder();
@@ -330,5 +372,67 @@ public sealed class SessionTests : IDisposable
         Assert.Equal(["Driver: Vertical sync: default → Fast"], SessionAnalyzer.GraphicsChanges(a, b));
         Assert.Equal(["Driver: Vertical sync: Fast → default"], SessionAnalyzer.GraphicsChanges(b, a));
         Assert.Empty(SessionAnalyzer.GraphicsChanges(null, b));
+    }
+
+    [Fact]
+    public void Frame_pacing_shows_cpu_bound_frames_and_fps_above_the_refresh_rate()
+    {
+        var rec = Recorder();
+        rec.InventoryProvider = () => new FiftyCal.Core.Inventory.SystemInventory { Displays = [new("\\\\.\\DISPLAY1", 2560, 1600, 165, true)] };
+        var saved = new List<(GameSession S, string Md)>();
+        rec.SessionSaved += (s, md) => saved.Add((s, md));
+        Play(rec, "Game.exe", 2, 200);
+        SpinWait.SpinUntil(() => rec.Current?.Inventory is not null, 2000);
+        for (var i = 0; i < 90; i++)
+        {
+            _now = _now.AddSeconds(1);
+            for (var k = 0; k < 200; k++)
+            {
+                rec.OnFrame("Game.exe", 100, 5);
+                // CPU busy 4.6 of 5 ms, GPU 2.5 ms, V-Sync off, tearing allowed, every 5th frame off the animation timing by 3 ms
+                rec.OnFrameDetail("Game.exe", 100, new FiftyCal.Core.Abstractions.FrameDetail(5, 4.6, 2.5, 18, k % 5 == 0 ? 3 : 0.2, true, 0, "Hardware: Independent Flip"));
+            }
+            Write(rec, Sample(_now, "Game.exe", 200));
+        }
+        rec.Stop();
+
+        var p = saved.Single().S.FramePacing!;
+        Assert.Equal(165, p.RefreshHz);
+        Assert.Equal("Hardware: Independent Flip", p.PresentMode);
+        Assert.Equal(1, p.CpuLimitedShare);
+        Assert.Equal(0, p.GpuLimitedShare);
+        Assert.Equal(0, p.VSyncShare);
+        Assert.Equal(1, p.TearingShare);
+        Assert.Equal(18, p.AvgLatencyMs);
+        Assert.Equal(19, p.P95LatencyMs);
+        Assert.Equal(0.2, p.PacingErrorShare);
+        Assert.Equal(1, p.AboveRefreshShare);
+        var f = saved[0].S.Findings;
+        Assert.Contains(f, x => x.Code == "frame-budget-cpu" && x.TextRu.Contains("Упор в процессор: в 100% кадров"));
+        Assert.Contains(f, x => x.Code == "fps-above-refresh" && x.TextRu.Contains("около 162"));
+        Assert.Contains(f, x => x.Code == "pacing-uneven" && x.Severity == "info");
+        Assert.DoesNotContain(f, x => x.Code is "high-latency" or "vsync-judder" or "frame-budget-gpu");
+        var md = File.ReadAllText(saved[0].Md);
+        Assert.Contains("## Frame pacing and display", md);
+        Assert.Contains("Limited by: GPU 0%, CPU 100%", md);
+        var json = JsonSerializer.Serialize(saved[0].S, GameSession.Json);
+        Assert.Contains("\"cpuLimitedShare\": 1", json);
+    }
+
+    [Fact]
+    public void Vsync_below_the_refresh_rate_is_judder()
+    {
+        var acc = new FramePacingAccumulator();
+        for (var i = 0; i < 1000; i++) acc.Add(new FiftyCal.Core.Abstractions.FrameDetail(1000 / 45.0, 8, 21, 70, 0.5, false, 1, "Composed: Flip"));
+        var p = acc.Build(60)!;
+        Assert.Equal(1, p.VSyncShare);
+        Assert.Equal(1, p.GpuLimitedShare);
+        Assert.Equal(0, p.AboveRefreshShare);
+        var s = new GameSession { Id = "x", Game = "G.exe", DurationSeconds = 600, Frames = new FrameSummary { AvgFps = 45 }, FramePacing = p };
+        var f = SessionAnalyzer.Analyze(s, [], Options()).Findings;
+        Assert.Contains(f, x => x.Code == "vsync-judder" && x.Severity == "warning" && x.Text.Contains("cap FPS at 30"));
+        Assert.Contains(f, x => x.Code == "high-latency" && x.Severity == "info");
+        Assert.Contains(f, x => x.Code == "frame-budget-gpu");
+        Assert.Null(new FramePacingAccumulator().Build(60));
     }
 }

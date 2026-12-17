@@ -109,9 +109,15 @@ public sealed class FrameTracker : IFrameStatsSource, IReadingContributor
             chain.Prune(timeMs - _options.LowsWindow.TotalMilliseconds);
         }
         if (!native) return;
+        var detail = new FrameDetail(frame.FrameTimeMs, frame.CpuBusyMs, frame.GpuBusyMs, frame.DisplayLatencyMs, frame.AnimationErrorMs,
+            frame.AllowsTearing, frame.SyncInterval, frame.PresentMode);
         foreach (var o in observers)
         {
-            try { o.OnFrame(frame.Application, frame.ProcessId, frame.FrameTimeMs); }
+            try
+            {
+                o.OnFrame(frame.Application, frame.ProcessId, frame.FrameTimeMs);
+                if (o is IFrameDetailObserver d) d.OnFrameDetail(frame.Application, frame.ProcessId, detail);
+            }
             catch (Exception) { /* an observer must never break FPS capture */ }
         }
     }

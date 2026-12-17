@@ -167,6 +167,11 @@ public sealed class SessionsViewModel : ObservableObject
     public string Title { get; private set; } = "";
     public string Subtitle { get; private set; } = "";
     public string EndText { get; private set; } = "";
+    /// <summary>Frame budget and display line (CPU vs GPU per frame, V-Sync, latency, pacing); empty without PresentMon detail.</summary>
+    public string PacingText { get; private set; } = "";
+    public bool HasPacing => PacingText.Length > 0;
+    public string NetworkText { get; private set; } = "";
+    public bool HasNetwork => NetworkText.Length > 0;
     public IBrush EndBrush { get; private set; } = Palette.TextDimBrush;
     public string ComparisonNote { get; private set; } = "";
     public IReadOnlyList<SessionTile> Tiles { get; private set; } = [];
@@ -177,6 +182,12 @@ public sealed class SessionsViewModel : ObservableObject
     public IReadOnlyList<ChartSeries> TempSeries { get; private set; } = [];
     public IReadOnlyList<ChartSeries> ClockSeries { get; private set; } = [];
     public double ChartSeconds { get; private set; } = 60;
+    /// <summary>Последние запуски этой игры до выбранного: средний FPS, 1% low и отметки «что-то поменялось».</summary>
+    public IReadOnlyList<FiftyCal.Dashboard.Controls.RunPoint> RunHistory { get; private set; } = [];
+    /// <summary>Что менялось между этими запусками, новые сверху: «12.12 20:15 — драйвер видеокарты: 566.14 → 572.16».</summary>
+    public IReadOnlyList<string> RunChanges { get; private set; } = [];
+    public bool HasRunHistory => RunHistory.Count >= 2;
+    public bool HasRunChanges => RunChanges.Count > 0;
     public int Revision { get => _revision; private set => Set(ref _revision, value); }
 
     private void BuildDetail()
@@ -250,11 +261,73 @@ public sealed class SessionsViewModel : ObservableObject
         ClockSeries = [new("CPU", cpuC, Palette.Amber), new("GPU", gpuC, Palette.Steel, Fill: false)];
         ChartSeconds = Math.Max(60, s.Timeline.Count > 0 ? s.Timeline[^1].T : s.DurationSeconds);
 
-        foreach (var name in new[] { nameof(Title), nameof(Subtitle), nameof(EndText), nameof(EndBrush), nameof(Tiles), nameof(Findings),
+        BuildRunHistory(s);
+        PacingText = Pacing(s);
+        NetworkText = Network(s);
+
+        foreach (var name in new[] { nameof(RunHistory), nameof(RunChanges), nameof(HasRunHistory), nameof(HasRunChanges), nameof(Title), nameof(Subtitle), nameof(EndText), nameof(EndBrush), nameof(PacingText), nameof(HasPacing), nameof(NetworkText), nameof(HasNetwork), nameof(Tiles), nameof(Findings),
                      nameof(ComparisonNote), nameof(Comparison), nameof(HasComparison), nameof(FpsSeries), nameof(TempSeries), nameof(ClockSeries),
                      nameof(ChartSeconds), nameof(HasSelection) })
             OnPropertyChanged(name);
         Revision++;
+    }
+
+    private const int MaxRuns = 20;
+
+    private static string Pacing(GameSession s)
+    {
+        if (s.FramePacing is not { } p) return "";
+        string Pct(double? v) => v is { } x ? (x * 100).ToString("0") + "%" : "—";
+        var parts = new List<string>();
+        if (p.AvgCpuBusyMs is { } cpu && p.AvgGpuBusyMs is { } gpu)
+        {
+            var bound = p.CpuLimitedShare >= 0.5 ? L.T("упор в процессор") : p.GpuLimitedShare >= 0.5 ? L.T("упор в видеокарту") : L.T("упор в ограничитель FPS или V-Sync");
+            parts.Add(L.F("Кадр: CPU {0:0.0} мс, GPU {1:0.0} мс, {2} (GPU {3}, CPU {4} кадров)", cpu, gpu, bound, Pct(p.GpuLimitedShare), Pct(p.CpuLimitedShare)));
+        }
+        if (p.RefreshHz is { } hz)
+            parts.Add(L.F("экран {0} Гц, V-Sync {1}", hz, p.VSyncShare is >= 0.5 ? L.T("вкл.") : p.VSyncShare is null ? "—" : L.T("выкл.")));
+        if (p.AvgLatencyMs is { } lat) parts.Add(L.F("задержка до экрана {0:0} мс", lat));
+        if (p.PacingErrorShare is { } pe) parts.Add(L.F("неровных кадров {0}", Pct(pe)));
+        return string.Join(" · ", parts);
+    }
+
+    private static string Network(GameSession s)
+    {
+        if (s.Network is not { } n) return "";
+        var parts = new List<string> { n.Connection switch { "wifi" => L.T("Сеть: Wi-Fi"), "ethernet" => L.T("Сеть: кабель"), _ => L.T("Сеть") } };
+        foreach (var p in n.Pings)
+        {
+            var name = p.Kind switch { FiftyCal.Core.Network.PingTargets.Gateway => L.T("роутер"), FiftyCal.Core.Network.PingTargets.Isp => L.T("провайдер"), _ => L.T("сервер игры") };
+            parts.Add(L.F("{0} {1:0} мс (джиттер {2:0.#}, потери {3:0.#}%)", name, p.AvgMs, p.JitterMs, p.LossPercent));
+        }
+        if (n.Others.FirstOrDefault() is { } o && o.AvgDownMbps + o.AvgUpMbps >= 1)
+            parts.Add(L.F("канал грузил {0}: {1:0.#} Мбит/с", o.Name, o.AvgDownMbps + o.AvgUpMbps));
+        return string.Join(" · ", parts);
+    }
+
+    private void BuildRunHistory(GameSession s)
+    {
+        var runs = _all.Where(x => string.Equals(x.Game, s.Game, StringComparison.OrdinalIgnoreCase) && x.Start <= s.Start && (!x.IsInProgress || x.Id == s.Id))
+            .OrderBy(x => x.Start).ToList();
+        runs = runs.Skip(Math.Max(0, runs.Count - MaxRuns)).ToList();
+        var points = new List<FiftyCal.Dashboard.Controls.RunPoint>();
+        var changes = new List<string>();
+        for (var i = 0; i < runs.Count; i++)
+        {
+            var r = runs[i];
+            var what = new List<string>();
+            if (i > 0)
+            {
+                what.AddRange(SessionAnalyzer.GraphicsChanges(runs[i - 1].Graphics, r.Graphics).Take(3));
+                foreach (var c in r.ChangesSincePrevious ?? [])
+                    what.Add($"{L.Pick(SessionAnalyzer.KindLabel(c.Kind).Ru, c.Item, SessionAnalyzer.KindLabel(c.Kind).Uk)}: {c.Before ?? "—"} → {c.After ?? "—"}");
+            }
+            points.Add(new(r.Frames.AvgFps, r.Frames.Low1Fps, what.Count > 0, r.Id == s.Id));
+            if (what.Count > 0) changes.Add($"{r.Start.ToLocalTime():dd.MM HH:mm} — {string.Join("; ", what)}");
+        }
+        changes.Reverse();
+        RunHistory = points;
+        RunChanges = changes.Take(6).ToList();
     }
 
     // ---------- Форматирование ----------

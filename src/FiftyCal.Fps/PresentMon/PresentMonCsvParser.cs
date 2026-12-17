@@ -16,7 +16,13 @@ public readonly record struct FrameRecord(
     string? PresentMode,
     double TimeMs,
     double FrameTimeMs,
-    double DisplayMs = double.NaN);
+    double DisplayMs = double.NaN,
+    double CpuBusyMs = double.NaN,
+    double GpuBusyMs = double.NaN,
+    double DisplayLatencyMs = double.NaN,
+    double AnimationErrorMs = double.NaN,
+    bool? AllowsTearing = null,
+    int? SyncInterval = null);
 
 /// <summary>
 /// Parses PresentMon CSV output line by line. Columns are looked up by header name, so the parser works with
@@ -40,6 +46,7 @@ public sealed class PresentMonCsvParser
     private static readonly string[] DisplayColumns = ["MsBetweenDisplayChange", "DisplayedTime"];
 
     private int _app = -1, _pid = -1, _swap = -1, _runtime = -1, _mode = -1, _time = -1, _frame = -1, _display = -1, _columns;
+    private int _cpuBusy = -1, _cpuWait = -1, _gpuBusy = -1, _latency = -1, _untilDisplayed = -1, _animError = -1, _tearing = -1, _sync = -1;
     private double _msPerUnit = 1;
 
     /// <summary>True once a usable header has been seen.</summary>
@@ -85,7 +92,13 @@ public sealed class PresentMonCsvParser
             _mode >= 0 ? NullIfNa(f[_mode]) : null,
             time,
             frameMs > 0 ? frameMs : 0,
-            displayMs);
+            displayMs,
+            Num(f, _cpuBusy),
+            Num(f, _gpuBusy),
+            Latency(f),
+            Num(f, _animError),
+            _tearing >= 0 && int.TryParse(f[_tearing], NumberStyles.Integer, CultureInfo.InvariantCulture, out var tear) ? tear != 0 : null,
+            _sync >= 0 && int.TryParse(f[_sync], NumberStyles.Integer, CultureInfo.InvariantCulture, out var sync) ? sync : null);
         return true;
     }
 
@@ -102,6 +115,17 @@ public sealed class PresentMonCsvParser
         _mode = Find("PresentMode");
         _frame = FrameTimeColumns.Select(Find).FirstOrDefault(i => i >= 0, -1);
         _display = DisplayColumns.Select(Find).FirstOrDefault(i => i >= 0, -1);
+        // PresentMon 2.x default CSV: MsCPUBusy, MsCPUWait, MsGPUBusy (with GPU tracking), MsUntilDisplayed, MsAnimationError;
+        // --v2_metrics: CPUBusy, GPUBusy, DisplayLatency, AnimationError; 1.x: msGPUActive.
+        int Any(params string[] names) => names.Select(Find).FirstOrDefault(i => i >= 0, -1);
+        _cpuBusy = Any("MsCPUBusy", "CPUBusy");
+        _cpuWait = Any("MsCPUWait", "CPUWait");
+        _gpuBusy = Any("MsGPUBusy", "GPUBusy", "MsGPUActive");
+        _latency = Any("MsDisplayLatency", "DisplayLatency");
+        _untilDisplayed = Find("MsUntilDisplayed");
+        _animError = Any("MsAnimationError", "AnimationError");
+        _tearing = Find("AllowsTearing");
+        _sync = Find("SyncInterval");
         _time = -1;
         TimeIsQpc = false;
         foreach (var (name, ms, qpc) in TimeColumns)
@@ -114,6 +138,18 @@ public sealed class PresentMonCsvParser
             break;
         }
     }
+
+    /// <summary>CPU start of the frame → on screen. Direct column, or CPU busy + CPU wait + Present → displayed.</summary>
+    private double Latency(string[] f)
+    {
+        if (_latency >= 0) return Num(f, _latency);
+        var busy = Num(f, _cpuBusy);
+        var wait = Num(f, _cpuWait);
+        var until = Num(f, _untilDisplayed);
+        return double.IsNaN(busy) || double.IsNaN(until) ? double.NaN : busy + (double.IsNaN(wait) ? 0 : wait) + until;
+    }
+
+    private static double Num(string[] f, int i) => i >= 0 && TryNumber(f[i], out var v) ? v : double.NaN;
 
     private static bool TryNumber(string s, out double v) =>
         double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out v) && double.IsFinite(v);

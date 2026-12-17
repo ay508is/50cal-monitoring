@@ -73,6 +73,10 @@ public sealed class ReportFormatTests : IDisposable
                 [new FindingRef { Level = "warning", Code = "gpu-throttle", Text = "GPU clock dropped 12% at 87 °C: thermal throttling." }],
                 @"C:\Users\Player\AppData\Local\FiftyCal\stress\stress-20261210-190000\report.json"),
             PreviousReports = [(T0.AddDays(-6), "bsod"), (T0.AddDays(-2), "gpu_tdr")],
+            RecentChanges =
+            [
+                new(T0.AddDays(-9), [new("windows", "Windows", "Windows 11 Home 24H2 build 26100.2454", "Windows 11 Home 24H2 build 26100.2605")]),
+            ],
         };
         return (report, context);
     }
@@ -116,6 +120,10 @@ public sealed class ReportFormatTests : IDisposable
         {
             GameSession = new GameSessionRecord("SkyforgeClient-Win64-Shipping.exe", "20261213-195300_SkyforgeClient-Win64-Shipping", T0.AddSeconds(-500), T0.AddSeconds(-1),
                 EndReasons.GameClosed, 87.2, 41.5, 140, 0, [], @"C:\ProgramData\FiftyCal\sessions\SkyforgeClient-Win64-Shipping\20261213-195300_SkyforgeClient-Win64-Shipping.json"),
+            RecentChanges =
+            [
+                new(T0.AddDays(-2).AddHours(-3), [new("gpu-driver", "GPU driver (NVIDIA GeForce RTX 4060 Laptop GPU)", "566.14 (2024-12-10)", "572.16 (2025-01-30)")]),
+            ],
         };
         return (report, context);
     }
@@ -164,7 +172,7 @@ public sealed class ReportFormatTests : IDisposable
     public void BsodReportHasEverySectionInOrder()
     {
         var doc = Example("bsod-in-game");
-        Assert.Equal("2.1", doc.SchemaVersion);
+        Assert.Equal("2.2", doc.SchemaVersion);
         Assert.Equal("bsod", doc.Incident.Type);
         Assert.Equal("20261213-200159_bsod", doc.ReportId);
         Assert.True(doc.Incident.SystemRebooted);
@@ -182,12 +190,28 @@ public sealed class ReportFormatTests : IDisposable
         Assert.Equal(new[]
         {
             "## Summary", "## Suspected causes", "## Key metrics at failure", "## Timeline", "## Evidence", "## Relevant events",
-            "## Crash dumps", "## Alerts", "## Game session", "## Last stress test", "## System snapshot", "## History", "## Data gaps", "## For the AI",
+            "## Crash dumps", "## Alerts", "## Game session", "## Last stress test", "## System snapshot", "## Recent system changes (last 30 days, newest first)",
+            "## History", "## Data gaps", "## For the AI",
         }, headings);
         Assert.StartsWith("# 50cal incident report: bsod", md);
-        Assert.Contains("<!-- 50cal-report incident v2.1 | id 20261213-200159_bsod |", md);
+        Assert.Contains("<!-- 50cal-report incident v2.2 | id 20261213-200159_bsod |", md);
         Assert.Contains("| T-600s | alert |", md);
         Assert.Contains("Reply in Russian.", md);
+    }
+
+    [Fact]
+    public void Recent_gpu_driver_change_is_listed_and_suspected()
+    {
+        var doc = Example("game-gpu-crash");
+        var change = Assert.Single(doc.RecentChanges);
+        Assert.Equal("gpu-driver", change.Kind);
+        Assert.Equal("572.16 (2025-01-30)", change.After);
+        Assert.InRange(change.DaysBefore, 2, 2.2);
+        var cause = Assert.Single(doc.SuspectedCauses, c => c.Id == "recent-gpu-driver-change");
+        Assert.Equal("driver", cause.Category);
+        Assert.Contains(doc.Evidence, e => cause.EvidenceIds.Contains(e.Id) && e.Summary.Contains("566.14"));
+        Assert.Contains("572.16", ReportWriter.ToMarkdown(doc));
+        Assert.Empty(Example("app-crash").RecentChanges);
     }
 
     [Fact]

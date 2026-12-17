@@ -151,6 +151,17 @@ public sealed class StressViewModel : ObservableObject
 
     // ---------- Настройки ----------
 
+    /// <summary>Умный стресс-тест со страницы «Здоровье ПК»: план и этапы под то, что видно в истории.</summary>
+    public void Apply(FiftyCal.Health.SmartTest t)
+    {
+        if (IsRunning) return;
+        var i = StressPlan.Presets.ToList().FindIndex(p => p.Id == t.PlanId);
+        if (i >= 0) _settings.PlanIndex = i;
+        (_settings.Cpu, _settings.Memory, _settings.Gpu, _settings.Combined) = (t.Cpu, t.Memory, t.Gpu, t.Combined);
+        SaveAndRebuild();
+        foreach (var p in new[] { nameof(IncludeCpu), nameof(IncludeMemory), nameof(IncludeGpu), nameof(IncludeCombined) }) OnPropertyChanged(p);
+    }
+
     public IReadOnlyList<string> PlanTitles { get; } = StressPlan.Presets.Select(p => p.Title).ToList();
 
     public int PlanIndex

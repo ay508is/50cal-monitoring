@@ -71,6 +71,22 @@ builder.Services.AddSingleton<IFrameStatsSource>(sp => sp.GetRequiredService<Fra
 builder.Services.AddSingleton<IReadingContributor>(sp => sp.GetRequiredService<FrameTracker>());
 builder.Services.AddHostedService<PresentMonRunner>();
 
+// Активность программ раз в секунду (CPU, GPU, диск, память, жёсткие ошибки страниц): причины рывков в игре и фоновые программы.
+builder.Services.AddSingleton<FiftyCal.Core.Processes.ProcessActivityMonitor>();
+builder.Services.AddSingleton<FiftyCal.Core.Processes.IProcessActivitySource>(sp => sp.GetRequiredService<FiftyCal.Core.Processes.ProcessActivityMonitor>());
+builder.Services.AddSingleton<IReadingContributor>(sp => sp.GetRequiredService<FiftyCal.Core.Processes.ProcessActivityMonitor>());
+
+// Сеть во время игры: пинг до роутера, провайдера и сервера игры, трафик по программам (ETW).
+builder.Services.Configure<FiftyCal.Core.Network.NetworkOptions>(builder.Configuration.GetSection(FiftyCal.Core.Network.NetworkOptions.SectionName));
+builder.Services.AddSingleton<NetworkQualityService>();
+builder.Services.AddSingleton<FiftyCal.Core.Network.INetworkQualitySource>(sp => sp.GetRequiredService<NetworkQualityService>());
+builder.Services.AddSingleton<IReadingContributor>(sp => sp.GetRequiredService<NetworkQualityService>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<NetworkQualityService>());
+
+// Что изменилось в системе (сборка Windows, драйвер GPU, BIOS, план питания, мониторы): история для отчётов о сбоях и сессий.
+builder.Services.AddSingleton<InventoryService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<InventoryService>());
+
 // Предупреждения до сбоя: системные события (WHEA, TDR, диск) для live-канала и лог alerts-*.jsonl.
 builder.Services.AddSingleton<SystemEventFeed>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SystemEventFeed>());
@@ -88,9 +104,17 @@ builder.Services.AddSingleton(sp => new GameSessionRecorder(
     sp.GetRequiredService<ILogger<GameSessionRecorder>>())
 {
     GraphicsProvider = sp.GetRequiredService<GameTuningService>().ReadGraphics,
+    Processes = sp.GetRequiredService<FiftyCal.Core.Processes.IProcessActivitySource>(),
+    Network = sp.GetRequiredService<FiftyCal.Core.Network.INetworkQualitySource>(),
+    InventoryProvider = sp.GetRequiredService<InventoryService>().ReadNow,
+    GameVersionProvider = InventoryService.GameVersion,
 });
 builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<GameSessionRecorder>());
 builder.Services.AddHostedService<GameSessionService>();
+// A/B-замер по горячей клавише оверлея (Ctrl+Shift+B): 60 с кадров игры + её настройки → сравнение на странице «Игры».
+builder.Services.AddHostedService<BenchmarkService>();
+// Проверка задержек драйверов (DPC/ISR через ETW) по кнопке на странице «Здоровье ПК».
+builder.Services.AddHostedService<DriverLatencyService>();
 
 // Live-канал для оверлея (FiftyCal.Overlay): named pipe, пишет только когда оверлей подключён.
 builder.Services.AddSingleton<LiveFeedService>();

@@ -253,6 +253,23 @@
         "ram_gb": { "type": "number" }
       }
     },
+    "recent_changes": {
+      "type": "array",
+      "description": "Since 2.2. System changes the agent noticed in the 30 days before T0 (checked at start and every 30 minutes), newest first.",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["noticed_at", "days_before", "kind", "item"],
+        "properties": {
+          "noticed_at": { "$ref": "#/$defs/time" },
+          "days_before": { "type": "number" },
+          "kind": { "enum": ["windows", "gpu-driver", "gpu", "bios", "power-plan", "display", "ram", "cpu", "game-version"] },
+          "item": { "type": "string" },
+          "before": { "type": "string" },
+          "after": { "type": "string" }
+        }
+      }
+    },
     "history": {
       "type": "object",
       "additionalProperties": false,
