@@ -53,6 +53,23 @@ public sealed class HealthViewModel : ObservableObject
 
     public ICommand RefreshCommand { get; }
     public ICommand LatencyCommand { get; }
+    public ICommand SmartTestCommand => _smartCommand ??= new RelayCommand(() => { if (_smart is { } t) OpenStress?.Invoke(t); });
+    public ICommand CopyPassportCommand => _copyCommand ??= new RelayCommand(() => _ = CopyPassportAsync());
+    private ICommand? _smartCommand, _copyCommand;
+
+    /// <summary>Открыть стресс-тест с выбранными этапами (задаёт главное окно).</summary>
+    public Action<SmartTest>? OpenStress { get; set; }
+    /// <summary>Копирование в буфер обмена (задаёт главное окно).</summary>
+    public Func<string, Task>? Copy { get; set; }
+
+    private SmartTest? _smart;
+    private string _passport = "", _smartText = "", _upgradeSummary = "";
+    public string SmartTestText { get => _smartText; private set => Set(ref _smartText, value); }
+    public bool HasSmartTest => _smart is not null;
+    public string UpgradeSummary { get => _upgradeSummary; private set => Set(ref _upgradeSummary, value); }
+    public ObservableCollection<SessionFindingViewModel> Upgrade { get; } = [];
+    public ObservableCollection<HealthRow> GameRows { get; } = [];
+    public bool HasGameRows => GameRows.Count > 0;
 
     public ObservableCollection<HealthTile> Tiles { get; } = [];
     public ObservableCollection<SessionFindingViewModel> Findings { get; } = [];
@@ -87,16 +104,20 @@ public sealed class HealthViewModel : ObservableObject
         try
         {
             var now = _now();
-            var (report, sync) = await Task.Run(() =>
+            var (report, sync, upgrade) = await Task.Run(() =>
             {
                 lock (_dbLock)
                 {
                     using var db = HistoryDb.Open(_dbPath);
                     var r = new HistoryIndexer(db).Sync(_sessions.Roots, _stressRoot, _events(), now);
-                    return (PcHealthAnalyzer.Analyze(db, now), r);
+                    List<FiftyCal.Sessions.GameSession> all;
+                    try { all = _sessions.Scan(); }
+                    catch (Exception e) when (e is IOException or UnauthorizedAccessException) { all = []; }
+                    return (PcHealthAnalyzer.Analyze(db, now), r, UpgradeAdvisor.Analyze(all, now));
                 }
             });
             Show(report);
+            ShowUpgrade(upgrade, report);
             _loaded = true;
             Status = L.F("Сессий за полгода: {0}. Новых в истории: сессий {1}, стресс-тестов {2}, событий Windows {3}.", report.SessionCount, sync.Sessions, sync.Stress, sync.Events);
         }
@@ -183,6 +204,36 @@ public sealed class HealthViewModel : ObservableObject
                 L.F("{0} FPS, 1% low {1} · CPU до {2} °C · запусков {3}", N(m.AvgFps), N(m.Low1Fps), N(m.CpuTempMax), m.Runs), Palette.TextDimBrush));
 
         foreach (var p in new[] { nameof(HasDisks), nameof(HasStress), nameof(HasPowerModes) }) OnPropertyChanged(p);
+    }
+
+    private void ShowUpgrade(UpgradeReport u, PcHealthReport h)
+    {
+        _passport = PerformancePassport.Markdown(u, h);
+        _smart = SmartTests.Recommend(h);
+        SmartTestText = _smart is { } t
+            ? L.Pick(t.Loc.Ru, t.Text, t.Loc.Uk) + " " + L.F("Этапы: {0}.", string.Join(", ", new[] { t.Cpu ? L.T("процессор") : null, t.Memory ? L.T("память") : null, t.Gpu ? L.T("видеокарта") : null, t.Combined ? L.T("всё вместе") : null }.Where(x => x is not null)))
+            : L.T("По истории поводов для стресс-теста нет.");
+        Upgrade.Clear();
+        foreach (var a in u.Advice)
+            Upgrade.Add(new SessionFindingViewModel(L.Pick(a.Loc.Ru, a.Text, a.Loc.Uk), Brush(a.Priority == 0 ? Palette.Warn : a.Priority == 1 ? Palette.Accent : Palette.Steel),
+                a.Priority switch { 0 => L.T("Сначала"), 1 => L.T("Главное"), 2 => L.T("Также"), _ => L.T("Итог") }));
+        UpgradeSummary = u.Advice.Count == 0
+            ? L.T("Нужно хотя бы 3 игровые сессии от 5 минут, чтобы понять, что ограничивает этот ПК.")
+            : L.F("По {0:0.#} ч игр за 90 дней: упор в видеокарту {1}, в процессор {2} игрового времени. Прогнозов FPS нет — только то, что видно в логах.", u.Hours, Pct(u.GpuBoundShare), Pct(u.CpuBoundShare));
+        GameRows.Clear();
+        foreach (var g in u.Games.Take(8))
+            GameRows.Add(new HealthRow(g.Game, L.F("сессий {0} · {1:0.#} ч · {2} FPS, 1% low {3}", g.Sessions, g.Hours, N(g.AvgFps), N(g.Low1Fps)),
+                g.Bound switch { "gpu" => L.T("упор в видеокарту"), "cpu" => L.T("упор в процессор"), "other" => L.T("упор в ограничитель FPS или V-Sync"), _ => "" }, Palette.TextDimBrush));
+        foreach (var p in new[] { nameof(HasSmartTest), nameof(HasGameRows) }) OnPropertyChanged(p);
+    }
+
+    private static string Pct(double? v) => v is { } x ? (x * 100).ToString("0", CultureInfo.InvariantCulture) + "%" : "—";
+
+    private async Task CopyPassportAsync()
+    {
+        if (_passport.Length == 0 || Copy is null) return;
+        await Copy(_passport);
+        _toast(L.T("Паспорт производительности скопирован: вставьте его в чат с ИИ или на форум."));
     }
 
     public async Task RunLatencyAsync()

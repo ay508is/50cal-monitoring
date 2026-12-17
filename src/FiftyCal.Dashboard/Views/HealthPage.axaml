@@ -69,6 +69,41 @@
 
     <Border Classes="card">
       <StackPanel Spacing="10">
+        <DockPanel>
+          <Button DockPanel.Dock="Right" Classes="primary" Command="{Binding CopyPassportCommand}" Content="{l:T 'Скопировать паспорт для ИИ'}" VerticalAlignment="Top"
+                  ToolTip.Tip="{l:T 'Железо, игры с FPS и упором, здоровье и что ограничивает ПК — одной страницей на английском.'}" />
+          <StackPanel Spacing="4">
+            <TextBlock Classes="cardTitle" Text="{l:T 'Что ограничивает этот ПК и что даст апгрейд'}" />
+            <TextBlock Classes="dim" Text="{Binding UpgradeSummary}" TextWrapping="Wrap" Margin="0,0,16,0" />
+          </StackPanel>
+        </DockPanel>
+        <ItemsControl ItemsSource="{Binding Upgrade}">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate>
+              <Grid ColumnDefinitions="Auto,86,*" Margin="0,0,0,8">
+                <Ellipse Classes="dot" Fill="{Binding Brush}" VerticalAlignment="Top" Margin="0,5,10,0" />
+                <TextBlock Grid.Column="1" Text="{Binding LevelText}" FontSize="12.5" Foreground="{Binding Brush}" />
+                <TextBlock Grid.Column="2" Text="{Binding Text}" FontSize="13" TextWrapping="Wrap" Foreground="#D5D9DE" />
+              </Grid>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+        <ItemsControl ItemsSource="{Binding GameRows}" ItemTemplate="{StaticResource HealthRowTemplate}" IsVisible="{Binding HasGameRows}" />
+      </StackPanel>
+    </Border>
+
+    <Border Classes="card">
+      <DockPanel>
+        <Button DockPanel.Dock="Right" Classes="secondary" Command="{Binding SmartTestCommand}" IsVisible="{Binding HasSmartTest}" Content="{l:T 'Настроить стресс-тест'}" VerticalAlignment="Center" Margin="16,0,0,0" />
+        <StackPanel Spacing="4">
+          <TextBlock Classes="cardTitle" Text="{l:T 'Какой стресс-тест нужен'}" />
+          <TextBlock FontSize="13" Text="{Binding SmartTestText}" TextWrapping="Wrap" Foreground="#D5D9DE" />
+        </StackPanel>
+      </DockPanel>
+    </Border>
+
+    <Border Classes="card">
+      <StackPanel Spacing="10">
         <TextBlock Classes="cardTitle" Text="{l:T 'Охлаждение при той же мощности'}" />
         <TextBlock FontSize="13" Text="{Binding CoolingText}" TextWrapping="Wrap" Foreground="#D5D9DE" />
       </StackPanel>

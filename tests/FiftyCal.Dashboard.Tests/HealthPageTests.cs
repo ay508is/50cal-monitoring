@@ -26,6 +26,29 @@ public sealed class HealthPageTests : IDisposable
         Assert.True(vm.HasPowerModes);
         Assert.Contains(vm.PowerModes, m => m.Left == "eldenring" && m.Middle == "от батареи · Balanced" && m.Right.StartsWith("52 FPS"));
 
+        // Апгрейд и паспорт: ноутбук упирается в видеокарту, память заканчивалась в последних играх.
+        Assert.Equal(["Главное", "Также"], vm.Upgrade.Select(u => u.LevelText));
+        Assert.StartsWith("Видеокарта ограничивает FPS", vm.Upgrade[0].Text);
+        Assert.Contains("На ноутбуке её не заменить", vm.Upgrade[0].Text);
+        Assert.StartsWith("Оперативная память заканчивалась", vm.Upgrade[1].Text);
+        Assert.Equal("Cyberpunk2077", vm.GameRows[0].Left);
+        Assert.Equal("упор в видеокарту", vm.GameRows[0].Right);
+        string? copied = null;
+        vm.Copy = text => { copied = text; return Task.CompletedTask; };
+        vm.CopyPassportCommand.Execute(null);
+        DemoGames.Pump(() => copied is not null);
+        Assert.StartsWith("# Performance passport (Bullet Monitor)", copied);
+        Assert.Contains("- Type: laptop", copied);
+        Assert.Contains("WHEA errors: 2", copied);
+
+        // Умный стресс-тест: WHEA → процессор и память.
+        Assert.True(vm.HasSmartTest);
+        Assert.Contains("Этапы: процессор, память, всё вместе.", vm.SmartTestText);
+        FiftyCal.Health.SmartTest? opened = null;
+        vm.OpenStress = t => opened = t;
+        vm.SmartTestCommand.Execute(null);
+        Assert.Equal("standard", opened!.PlanId);
+
         // Повторное обновление ничего не добавляет: индекс инкрементальный.
         var t = vm.LoadAsync();
         DemoGames.Pump(() => t.IsCompleted);

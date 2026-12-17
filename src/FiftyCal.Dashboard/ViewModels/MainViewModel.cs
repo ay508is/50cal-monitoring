@@ -89,6 +89,8 @@ public sealed class MainViewModel : ObservableObject
         Update.Notify = text => Toast = text;
         OpenUpdatesCommand = new RelayCommand(() => Page = "settings");
         Stress = new StressViewModel(this);
+        Health.OpenStress = t => { Stress.Apply(t); Page = "stress"; };
+        Health.Copy = text => CopyToClipboard?.Invoke(text) ?? Task.CompletedTask;
 
         SystemLoadSeries = [new("CPU", CpuLoadH, Palette.Accent), new("GPU", GpuLoadH, Palette.Steel, Fill: false)];
         TempSeries = [new("CPU", CpuTempH, Palette.Accent), new("GPU", GpuTempH, Palette.Steel, Fill: false)];

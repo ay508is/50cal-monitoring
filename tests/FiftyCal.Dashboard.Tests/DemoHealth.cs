@@ -25,12 +25,18 @@ internal static class DemoHealth
     {
         Id = $"h{daysAgo}-{game}-{battery}", Game = game, Start = Now.AddDays(-daysAgo), DurationSeconds = 1800, EndReason = EndReasons.GameClosed,
         Frames = new FrameSummary { AvgFps = fps, Low1Fps = fps * 0.7 },
+        FramePacing = new FramePacing { GpuLimitedShare = game.StartsWith("Cyber") ? 0.82 : 0.35, CpuLimitedShare = game.StartsWith("Cyber") ? 0.05 : 0.3 },
         Hardware = new HardwareSummary
         {
             CpuTemp = new Stat(50, cpuTemp, cpuTemp + 8, 1800), CpuPowerW = new Stat(20, cpuPower, cpuPower + 10, 1800),
             GpuTemp = new Stat(50, 70, 76, 1800), GpuPowerW = new Stat(50, 90, 100, 1800), OnBatteryShare = battery,
+            RamUsedGb = new Stat(9, 12, daysAgo < 10 ? 15.4 : 12, 1800), RamTotalGb = 16,
         },
-        Inventory = new FiftyCal.Core.Inventory.SystemInventory { PowerPlan = "Balanced" },
+        Inventory = new FiftyCal.Core.Inventory.SystemInventory
+        {
+            PowerPlan = "Balanced", Cpu = "AMD Ryzen 9 8940HX", RamGb = 16, Windows = "Windows 11 Home 24H2", WindowsBuild = "26100.2605",
+            Gpus = [new("NVIDIA GeForce RTX 5070 Laptop GPU", "32.0.15.7216", "2025-02-01")],
+        },
     };
 
     public static DriverLatencyReport Latency => new()
