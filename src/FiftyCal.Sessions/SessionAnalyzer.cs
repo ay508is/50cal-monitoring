@@ -271,6 +271,9 @@ public static class SessionAnalyzer
     {
         HitchCodes.VramFull => ("VRAM full", LocText.Of("переполнение видеопамяти"),
             "lower texture quality or resolution", LocText.Of("снизьте качество текстур или разрешение")),
+        HitchCodes.DriverLatency => ("driver latency (DPC/ISR)", LocText.Of("задержка драйвера (DPC/ISR)"),
+            "run the driver latency test on the PC Health page; update or disable the named driver (often network, Wi-Fi, audio or ACPI)",
+            LocText.Of("запустите проверку задержек драйверов на странице «Здоровье ПК»; обновите или отключите найденный драйвер (часто сеть, Wi-Fi, звук или ACPI)")),
         HitchCodes.Paging => ("paging (RAM swapped to disk)", LocText.Of("подкачка (память сбрасывалась на диск)"),
             "close background programs; if RAM is often full, the game needs more memory", LocText.Of("закройте фоновые программы; если память часто заполнена, игре её не хватает")),
         HitchCodes.RamFull => ("RAM nearly full", LocText.Of("оперативная память почти заполнена"),

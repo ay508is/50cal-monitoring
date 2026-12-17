@@ -159,6 +159,7 @@ public sealed class SessionAccumulator
         {
             _procTicks++;
             Add("faults", (float)snap.HardFaultsPerSec);
+            if (snap.DriverTimeMaxCorePercent is { } dt) Add("dpc", (float)dt);
             foreach (var p in snap.Processes)
             {
                 if (ReferenceEquals(p, game) || HitchAnalyzer.IsIgnoredProcess(p.Name)) continue;
@@ -199,6 +200,7 @@ public sealed class SessionAccumulator
             VramPercent = hw.VramUsedMb is { } vu && hw.VramTotalMb is > 0 ? vu / hw.VramTotalMb.Value * 100 : null,
             RamPercent = hw.RamUsedGb is { } ru && hw.RamTotalGb is > 0 ? ru / hw.RamTotalGb.Value * 100 : null,
             HardFaultsPerSec = snap?.HardFaultsPerSec,
+            DriverTimePercent = snap?.DriverTimeMaxCorePercent,
             GameCpuPercent = game?.CpuPercent,
             GameReadMBps = game?.ReadMBps,
             CpuTemp = hw.CpuTemp,
@@ -288,6 +290,7 @@ public sealed class SessionAccumulator
             GpuClockWhenCoolMhz = R0(Reference(_gpuClockCool, _gpuClockWarm)),
             CpuMaxThreadLoad = S("thread"),
             HardFaultsPerSec = S("faults", 0),
+            DriverTimeMaxCorePercent = S("dpc"),
             OnBatteryShare = _batteryKnown > 0 ? Math.Round((double)_batteryTicks / _batteryKnown, 2) : null,
         };
 

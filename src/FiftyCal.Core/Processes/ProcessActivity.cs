@@ -27,6 +27,26 @@ public sealed record ProcessActivitySnapshot(
     IReadOnlyList<ProcessUsage> Processes,
     double HardFaultsPerSec)
 {
+    /// <summary>
+    /// Busiest logical CPU's share of time in DPCs + interrupts (drivers), %. High values starve the game's threads:
+    /// stutter and audio crackle (LatencyMon territory). Null when the counters are unavailable.
+    /// </summary>
+    public double? DriverTimeMaxCorePercent { get; init; }
+    /// <summary>The same over all CPUs, %.</summary>
+    public double? DriverTimeTotalPercent { get; init; }
+
+    /// <summary>Max over cores of DPC% + ISR% from "\Processor(*)\% DPC Time" / "% Interrupt Time" instances ("0", "1", ..., "_Total").</summary>
+    public static (double? MaxCore, double? Total) DriverTime(IEnumerable<(string Instance, double Value)>? dpc, IEnumerable<(string Instance, double Value)>? isr)
+    {
+        if (dpc is null && isr is null) return (null, null);
+        var sum = new Dictionary<string, double>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (i, v) in (dpc ?? []).Concat(isr ?? []))
+            if (double.IsFinite(v) && v >= 0) sum[i] = sum.GetValueOrDefault(i) + v;
+        double? total = sum.TryGetValue("_Total", out var t) ? Math.Round(Math.Min(100, t), 2) : null;
+        var cores = sum.Where(kv => !kv.Key.StartsWith('_')).Select(kv => kv.Value).ToList();
+        return (cores.Count > 0 ? Math.Round(Math.Min(100, cores.Max()), 2) : null, total);
+    }
+
     private Dictionary<string, ProcessUsage>? _byName;
 
     /// <summary>By exe name, case-insensitive ("Cyberpunk2077.exe").</summary>

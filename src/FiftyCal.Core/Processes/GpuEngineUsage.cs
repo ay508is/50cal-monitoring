@@ -10,12 +10,7 @@ namespace FiftyCal.Core.Processes;
 /// </summary>
 public sealed class GpuEngineUsage : IDisposable
 {
-    private const string Counter = @"\GPU Engine(*)\Utilization Percentage";
-    private const uint PdhFmtDouble = 0x00000200;
-    private const uint PdhMoreData = 0x800007D2;
-
-    private IntPtr _query, _counter;
-    private bool _failed, _primed;
+    private readonly PdhCounterArray _counter = new(@"\GPU Engine(*)\Utilization Percentage");
 
     public static Dictionary<int, double> Aggregate(IEnumerable<(string Instance, double Value)> items)
     {
@@ -42,14 +37,31 @@ public sealed class GpuEngineUsage : IDisposable
     }
 
     /// <summary>GPU % per pid, or null (not Windows, counter missing, first call).</summary>
-    public Dictionary<int, double>? Read()
+    public Dictionary<int, double>? Read() => _counter.Read() is { } items ? Aggregate(items) : null;
+
+    public void Dispose() => _counter.Dispose();
+}
+
+/// <summary>
+/// One PDH wildcard counter ("\Processor(*)\% DPC Time"): instance name → value per collection. Rate counters give
+/// values from the second call on. Never throws: on any problem <see cref="Read"/> returns null and the reader switches itself off.
+/// </summary>
+public sealed class PdhCounterArray(string counterPath) : IDisposable
+{
+    private const uint PdhFmtDouble = 0x00000200;
+    private const uint PdhMoreData = 0x800007D2;
+
+    private IntPtr _query, _counter;
+    private bool _failed, _primed;
+
+    public List<(string Instance, double Value)>? Read()
     {
         if (_failed || !OperatingSystem.IsWindows()) return null;
         try
         {
             if (_query == IntPtr.Zero && !Open()) return null;
             if (PdhCollectQueryData(_query) != 0) return null;
-            if (!_primed) { _primed = true; return null; } // a rate counter: values from the second collection on
+            if (!_primed) { _primed = true; return null; }
             uint size = 0;
             var status = PdhGetFormattedCounterArrayW(_counter, PdhFmtDouble, ref size, out _, IntPtr.Zero);
             if (status != PdhMoreData || size == 0) return status == 0 ? [] : null;
@@ -67,7 +79,7 @@ public sealed class GpuEngineUsage : IDisposable
                     if (cstatus > 1) continue; // PDH_CSTATUS_VALID_DATA / NEW_DATA only
                     items.Add((name, BitConverter.Int64BitsToDouble(Marshal.ReadInt64(at + IntPtr.Size + 8))));
                 }
-                return Aggregate(items);
+                return items;
             }
             finally { Marshal.FreeHGlobal(buffer); }
         }
@@ -80,10 +92,10 @@ public sealed class GpuEngineUsage : IDisposable
 
     private bool Open()
     {
-        if (PdhOpenQueryW(null, IntPtr.Zero, out _query) != 0 || PdhAddEnglishCounterW(_query, Counter, IntPtr.Zero, out _counter) != 0)
+        if (PdhOpenQueryW(null, IntPtr.Zero, out _query) != 0 || PdhAddEnglishCounterW(_query, counterPath, IntPtr.Zero, out _counter) != 0)
         {
             Close();
-            _failed = true; // no GPU Engine counters here (old Windows, WDDM < 2.0)
+            _failed = true;
             return false;
         }
         return true;
@@ -116,3 +128,4 @@ public sealed class GpuEngineUsage : IDisposable
     [DllImport("pdh.dll")]
     private static extern uint PdhCloseQuery(IntPtr query);
 }
+

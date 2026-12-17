@@ -27,13 +27,13 @@ public sealed class HitchTests : IDisposable
     }
 
     private void Tick(GameSessionRecorder rec, FakeProcesses procs, float frameMax, float vramMb = 6000, IEnumerable<ProcessUsage>? others = null,
-        double gamePrivMb = 5000, float cpuClock = 4600, double faults = 20)
+        double gamePrivMb = 5000, float cpuClock = 4600, double faults = 20, double driverTime = 1)
     {
         _now = _now.AddSeconds(1);
         for (var k = 0; k < 60; k++) rec.OnFrame(Game, 100, 16.7);
         var list = new List<ProcessUsage> { U(Game, 30, gpu: 90, priv: gamePrivMb, read: 2), U("chrome.exe", 1, priv: 900) };
         if (others is not null) list.AddRange(others);
-        procs.Latest = new ProcessActivitySnapshot(_now, 1, 16, list, faults);
+        procs.Latest = new ProcessActivitySnapshot(_now, 1, 16, list, faults) { DriverTimeMaxCorePercent = driverTime };
         var s = SessionTests.Sample(_now, Game, 60, vramMb: vramMb, cpuClock: cpuClock);
         var r = s.Readings.ToList();
         var id = "/fps/" + Game.ToLowerInvariant();
@@ -114,6 +114,29 @@ public sealed class HitchTests : IDisposable
         Assert.Equal(HitchCodes.Paging, events[0].Causes[0].Code);
         Assert.Contains("4000/s", events[0].Causes[0].Evidence);
         Assert.Equal(HitchCodes.ClockDrop, events[1].Causes[0].Code); // 80 °C is below the hot limit: not thermal
+    }
+
+    [Fact]
+    public void A_driver_holding_a_cpu_is_a_driver_latency_hitch()
+    {
+        var (rec, procs) = Recorder();
+        GameSession? saved = null;
+        rec.SessionSaved += (s, _) => saved = s;
+        for (var i = 0; i < 90; i++) Tick(rec, procs, frameMax: i == 60 ? 150 : 20, driverTime: i is >= 59 and <= 60 ? 42 : 1.5);
+        Gap(rec);
+        var e = Assert.Single(saved!.Hitches!.Events);
+        Assert.Equal(HitchCodes.DriverLatency, e.Causes[0].Code);
+        Assert.Contains("42%", e.Causes[0].Evidence);
+        Assert.Equal(42, saved.Hardware.DriverTimeMaxCorePercent!.Max);
+    }
+
+    [Fact]
+    public void Driver_time_is_the_busiest_core_of_dpc_plus_isr()
+    {
+        var (max, total) = ProcessActivitySnapshot.DriverTime([("0", 2), ("1", 20), ("_Total", 3)], [("0", 1), ("1", 5), ("_Total", 1)]);
+        Assert.Equal(25, max);
+        Assert.Equal(4, total);
+        Assert.Equal((null, null), ProcessActivitySnapshot.DriverTime(null, null));
     }
 
     [Fact]

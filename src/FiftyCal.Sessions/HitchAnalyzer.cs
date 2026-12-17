@@ -20,6 +20,8 @@ public sealed record SecondSample
     public double? RamPercent { get; init; }
     /// <summary>System-wide hard page faults per second (reads from the page file / mapped files).</summary>
     public double? HardFaultsPerSec { get; init; }
+    /// <summary>Busiest CPU's time in driver DPCs + interrupts, %.</summary>
+    public double? DriverTimePercent { get; init; }
     public double? GameCpuPercent { get; init; }
     public double? GameReadMBps { get; init; }
     public double? CpuTemp { get; init; }
@@ -212,6 +214,11 @@ public sealed class HitchAnalyzer
         if (Max(w, x => x.MaxThreadLoad) is { } th && th >= 95 && gpuMin is { } gm && gpuBase is { } gbs && gbs - gm >= 20)
             Add(HitchCodes.CpuThreadLimit, 0.45, $"Busiest CPU thread at {N(th)}% while GPU load fell to {N(gm)}% (usual {N(gbs)}%): the game's main thread could not keep up.");
 
+        // Driver latency: a driver held one CPU in DPC/ISR (network, audio, storage, ACPI/battery drivers): threads on it wait.
+        if (Max(w, x => x.DriverTimePercent) is { } dt && dt >= _o.DriverTimeMin && dt >= (Median(b, x => x.DriverTimePercent) ?? 0) * 3)
+            Add(HitchCodes.DriverLatency, dt >= 30 ? 0.6 : 0.45,
+                $"One CPU spent {N(dt)}% of its time in driver DPCs/interrupts vs {N(Median(b, x => x.DriverTimePercent))}% usual: a driver blocked it (check with the driver latency test).");
+
         // Other programs that woke up right then.
         var others = w.SelectMany(x => x.Others).GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase);
         var best = new List<(string Name, double Score, string Evidence)>();
@@ -344,6 +351,7 @@ public static class HitchCodes
     public const string GpuThrottling = "gpu-throttling";
     public const string ClockDrop = "clock-drop";
     public const string PowerSource = "power-source";
+    public const string DriverLatency = "driver-latency";
     public const string Unknown = "unknown";
 }
 

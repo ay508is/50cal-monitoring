@@ -105,6 +105,8 @@ builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<GameSessi
 builder.Services.AddHostedService<GameSessionService>();
 // A/B-замер по горячей клавише оверлея (Ctrl+Shift+B): 60 с кадров игры + её настройки → сравнение на странице «Игры».
 builder.Services.AddHostedService<BenchmarkService>();
+// Проверка задержек драйверов (DPC/ISR через ETW) по кнопке на странице «Здоровье ПК».
+builder.Services.AddHostedService<DriverLatencyService>();
 
 // Live-канал для оверлея (FiftyCal.Overlay): named pipe, пишет только когда оверлей подключён.
 builder.Services.AddSingleton<LiveFeedService>();

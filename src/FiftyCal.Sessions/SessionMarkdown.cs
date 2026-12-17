@@ -73,6 +73,7 @@ public static class SessionMarkdown
         Row(sb, $"RAM used, GB (of {N(h.RamTotalGb, 1)})", h.RamUsedGb);
         if (h.CpuMaxThreadLoad is not null) Row(sb, "Busiest CPU thread, %", h.CpuMaxThreadLoad);
         if (h.HardFaultsPerSec is not null) Row(sb, "Hard page faults, /s (whole system)", h.HardFaultsPerSec);
+        if (h.DriverTimeMaxCorePercent is not null) Row(sb, "Driver DPC + interrupt time, busiest CPU, %", h.DriverTimeMaxCorePercent);
         sb.AppendLine();
         sb.AppendLine($"- CPU at/above hot limit: {h.CpuHotSeconds} s; avg clock hot {N(h.CpuClockWhenHotMhz)} MHz vs cooler {N(h.CpuClockWhenCoolMhz)} MHz");
         sb.AppendLine($"- GPU at/above hot limit: {h.GpuHotSeconds} s; avg clock hot {N(h.GpuClockWhenHotMhz)} MHz vs cooler {N(h.GpuClockWhenCoolMhz)} MHz");

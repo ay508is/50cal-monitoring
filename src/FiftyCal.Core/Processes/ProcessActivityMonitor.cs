@@ -13,12 +13,16 @@ namespace FiftyCal.Core.Processes;
 public sealed class ProcessActivityMonitor : IProcessActivitySource, IReadingContributor, IDisposable
 {
     public const string HardFaultsId = "/system/memory/hard-faults";
+    public const string DriverTimeId = "/system/drivers/dpc-isr-max-core";
     private const int SystemProcessInformation = 5;
     private const uint StatusInfoLengthMismatch = 0xC0000004;
 
     private readonly TimeSpan _interval;
     private readonly ProcessActivityTracker _tracker = new(Environment.ProcessorCount);
     private readonly GpuEngineUsage _gpu = new();
+    // Processor Information would split by group, but Processor covers up to 64 CPUs per group and is cheaper.
+    private readonly PdhCounterArray _dpc = new(@"\Processor(*)\% DPC Time");
+    private readonly PdhCounterArray _isr = new(@"\Processor(*)\% Interrupt Time");
     private readonly object _lock = new();
     private Timer? _timer;
     private volatile ProcessActivitySnapshot? _latest;
@@ -45,7 +49,11 @@ public sealed class ProcessActivityMonitor : IProcessActivitySource, IReadingCon
     {
         Start();
         if (Latest is { } s)
+        {
             readings.Add(new SensorReading("System", "Windows", "Memory", "Hard page faults", HardFaultsId, (float)s.HardFaultsPerSec, "/s"));
+            if (s.DriverTimeMaxCorePercent is { } d)
+                readings.Add(new SensorReading("System", "Windows", "Load", "DPC + interrupts, busiest CPU", DriverTimeId, (float)d, "%"));
+        }
     }
 
     private void Tick()
@@ -57,7 +65,9 @@ public sealed class ProcessActivityMonitor : IProcessActivitySource, IReadingCon
             var raw = Query();
             if (raw is null) return;
             var gpu = _gpu.Read();
-            if (_tracker.Update(DateTimeOffset.UtcNow, raw, gpu) is { } s) _latest = s;
+            var (maxCore, total) = ProcessActivitySnapshot.DriverTime(_dpc.Read(), _isr.Read());
+            if (_tracker.Update(DateTimeOffset.UtcNow, raw, gpu) is { } s)
+                _latest = s with { DriverTimeMaxCorePercent = maxCore, DriverTimeTotalPercent = total };
         }
         catch (Exception e)
         {
@@ -105,6 +115,8 @@ public sealed class ProcessActivityMonitor : IProcessActivitySource, IReadingCon
             _timer?.Dispose();
             _timer = null;
             _gpu.Dispose();
+            _dpc.Dispose();
+            _isr.Dispose();
         }
     }
 

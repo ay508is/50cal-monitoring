@@ -132,6 +132,8 @@ public sealed record HardwareSummary
     public Stat? CpuMaxThreadLoad { get; init; }
     /// <summary>System-wide hard page faults per second.</summary>
     public Stat? HardFaultsPerSec { get; init; }
+    /// <summary>Busiest CPU's time in driver DPCs + interrupts, % (whole system). Null before 0.5.</summary>
+    public Stat? DriverTimeMaxCorePercent { get; init; }
 
     /// <summary>Share of the session on battery power, 0..1.</summary>
     public double? OnBatteryShare { get; init; }
