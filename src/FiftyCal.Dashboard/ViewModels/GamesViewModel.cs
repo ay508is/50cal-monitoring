@@ -30,19 +30,29 @@ public sealed class GameItemViewModel(InstalledGame game, IReadOnlyList<GameSess
 }
 
 /// <summary>Совет: что поменять и почему (из логов сессий).</summary>
-public sealed record AdviceRowViewModel(Advice Advice)
+public sealed record AdviceRowViewModel(Advice Advice, bool Writable = false)
 {
     public string Title => Advice.Title.Text;
     public string Why => Advice.Why.Text;
     public string AreaText => Advice.Area switch
     {
         AdviceArea.Driver => L.T("драйвер, одной кнопкой"),
-        AdviceArea.Game => L.T("в меню игры"),
+        AdviceArea.Game => Writable ? L.T("в меню игры или кнопкой «Записать»") : L.T("в меню игры"),
         _ => L.T("на заметку"),
     };
     public IBrush AreaBrush => new SolidColorBrush(Advice.Area switch { AdviceArea.Driver => Palette.Accent, AdviceArea.Game => Palette.Amber, _ => Palette.TextDim });
     public string ChangeText => Advice.Current is { } c && Advice.Suggested is { } s ? L.F("сейчас {0} → {1}", c, s) : "";
     public bool HasChange => ChangeText.Length > 0;
+}
+
+/// <summary>Резервная копия файла настроек игры, сделанная перед записью.</summary>
+public sealed class ConfigBackupRowViewModel(ConfigBackup backup, ICommand restore)
+{
+    public ConfigBackup Backup { get; } = backup;
+    public ICommand RestoreCommand { get; } = restore;
+    public string When => Backup.Time.ToLocalTime().ToString("dd.MM.yyyy HH:mm", CultureInfo.InvariantCulture);
+    public string Changes => string.Join("; ", Backup.Changes);
+    public string RestoredText => Backup.RestoredAt is { } t ? L.F("возвращена {0:dd.MM HH:mm}", t.ToLocalTime()) : "";
 }
 
 /// <summary>Настройка из конфига игры (только чтение).</summary>
@@ -108,6 +118,8 @@ public sealed class GamesViewModel : ObservableObject
     private readonly SessionScanner _sessions;
     private readonly Action<string> _toast;
     private readonly GameGoals _goals;
+    private readonly ConfigBackups _backups;
+    private readonly Func<string, bool> _isRunning;
     private AdvisorVerdict? _verdict;
     private List<GameItemViewModel> _all = [];
     private GameItemViewModel? _selected;
@@ -118,9 +130,13 @@ public sealed class GamesViewModel : ObservableObject
     private int _version;
 
     public GamesViewModel(Action<string> toast, SessionScanner? sessions = null, Func<LibraryScan>? scan = null,
-        Func<TuningRequest, Task<TuningResponse>>? send = null, Func<IReadOnlyList<UserProfile>>? users = null, GameGoals? goals = null)
+        Func<TuningRequest, Task<TuningResponse>>? send = null, Func<IReadOnlyList<UserProfile>>? users = null, GameGoals? goals = null,
+        ConfigBackups? backups = null, Func<string, bool>? isRunning = null)
     {
         _toast = toast;
+        _backups = backups ?? ConfigBackups.Default();
+        _isRunning = isRunning ?? IsProcessRunning;
+        WriteGameAdviceCommand = new RelayCommand(WriteGameAdvice);
         _goals = goals ?? new GameGoals();
         PrepareDriverAdviceCommand = new RelayCommand(PrepareDriverAdvice);
         _sessions = sessions ?? new SessionScanner();
@@ -155,6 +171,7 @@ public sealed class GamesViewModel : ObservableObject
     public Func<string, Task>? CopyToClipboard { get; set; }
 
     public ICommand PrepareDriverAdviceCommand { get; }
+    public ICommand WriteGameAdviceCommand { get; }
     public ICommand ScanCommand { get; }
     public ICommand ApplyCommand { get; }
     public ICommand RollbackCommand { get; }
@@ -166,6 +183,8 @@ public sealed class GamesViewModel : ObservableObject
     public ObservableCollection<GameItemViewModel> Items { get; } = [];
     public ObservableCollection<GameSettingRow> SettingRows { get; } = [];
     public ObservableCollection<AdviceRowViewModel> AdviceRows { get; } = [];
+    public ObservableCollection<ConfigBackupRowViewModel> ConfigBackupRows { get; } = [];
+    public bool HasConfigBackups => ConfigBackupRows.Count > 0;
     public ObservableCollection<DriverSettingRowViewModel> DriverRows { get; } = [];
 
     public bool IsScanning { get => _scanning; private set { if (Set(ref _scanning, value)) OnPropertyChanged(nameof(HasNoGames)); } }
@@ -214,15 +233,20 @@ public sealed class GamesViewModel : ObservableObject
         get
         {
             if (_selected?.Game.ExeName is not { } exe) return "";
-            try
-            {
-                var procs = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe));
-                var running = procs.Length > 0;
-                foreach (var p in procs) p.Dispose();
-                return running ? L.T("Игра запущена: изменения драйвера вступят в силу при следующем запуске игры.") : "";
-            }
-            catch (InvalidOperationException) { return ""; }
+            return _isRunning(exe) ? L.T("Игра запущена: изменения драйвера вступят в силу при следующем запуске игры.") : "";
         }
+    }
+
+    private static bool IsProcessRunning(string exe)
+    {
+        try
+        {
+            var procs = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe));
+            var running = procs.Length > 0;
+            foreach (var p in procs) p.Dispose();
+            return running;
+        }
+        catch (InvalidOperationException) { return false; }
     }
 
     public string ConfigNote { get => _configNote; private set => Set(ref _configNote, value); }
@@ -287,9 +311,63 @@ public sealed class GamesViewModel : ObservableObject
         AdviceRows.Clear();
         _verdict = _selected is { } item ? GraphicsAdvisor.Analyze(item.Sessions, Goal, _driverState) : null;
         if (_verdict is not null)
-            foreach (var a in _verdict.Advice) AdviceRows.Add(new AdviceRowViewModel(a));
-        foreach (var p in new[] { nameof(HasVerdict), nameof(HasNoVerdict), nameof(AdvisorSummary), nameof(AdvisorEmptyText), nameof(HasDriverAdvice), nameof(StyleIndex), nameof(TargetFps) })
+            foreach (var a in _verdict.Advice.Where(a => !ChangedSinceSession(a))) AdviceRows.Add(new AdviceRowViewModel(a, IsWritable(a)));
+        foreach (var p in new[] { nameof(HasVerdict), nameof(HasNoVerdict), nameof(AdvisorSummary), nameof(AdvisorEmptyText), nameof(HasDriverAdvice), nameof(StyleIndex), nameof(TargetFps), nameof(HasWritableAdvice) })
             OnPropertyChanged(p);
+    }
+
+    // ---------- Запись советов в файл настроек игры (Unreal) ----------
+
+    /// <summary>Совет можно записать в GameUserSettings.ini: игра на Unreal, файл найден, значение и ключ известны.</summary>
+    private bool IsWritable(Advice a) =>
+        a is { Area: AdviceArea.Game, Setting: { } setting, Suggested: { } value } && _graphics?.Engine == EngineDetector.Unreal && HasConfigFile
+        && GraphicsSettingsReader.UnrealKey(setting) is { } k && UnrealConfigWriter.RawValue(k.Key, value) is not null;
+
+    /// <summary>
+    /// The advice was made from the settings of the last session; if the config now has another value, the user (or the
+    /// Write button) already changed it, and the next session will show the effect.
+    /// </summary>
+    private bool ChangedSinceSession(Advice a) =>
+        a is { Area: AdviceArea.Game, Setting: { } setting, Current: { } then }
+        && _graphics?.Settings.FirstOrDefault(x => x.Name == setting)?.Value is { } now && now != then;
+
+    public bool HasWritableAdvice => AdviceRows.Any(r => r.Writable);
+
+    private void WriteGameAdvice()
+    {
+        if (_selected?.Game is not { MainExe: { } exe } game || ConfigPath is not { } file) return;
+        var changes = AdviceRows.Where(r => r.Writable).Select(r => new ConfigChange(r.Advice.Setting!, r.Advice.Suggested!)).ToList();
+        if (changes.Count == 0) return;
+        var r = UnrealConfigWriter.Apply(game.Name, exe, file, changes, () => _isRunning(Path.GetFileName(exe)), _backups, DateTimeOffset.UtcNow);
+        _toast(r.Ok ? L.F("Записано в файл настроек игры: {0}. Копия старого файла сохранена, вернуть можно ниже.", string.Join("; ", r.Changed)) : ConfigError(r));
+        if (r.Ok) _ = LoadDetailsAsync();
+    }
+
+    private void RestoreBackup(ConfigBackup b)
+    {
+        var exe = b.Exe ?? _selected?.Game.ExeName ?? "";
+        var r = UnrealConfigWriter.Restore(b, () => exe.Length > 0 && _isRunning(exe), _backups, DateTimeOffset.UtcNow);
+        _toast(r.Ok ? L.F("Файл настроек игры возвращён к копии от {0:dd.MM HH:mm}.", b.Time.ToLocalTime()) : ConfigError(r));
+        if (r.Ok) _ = LoadDetailsAsync();
+    }
+
+    internal static string ConfigError(ConfigWriteResult r) => r.ErrorCode switch
+    {
+        "game-running" => L.T("Игра запущена: закройте её, иначе при выходе она перезапишет файл настроек."),
+        "read-only" => L.T("Файл настроек игры только для чтения (кто-то закрыл его от изменений): не трогаем."),
+        "nothing-to-change" => L.T("В файле уже стоят эти значения."),
+        "no-config" => L.T("Файл настроек игры не найден: запустите игру и выйдите из неё один раз."),
+        "damaged" => L.T("Копия повреждена или изменена, возвращать её небезопасно."),
+        _ => L.T("Не удалось записать файл настроек: ") + r.Error,
+    };
+
+    private void LoadBackups()
+    {
+        ConfigBackupRows.Clear();
+        if (_selected is { } item)
+            foreach (var b in _backups.List(item.Game.Name))
+                ConfigBackupRows.Add(new ConfigBackupRowViewModel(b, new RelayCommand(() => RestoreBackup(b))));
+        OnPropertyChanged(nameof(HasConfigBackups));
     }
 
     /// <summary>Подставляет советы для драйвера в выпадающие списки профиля: применяет их пользователь кнопкой «Применить».</summary>
@@ -364,6 +442,7 @@ public sealed class GamesViewModel : ObservableObject
         var version = ++_version;
         SettingRows.Clear();
         DriverRows.Clear();
+        ConfigBackupRows.Clear();
         _driverState = null;
         _graphics = null;
         ConfigPath = null;
@@ -392,6 +471,8 @@ public sealed class GamesViewModel : ObservableObject
                 _ => L.F("Чтение настроек движка {0} пока не поддерживается. Профиль драйвера работает для любой игры.", graphics.Engine),
             };
         RaiseDetails();
+        LoadBackups();
+        Advise();
         await ReadDriverAsync(version);
     }
 

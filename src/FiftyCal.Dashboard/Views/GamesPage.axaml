@@ -20,7 +20,7 @@
         <StackPanel Spacing="4" VerticalAlignment="Center">
           <TextBlock Classes="cardTitle" Text="{l:T 'Игры и настройки графики'}" />
           <TextBlock Classes="dim" TextWrapping="Wrap"
-                     Text="{l:T 'Игры из Steam, Epic, GOG, Ubisoft, EA, Battle.net, HoYoPlay и Xbox. Настройки графики из файлов игры только читаются; меняется только профиль драйвера NVIDIA через официальный API, как в NVIDIA App, поэтому файлы игры и анти-читы не затрагиваются. Любое изменение можно откатить.'}" />
+                     Text="{l:T 'Игры из Steam, Epic, GOG, Ubisoft, EA, Battle.net, HoYoPlay и Xbox. Меняются только профиль драйвера NVIDIA (через официальный API, как в NVIDIA App) и, по кнопке, файл настроек Unreal-игры — те же значения, что в её меню, и только при закрытой игре. Папка игры и анти-читы не затрагиваются. Любое изменение можно откатить.'}" />
           <TextBlock FontSize="12" Text="{Binding Status}" Foreground="{StaticResource AccentBrush}" IsVisible="{Binding Status, Converter={x:Static local:Converters.NotEmpty}}" />
         </StackPanel>
       </DockPanel>
@@ -139,8 +139,30 @@
                 </DataTemplate>
               </ItemsControl.ItemTemplate>
             </ItemsControl>
-            <Button Classes="secondary" HorizontalAlignment="Left" Command="{Binding PrepareDriverAdviceCommand}" IsVisible="{Binding HasDriverAdvice}"
-                    Content="{l:T 'Подставить советы для драйвера'}" ToolTip.Tip="{l:T 'Выберет значения в профиле драйвера ниже; сохранятся они только после «Применить»'}" />
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Classes="secondary" Command="{Binding WriteGameAdviceCommand}" IsVisible="{Binding HasWritableAdvice}"
+                      Content="{l:T 'Записать советы в файл настроек игры'}"
+                      ToolTip.Tip="{l:T 'Только при закрытой игре. Пишет те же настройки, что меню игры, в GameUserSettings.ini; старый файл сохраняется, его можно вернуть.'}" />
+              <Button Classes="secondary" Command="{Binding PrepareDriverAdviceCommand}" IsVisible="{Binding HasDriverAdvice}"
+                      Content="{l:T 'Подставить советы для драйвера'}" ToolTip.Tip="{l:T 'Выберет значения в профиле драйвера ниже; сохранятся они только после «Применить»'}" />
+            </StackPanel>
+            <StackPanel Spacing="6" IsVisible="{Binding HasConfigBackups}">
+              <TextBlock FontSize="13" FontWeight="SemiBold" Text="{l:T 'Резервные копии файла настроек игры'}" />
+              <ItemsControl ItemsSource="{Binding ConfigBackupRows}">
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate>
+                    <Grid ColumnDefinitions="120,*,Auto" Margin="0,0,0,6">
+                      <TextBlock Text="{Binding When}" FontSize="12" Foreground="{StaticResource TextDimBrush}" VerticalAlignment="Center" />
+                      <StackPanel Grid.Column="1" Spacing="1" VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Changes}" FontSize="12" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding RestoredText}" FontSize="11" Foreground="{StaticResource TextDimBrush}" IsVisible="{Binding RestoredText, Converter={x:Static local:Converters.NotEmpty}}" />
+                      </StackPanel>
+                      <Button Grid.Column="2" Classes="ghost" Command="{Binding RestoreCommand}" Content="{l:T 'Вернуть этот файл'}" Margin="10,0,0,0" />
+                    </Grid>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+            </StackPanel>
           </StackPanel>
         </Border>
 

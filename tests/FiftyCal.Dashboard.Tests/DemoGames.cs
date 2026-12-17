@@ -14,7 +14,7 @@ namespace FiftyCal.Dashboard.Tests;
 /// <summary>Игры на ноутбуке пользователя для страницы «Игры»: лаунчеры, конфиг Unreal и профили драйвера в памяти.</summary>
 internal static class DemoGames
 {
-    public static (GamesViewModel Vm, MemoryDriverStore Driver) Create(string root, string? sessionsDir = null, List<string>? toasts = null)
+    public static (GamesViewModel Vm, MemoryDriverStore Driver) Create(string root, string? sessionsDir = null, List<string>? toasts = null, bool running = false)
     {
         string Exe(string rel)
         {
@@ -77,7 +77,7 @@ internal static class DemoGames
         if (sessionsDir is not null) WriteStalkerSessions(sessionsDir);
         var vm = new GamesViewModel(t => toasts?.Add(t), new SessionScanner([sessionsDir ?? Path.Combine(root, "no-sessions")]),
             () => new LibraryScan(games, []), r => Task.FromResult(handler.Handle(r)), () => [new UserProfile(profile, "HKCU")],
-            new GameGoals(Path.Combine(root, "games.json")));
+            new GameGoals(Path.Combine(root, "games.json")), new ConfigBackups(Path.Combine(root, "config-backups")), _ => running);
         return (vm, driver);
     }
 
