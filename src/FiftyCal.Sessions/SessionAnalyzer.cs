@@ -34,7 +34,7 @@ public static class SessionAnalyzer
     }
 
     /// <summary>"Shadows: 3 (Epic) → 1 (Medium)" for every setting that differs between two runs.</summary>
-    internal static List<string> GraphicsChanges(FiftyCal.Core.Games.GameGraphics? before, FiftyCal.Core.Games.GameGraphics? now)
+    public static List<string> GraphicsChanges(FiftyCal.Core.Games.GameGraphics? before, FiftyCal.Core.Games.GameGraphics? now)
     {
         var list = new List<string>();
         if (before is null || now is null) return list;

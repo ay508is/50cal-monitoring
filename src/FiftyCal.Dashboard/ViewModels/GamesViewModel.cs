@@ -8,6 +8,7 @@ using FiftyCal.Core.Games;
 using FiftyCal.Core.Localization;
 using FiftyCal.Dashboard.Controls;
 using FiftyCal.Dashboard.Services;
+using FiftyCal.Games.Advisor;
 using FiftyCal.Games.Driver;
 using FiftyCal.Games.Library;
 using FiftyCal.Games.Settings;
@@ -16,14 +17,32 @@ using FiftyCal.Sessions;
 namespace FiftyCal.Dashboard.ViewModels;
 
 /// <summary>Строка списка игр.</summary>
-public sealed class GameItemViewModel(InstalledGame game, GameSession? last)
+public sealed class GameItemViewModel(InstalledGame game, IReadOnlyList<GameSession> sessions)
 {
     public InstalledGame Game { get; } = game;
-    public GameSession? LastSession { get; } = last;
+    /// <summary>Finished sessions of this game, newest first.</summary>
+    public IReadOnlyList<GameSession> Sessions { get; } = sessions;
+    public GameSession? LastSession => Sessions.Count > 0 ? Sessions[0] : null;
     public string Name => Game.Name;
     public string Subtitle => Game.Engine is { } e ? $"{Game.Launcher} · {e}" : Game.Launcher;
     public string FpsText => LastSession?.Frames.AvgFps is { } f ? $"{f:0} FPS" : "";
     public bool Played => LastSession is not null;
+}
+
+/// <summary>Совет: что поменять и почему (из логов сессий).</summary>
+public sealed record AdviceRowViewModel(Advice Advice)
+{
+    public string Title => Advice.Title.Text;
+    public string Why => Advice.Why.Text;
+    public string AreaText => Advice.Area switch
+    {
+        AdviceArea.Driver => L.T("драйвер, одной кнопкой"),
+        AdviceArea.Game => L.T("в меню игры"),
+        _ => L.T("на заметку"),
+    };
+    public IBrush AreaBrush => new SolidColorBrush(Advice.Area switch { AdviceArea.Driver => Palette.Accent, AdviceArea.Game => Palette.Amber, _ => Palette.TextDim });
+    public string ChangeText => Advice.Current is { } c && Advice.Suggested is { } s ? L.F("сейчас {0} → {1}", c, s) : "";
+    public bool HasChange => ChangeText.Length > 0;
 }
 
 /// <summary>Настройка из конфига игры (только чтение).</summary>
@@ -88,6 +107,8 @@ public sealed class GamesViewModel : ObservableObject
     private readonly Func<IReadOnlyList<UserProfile>> _users;
     private readonly SessionScanner _sessions;
     private readonly Action<string> _toast;
+    private readonly GameGoals _goals;
+    private AdvisorVerdict? _verdict;
     private List<GameItemViewModel> _all = [];
     private GameItemViewModel? _selected;
     private string _filter = "", _status = "", _driverStatus = "", _configNote = "", _lastRunText = "";
@@ -97,9 +118,11 @@ public sealed class GamesViewModel : ObservableObject
     private int _version;
 
     public GamesViewModel(Action<string> toast, SessionScanner? sessions = null, Func<LibraryScan>? scan = null,
-        Func<TuningRequest, Task<TuningResponse>>? send = null, Func<IReadOnlyList<UserProfile>>? users = null)
+        Func<TuningRequest, Task<TuningResponse>>? send = null, Func<IReadOnlyList<UserProfile>>? users = null, GameGoals? goals = null)
     {
         _toast = toast;
+        _goals = goals ?? new GameGoals();
+        PrepareDriverAdviceCommand = new RelayCommand(PrepareDriverAdvice);
         _sessions = sessions ?? new SessionScanner();
         _scan = scan ?? (() => GameLibrary.Scan());
         _send = send ?? (r => TuningClient.SendAsync(r));
@@ -131,6 +154,7 @@ public sealed class GamesViewModel : ObservableObject
 
     public Func<string, Task>? CopyToClipboard { get; set; }
 
+    public ICommand PrepareDriverAdviceCommand { get; }
     public ICommand ScanCommand { get; }
     public ICommand ApplyCommand { get; }
     public ICommand RollbackCommand { get; }
@@ -141,6 +165,7 @@ public sealed class GamesViewModel : ObservableObject
 
     public ObservableCollection<GameItemViewModel> Items { get; } = [];
     public ObservableCollection<GameSettingRow> SettingRows { get; } = [];
+    public ObservableCollection<AdviceRowViewModel> AdviceRows { get; } = [];
     public ObservableCollection<DriverSettingRowViewModel> DriverRows { get; } = [];
 
     public bool IsScanning { get => _scanning; private set { if (Set(ref _scanning, value)) OnPropertyChanged(nameof(HasNoGames)); } }
@@ -215,6 +240,72 @@ public sealed class GamesViewModel : ObservableObject
     public string LastChangeText => _driverState?.LastChange is { } t ? L.F("Последнее изменение 50cal: {0:dd.MM.yyyy HH:mm}", t.ToLocalTime()) : "";
     public bool HasPendingChanges => DriverRows.Any(r => r.IsModified);
 
+    // ---------- Советчик ----------
+
+    public IReadOnlyList<string> StyleOptions { get; } = [L.T("Соревновательная: максимум FPS"), L.T("Сюжетная: стабильно и красиво")];
+    public IReadOnlyList<int> TargetOptions { get; } = [30, 40, 45, 60, 75, 90, 120, 144, 165, 180, 240];
+
+    private GameGoal Goal => _goals.Get(_selected?.Game.ExeName);
+
+    public int StyleIndex
+    {
+        get => Goal.Style == PlayStyle.Competitive ? 0 : 1;
+        set
+        {
+            if (_selected?.Game.ExeName is not { } exe || value < 0 || value == StyleIndex) return;
+            var style = value == 0 ? PlayStyle.Competitive : PlayStyle.Story;
+            // Смена режима ставит его обычную цель: 144 для соревновательных, 60 для сюжетных.
+            _goals.Set(exe, new GameGoal(style, style == PlayStyle.Competitive ? GameGoals.CompetitiveDefault : GameGoals.StoryDefault));
+            OnPropertyChanged();
+            OnPropertyChanged(nameof(TargetFps));
+            Advise();
+        }
+    }
+
+    public int TargetFps
+    {
+        get => Goal.TargetFps;
+        set
+        {
+            if (_selected?.Game.ExeName is not { } exe || value <= 0 || value == TargetFps) return;
+            _goals.Set(exe, Goal with { TargetFps = value });
+            OnPropertyChanged();
+            Advise();
+        }
+    }
+
+    public bool HasVerdict => _verdict is not null;
+    public bool HasNoVerdict => _verdict is null;
+    public string AdvisorSummary => _verdict?.Summary.Text ?? "";
+    public string AdvisorEmptyText => _selected?.Game.ExeName is null
+        ? L.T("Советы строятся по отчётам игровых сессий, а для них нужен exe игры.")
+        : L.T("Сыграйте в игру хотя бы несколько минут: советы строятся по логам её сессий, а не по таблице железа.");
+    public bool HasDriverAdvice => DriverAvailable && AdviceRows.Any(a => a.Advice.Area == AdviceArea.Driver);
+
+    private void Advise()
+    {
+        AdviceRows.Clear();
+        _verdict = _selected is { } item ? GraphicsAdvisor.Analyze(item.Sessions, Goal, _driverState) : null;
+        if (_verdict is not null)
+            foreach (var a in _verdict.Advice) AdviceRows.Add(new AdviceRowViewModel(a));
+        foreach (var p in new[] { nameof(HasVerdict), nameof(HasNoVerdict), nameof(AdvisorSummary), nameof(AdvisorEmptyText), nameof(HasDriverAdvice), nameof(StyleIndex), nameof(TargetFps) })
+            OnPropertyChanged(p);
+    }
+
+    /// <summary>Подставляет советы для драйвера в выпадающие списки профиля: применяет их пользователь кнопкой «Применить».</summary>
+    private void PrepareDriverAdvice()
+    {
+        var n = 0;
+        foreach (var a in AdviceRows.Select(r => r.Advice).Where(a => a.Area == AdviceArea.Driver))
+            if (DriverRows.FirstOrDefault(r => r.Def.Id == a.DriverSettingId) is { } row && row.Options.FirstOrDefault(o => o.Value == a.DriverValue) is { } option)
+            {
+                row.Selected = option;
+                n++;
+            }
+        OnPropertyChanged(nameof(HasPendingChanges));
+        _toast(L.F("Подставлено советов: {0}. Проверьте профиль драйвера ниже и нажмите «Применить».", n));
+    }
+
     /// <summary>Первое открытие страницы запускает поиск игр.</summary>
     public void EnsureScanned()
     {
@@ -229,9 +320,9 @@ public sealed class GamesViewModel : ObservableObject
         try
         {
             var (scan, sessions) = await Task.Run(() => (_scan(), SafeSessions()));
-            var lastByExe = sessions.Where(s => !s.IsInProgress).GroupBy(s => s.Game, StringComparer.OrdinalIgnoreCase)
-                .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.Start).First(), StringComparer.OrdinalIgnoreCase);
-            _all = scan.Games.Select(g => new GameItemViewModel(g, g.ExeName is { } e && lastByExe.TryGetValue(e, out var s) ? s : null))
+            var byExe = sessions.Where(s => !s.IsInProgress).GroupBy(s => s.Game, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => (IReadOnlyList<GameSession>)g.OrderByDescending(s => s.Start).ToList(), StringComparer.OrdinalIgnoreCase);
+            _all = scan.Games.Select(g => new GameItemViewModel(g, g.ExeName is { } e && byExe.TryGetValue(e, out var s) ? s : []))
                 .OrderByDescending(g => g.LastSession?.Start ?? DateTimeOffset.MinValue).ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
             _scanned = true;
             var launchers = scan.Games.GroupBy(g => g.Launcher).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}");
@@ -278,6 +369,7 @@ public sealed class GamesViewModel : ObservableObject
         ConfigPath = null;
         ConfigNote = DriverStatus = LastRunText = "";
         RaiseDetails();
+        Advise();
         if (_selected is not { } item) return;
 
         if (item.LastSession is { } s)
@@ -333,6 +425,7 @@ public sealed class GamesViewModel : ObservableObject
                     DriverRows.Add(row);
                 }
         RaiseDetails();
+        Advise();
     }
 
     /// <summary>Названия настроек в отчётах английские (для ИИ); в окне — на языке интерфейса.</summary>
@@ -423,6 +516,15 @@ public sealed class GamesViewModel : ObservableObject
             graphics = graphics with { DriverProfile = profile, DriverSettings = settings, TunedAt = st.LastChange };
         }
         GameGraphicsMarkdown.Append(sb, graphics, "## Graphics settings now");
+        if (_verdict is { } v)
+        {
+            sb.AppendLine($"## 50cal advisor ({(v.Goal.Style == PlayStyle.Competitive ? "competitive" : "story")} game, goal {v.Goal.TargetFps} FPS)");
+            sb.AppendLine($"- {v.Summary.En}");
+            sb.AppendLine($"- Sessions used: {string.Join(", ", v.SessionIds)}");
+            foreach (var a in v.Advice)
+                sb.AppendLine($"- [{a.Area.ToString().ToLowerInvariant()}] **{a.Title.En}**{(a.Current is not null ? $" (now {a.Current})" : "")}: {a.Why.En}");
+            sb.AppendLine();
+        }
         return sb.ToString();
     }
 

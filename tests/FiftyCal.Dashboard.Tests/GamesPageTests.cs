@@ -65,6 +65,42 @@ public sealed class GamesPageTests : IDisposable
     }
 
     [AvaloniaFact]
+    public void Advisor_reads_sessions_and_prepares_driver_advice()
+    {
+        var sessions = Path.Combine(_dir, "sessions");
+        DemoSessions.Write(sessions);
+        var toasts = new List<string>();
+        var (vm, _) = DemoGames.Create(_dir, sessions, toasts);
+        vm.EnsureScanned();
+        DemoGames.Pump(() => vm.HasGames && vm.HasSelection);
+
+        vm.Selected = vm.Items.Single(i => i.Name.StartsWith("S.T.A.L.K.E.R."));
+        DemoGames.Pump(() => vm.DriverRows.Count > 0 && vm.HasVerdict);
+
+        // Сюжетная игра по умолчанию: цель 60, а в логах 49-51 FPS при загрузке видеокарты 98%.
+        Assert.Equal(1, vm.StyleIndex);
+        Assert.Equal(60, vm.TargetFps);
+        Assert.Contains("Упор в видеокарту", vm.AdvisorSummary);
+        Assert.Contains(vm.AdviceRows, r => r.Advice.Setting == "Shadows" && r.Advice.Current == "3 (Epic)" && r.Advice.Suggested == "2 (High)");
+        Assert.DoesNotContain(vm.AdviceRows, r => r.Advice.Setting == "Textures");
+        Assert.True(vm.HasDriverAdvice);
+
+        vm.PrepareDriverAdviceCommand.Execute(null);
+        Assert.Equal(2u, vm.DriverRows.Single(r => r.Def.Id == C.DlssSrMode).Selected!.Value);
+        Assert.True(vm.HasPendingChanges);
+        Assert.Contains(toasts, t => t.StartsWith("Подставлено советов: 1"));
+
+        // Соревновательный режим: цель 144 и всё тяжёлое на минимум.
+        vm.StyleIndex = 0;
+        Assert.Equal(144, vm.TargetFps);
+        Assert.Contains(vm.AdviceRows, r => r.Advice.Setting == "Shadows" && r.Advice.Suggested == "0 (Low)");
+        Assert.Contains("## 50cal advisor", vm.Markdown());
+        Assert.Equal(PlayStyleCompetitive(), new FiftyCal.Games.Advisor.GameGoals(Path.Combine(_dir, "games.json")).Get("stalker2-win64-shipping.exe").Style);
+    }
+
+    private static FiftyCal.Games.Advisor.PlayStyle PlayStyleCompetitive() => FiftyCal.Games.Advisor.PlayStyle.Competitive;
+
+    [AvaloniaFact]
     public void Service_errors_are_explained()
     {
         Assert.Contains("NVIDIA", ViewModels.GamesViewModel.ErrorText(new() { ErrorCode = "no-nvidia" }));

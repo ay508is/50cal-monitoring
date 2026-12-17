@@ -15,6 +15,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\FiftyCal.Core\FiftyCal.Core.csproj" />
+    <ProjectReference Include="..\FiftyCal.Sessions\FiftyCal.Sessions.csproj" />
   </ItemGroup>
 
   <ItemGroup>

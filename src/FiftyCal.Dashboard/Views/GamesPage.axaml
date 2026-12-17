@@ -109,6 +109,44 @@
         <Border Classes="card">
           <StackPanel Spacing="12">
             <DockPanel>
+              <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" VerticalAlignment="Top">
+                <ComboBox ItemsSource="{Binding StyleOptions}" SelectedIndex="{Binding StyleIndex}" MinWidth="250" />
+                <ComboBox ItemsSource="{Binding TargetOptions}" SelectedItem="{Binding TargetFps}" MinWidth="80" ToolTip.Tip="{l:T 'Цель, FPS'}" />
+              </StackPanel>
+              <StackPanel Spacing="3">
+                <StackPanel Orientation="Horizontal" Spacing="8">
+                  <c:StrokeIcon Data="{StaticResource Icon.Activity}" Width="18" Height="18" Foreground="{StaticResource AccentBrush}" VerticalAlignment="Center" />
+                  <TextBlock Classes="cardTitle" Text="{l:T 'Советчик по логам сессий'}" />
+                </StackPanel>
+                <TextBlock Classes="dim" Text="{l:T 'Что ограничивает FPS именно в этой игре на этом ПК и какую настройку поменять. Цель FPS — справа.'}" TextWrapping="Wrap" />
+              </StackPanel>
+            </DockPanel>
+            <TextBlock Classes="dim" Text="{Binding AdvisorEmptyText}" TextWrapping="Wrap" IsVisible="{Binding HasNoVerdict}" />
+            <TextBlock FontSize="13" Text="{Binding AdvisorSummary}" TextWrapping="Wrap" IsVisible="{Binding HasVerdict}" />
+            <ItemsControl ItemsSource="{Binding AdviceRows}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="150,*" Margin="0,0,0,10">
+                    <TextBlock Text="{Binding AreaText}" Foreground="{Binding AreaBrush}" FontSize="12" Margin="0,2,10,0" TextWrapping="Wrap" />
+                    <StackPanel Grid.Column="1" Spacing="2">
+                      <StackPanel Orientation="Horizontal" Spacing="10">
+                        <TextBlock Text="{Binding Title}" FontSize="13.5" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <TextBlock Text="{Binding ChangeText}" FontSize="12" Foreground="{StaticResource AccentBrush}" IsVisible="{Binding HasChange}" VerticalAlignment="Center" />
+                      </StackPanel>
+                      <TextBlock Classes="dim" FontSize="12" Text="{Binding Why}" TextWrapping="Wrap" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+            <Button Classes="secondary" HorizontalAlignment="Left" Command="{Binding PrepareDriverAdviceCommand}" IsVisible="{Binding HasDriverAdvice}"
+                    Content="{l:T 'Подставить советы для драйвера'}" ToolTip.Tip="{l:T 'Выберет значения в профиле драйвера ниже; сохранятся они только после «Применить»'}" />
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="12">
+            <DockPanel>
               <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" Spacing="8" IsVisible="{Binding DriverAvailable}">
                 <Button Classes="ghost" Command="{Binding ResetChoicesCommand}" IsVisible="{Binding HasPendingChanges}" Content="{l:T 'Отменить выбор'}" />
                 <Button Classes="secondary" Command="{Binding RollbackCommand}" IsEnabled="{Binding CanRollback}" Content="{l:T 'Откатить'}"

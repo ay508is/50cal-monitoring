@@ -4,6 +4,9 @@ using FiftyCal.Dashboard.ViewModels;
 using FiftyCal.Games.Driver;
 using FiftyCal.Games.Library;
 using FiftyCal.Games.Settings;
+using FiftyCal.Games.Advisor;
+using FiftyCal.Core.Games;
+using FiftyCal.Sessions;
 using C = FiftyCal.Games.Driver.DriverSettingCatalog;
 
 namespace FiftyCal.Dashboard.Tests;
@@ -71,9 +74,40 @@ internal static class DemoGames
             DemoData.Now.AddDays(-2));
         var handler = new TuningHandler(tuner, () => driver, () => DemoData.Now);
 
+        if (sessionsDir is not null) WriteStalkerSessions(sessionsDir);
         var vm = new GamesViewModel(t => toasts?.Add(t), new SessionScanner([sessionsDir ?? Path.Combine(root, "no-sessions")]),
-            () => new LibraryScan(games, []), r => Task.FromResult(handler.Handle(r)), () => [new UserProfile(profile, "HKCU")]);
+            () => new LibraryScan(games, []), r => Task.FromResult(handler.Handle(r)), () => [new UserProfile(profile, "HKCU")],
+            new GameGoals(Path.Combine(root, "games.json")));
         return (vm, driver);
+    }
+
+    /// <summary>Два вечера в S.T.A.L.K.E.R. 2 на «Эпик»-тенях: видеокарта загружена на 98%, FPS ниже цели 60 — советчику есть что сказать.</summary>
+    private static void WriteStalkerSessions(string dir)
+    {
+        var graphics = new GameGraphics
+        {
+            Engine = EngineDetector.Unreal, ConfigFile = @"%USERPROFILE%\AppData\Local\Stalker2\Saved\Config\Windows\GameUserSettings.ini",
+            Settings =
+            [
+                new("V-Sync", "False"), new("View distance", "2 (High)"), new("Shadows", "3 (Epic)"), new("Global illumination", "2 (High)"),
+                new("Reflections", "2 (High)"), new("Post-processing", "3 (Epic)"), new("Textures", "3 (Epic)"), new("Effects", "2 (High)"),
+                new("Foliage", "2 (High)"), new("Anti-aliasing", "3 (Epic)"),
+            ],
+        };
+        var store = new SessionStore(dir);
+        foreach (var (days, minutes, avg, low) in new[] { (7, 64, 51.0, 37.0), (6, 88, 49.0, 35.0) })
+        {
+            var start = DemoData.Now.AddDays(-days);
+            store.Save(new GameSession
+            {
+                Id = start.UtcDateTime.ToString("yyyyMMdd-HHmmss") + "-stalker2", Game = "Stalker2-Win64-Shipping.exe",
+                Start = start, End = start.AddMinutes(minutes), DurationSeconds = minutes * 60, EndReason = EndReasons.GameClosed,
+                GpuName = "NVIDIA GeForce RTX 5070 Laptop GPU",
+                Frames = new FrameSummary { Frames = (long)(avg * minutes * 60), AvgFps = avg, Low1Fps = low, StuttersPerMinute = 3.4, MaxFps1s = 66 },
+                Hardware = new HardwareSummary { GpuLoad = new Stat(88, 98, 100, minutes * 60), VramUsedMb = new Stat(5200, 6900, 7300, minutes * 60), VramTotalMb = 8151 },
+                Graphics = graphics,
+            });
+        }
     }
 
     /// <summary>Крутит очередь UI, пока условие не выполнится (загрузка идёт через Task.Run и await).</summary>
