@@ -183,6 +183,8 @@ public static class SessionAnalyzer
             Add("info", "on-battery", $"Played on battery for {N(h.OnBatteryShare * 100)}% of the session: laptops cut CPU/GPU power on battery.",
                 LocText.Of("{0}% сессии ноутбук работал от батареи: в этом режиме мощность CPU и GPU урезается.", N(h.OnBatteryShare * 100)));
 
+        HitchFindings(s, Add);
+
         // Against previous runs
         if (s.Comparison is { } c)
         {
@@ -218,6 +220,77 @@ public static class SessionAnalyzer
 
         // Most severe first, stable within a level.
         return list.Select((x, i) => (x, i)).OrderBy(p => Rank(p.x.Severity)).ThenBy(p => p.i).Select(p => p.x).ToList();
+    }
+
+    /// <summary>Russian/Ukrainian name and advice per hitch cause (English is in the Markdown report).</summary>
+    private static (string En, LocText Name, string EnAdvice, LocText Advice) Cause(string code, string? process) => code switch
+    {
+        HitchCodes.VramFull => ("VRAM full", LocText.Of("переполнение видеопамяти"),
+            "lower texture quality or resolution", LocText.Of("снизьте качество текстур или разрешение")),
+        HitchCodes.Paging => ("paging (RAM swapped to disk)", LocText.Of("подкачка (память сбрасывалась на диск)"),
+            "close background programs; if RAM is often full, the game needs more memory", LocText.Of("закройте фоновые программы; если память часто заполнена, игре её не хватает")),
+        HitchCodes.RamFull => ("RAM nearly full", LocText.Of("оперативная память почти заполнена"),
+            "close background programs", LocText.Of("закройте фоновые программы")),
+        HitchCodes.AssetStreaming => ("loading from disk", LocText.Of("подгрузка с диска"),
+            "keep the game on an SSD/NVMe drive, not on a hard disk", LocText.Of("держите игру на SSD/NVMe, а не на жёстком диске")),
+        HitchCodes.GameCpuSpike => ("CPU spike in the game (often shader compilation)", LocText.Of("всплеск работы CPU в игре (часто компиляция шейдеров)"),
+            "shader stutter fades after the first run of a scene; after a driver update shaders are compiled again",
+            LocText.Of("статтеры шейдеров проходят после первого прохождения места; после обновления драйвера шейдеры собираются заново")),
+        HitchCodes.CpuThreadLimit => ("main-thread limit", LocText.Of("упор в главный поток CPU"),
+            "cap FPS a bit below the average and lower CPU-heavy settings (view distance, crowds, physics)",
+            LocText.Of("ограничьте FPS чуть ниже среднего и снизьте настройки, нагружающие CPU (дальность, толпы, физика)")),
+        HitchCodes.BackgroundProcess => ($"background program {process}", LocText.Of("фоновая программа {0}", process ?? "?"),
+            $"close {process} or pause its work while playing", LocText.Of("закройте {0} или отложите его работу на время игры", process ?? "?")),
+        HitchCodes.CpuThrottling or HitchCodes.GpuThrottling => ("thermal throttling", LocText.Of("троттлинг от перегрева"),
+            "improve cooling (clean dust, cooling pad, fan profile)", LocText.Of("улучшите охлаждение (чистка от пыли, подставка, профиль вентиляторов)")),
+        HitchCodes.ClockDrop => ("clock drop without heat (power limit)", LocText.Of("падение частот без перегрева (лимит питания)"),
+            "check the power plan and the laptop's performance mode", LocText.Of("проверьте план электропитания и режим производительности ноутбука")),
+        HitchCodes.PowerSource => ("switch to battery", LocText.Of("переход на батарею"),
+            "play plugged in", LocText.Of("играйте от сети")),
+        _ => ("not measured", LocText.Of("причина не измерена"),
+            "the cause is outside what 50cal measures yet (driver latency, network, the game itself)",
+            LocText.Of("причина вне того, что 50cal пока измеряет (задержки драйверов, сеть, сама игра)")),
+    };
+
+    private static void HitchFindings(GameSession s, Action<string, string, string, LocText> add)
+    {
+        if (s.Hitches is { Episodes: >= 3 } hr)
+        {
+            var top = hr.PrimaryCauses.Take(3).ToList();
+            var procOf = hr.Events.SelectMany(e => e.Causes).Where(c => c.Code == HitchCodes.BackgroundProcess && c.Process is not null)
+                .GroupBy(c => c.Process!).OrderByDescending(g => g.Count()).Select(g => g.Key).FirstOrDefault();
+            var parts = top.Select(c => (Cause(c.Code, procOf), c.Count)).ToList();
+            var en = string.Join(", ", parts.Select(p => $"{p.Item1.En} ×{p.Count}"));
+            var ru = string.Join(", ", parts.Select(p => $"{p.Item1.Name.Ru} ×{p.Count}"));
+            var uk = string.Join(", ", parts.Select(p => $"{p.Item1.Name.Uk} ×{p.Count}"));
+            var main = Cause(top[0].Code, procOf);
+            var known = hr.PrimaryCauses.Where(c => c.Code != HitchCodes.Unknown).Sum(c => c.Count);
+            var sev = hr.Episodes >= 5 && known * 2 >= hr.Episodes ? "warning" : "info";
+            add(sev, "hitch-causes",
+                $"{hr.Episodes} hitches analyzed (frame ≥ {N(hr.ThresholdMs)} ms or no frames). Most likely causes: {en}. First step: {main.EnAdvice}. Each hitch with its evidence is in the Hitches section.",
+                LocText.Of("Разобрано рывков: {0} (кадр от {1} мс или кадров нет). Чаще всего причина: {2}. Что сделать сначала: {3}.",
+                    hr.Episodes, N(hr.ThresholdMs), new LocText(ru, uk), main.Advice));
+        }
+
+        if (s.BackgroundProcesses is { Count: > 0 } bg
+            && bg.OrderByDescending(p => p.Hitches).ThenByDescending(p => p.AvgCpuPercent).First() is var p0
+            && (p0.Hitches >= 2 || p0.AvgCpuPercent >= 15 || p0.AvgGpuPercent >= 15))
+        {
+            add(p0.Hitches >= 3 ? "warning" : "info", "background-process",
+                $"Background program {p0.Name}: {N(p0.AvgCpuPercent, 1)}% CPU on average (max {N(p0.MaxCpuPercent)}%)" +
+                (p0.AvgGpuPercent is { } g ? $", GPU {N(g, 1)}%" : "") + $", I/O {N(p0.AvgIoMBps, 1)} MB/s; became active during {p0.Hitches} hitch(es). Close it or pause its work while playing.",
+                LocText.Of("Фоновая программа {0}: в среднем {1}% CPU (максимум {2}%), диск {3} МБ/с; активизировалась во время рывков: {4}. Закройте её или отложите её работу на время игры.",
+                    p0.Name, N(p0.AvgCpuPercent, 1), N(p0.MaxCpuPercent), N(p0.AvgIoMBps, 1), p0.Hitches));
+        }
+
+        if (s.GameProcess is { PrivateGrowthMbPerHour: >= 1024, PrivateGrowthR2: >= 0.7 } gp
+            && s.DurationSeconds >= 20 * 60 && gp.PrivateMbEnd - gp.PrivateMbStart >= 1024)
+        {
+            add("warning", "memory-growth",
+                $"The game's memory kept growing: {N(gp.PrivateMbStart / 1024, 1)} → {N(gp.PrivateMbEnd / 1024, 1)} GB, about {N(gp.PrivateGrowthMbPerHour / 1024, 1)} GB per hour (steady, R² {N(gp.PrivateGrowthR2, 2)}). Looks like a memory leak: stutters and crashes get likelier the longer you play; restarting the game helps, a game update may fix it.",
+                LocText.Of("Память игры всё время росла: {0} → {1} ГБ, около {2} ГБ в час. Похоже на утечку памяти: чем дольше игра, тем вероятнее статтеры и вылет; помогает перезапуск игры, исправить может обновление игры.",
+                    N(gp.PrivateMbStart / 1024, 1), N(gp.PrivateMbEnd / 1024, 1), N(gp.PrivateGrowthMbPerHour / 1024, 1)));
+        }
     }
 
     private static int Rank(string sev) => sev switch { "critical" => 0, "warning" => 1, _ => 2 };

@@ -44,6 +44,17 @@ public sealed class SessionOptions
 
     public double StutterMinExtraMs { get; set; } = 8;
 
+    /// <summary>Hitch: a frame at least this long, ms, and at least <see cref="HitchFactor"/> × the usual frame time. GUESS.</summary>
+    public double HitchMinMs { get; set; } = 50;
+    public double HitchFactor { get; set; } = 4;
+    /// <summary>Hard page faults per second that count as "paging" (and 5× the usual rate). GUESS.</summary>
+    public double HardFaultsMin { get; set; } = 300;
+    /// <summary>Game disk reads, MB/s, that count as asset streaming (and 4× the usual rate). GUESS.</summary>
+    public double StreamingMinMBps { get; set; } = 40;
+    /// <summary>A background program counts as active at this % of the whole CPU (and +8 points over its usual), or this much I/O.</summary>
+    public double BackgroundCpuMin { get; set; } = 10;
+    public double BackgroundIoMinMBps { get; set; } = 30;
+
     public string ResolvedDataDirectory => Resolve(DataDirectory);
     public string ResolvedFallbackDataDirectory => Resolve(FallbackDataDirectory);
 

@@ -52,6 +52,9 @@ public static class SessionMarkdown
         sb.AppendLine($"| Data source | {(f.Source == "frames" ? "every frame (PresentMon)" : "one-second FPS only, lows approximate")} |");
         sb.AppendLine();
 
+        AppendHitches(sb, s);
+        AppendProcesses(sb, s);
+
         sb.AppendLine("## Hardware during the session");
         sb.AppendLine("| Sensor | Min | Avg | Max |");
         sb.AppendLine("|---|---|---|---|");
@@ -66,6 +69,8 @@ public static class SessionMarkdown
         Row(sb, "GPU power, W", h.GpuPowerW);
         Row(sb, $"VRAM used, MB (of {N(h.VramTotalMb)})", h.VramUsedMb);
         Row(sb, $"RAM used, GB (of {N(h.RamTotalGb, 1)})", h.RamUsedGb);
+        if (h.CpuMaxThreadLoad is not null) Row(sb, "Busiest CPU thread, %", h.CpuMaxThreadLoad);
+        if (h.HardFaultsPerSec is not null) Row(sb, "Hard page faults, /s (whole system)", h.HardFaultsPerSec);
         sb.AppendLine();
         sb.AppendLine($"- CPU at/above hot limit: {h.CpuHotSeconds} s; avg clock hot {N(h.CpuClockWhenHotMhz)} MHz vs cooler {N(h.CpuClockWhenCoolMhz)} MHz");
         sb.AppendLine($"- GPU at/above hot limit: {h.GpuHotSeconds} s; avg clock hot {N(h.GpuClockWhenHotMhz)} MHz vs cooler {N(h.GpuClockWhenCoolMhz)} MHz");
@@ -114,8 +119,63 @@ public static class SessionMarkdown
         sb.AppendLine("- CPU load is the total over all cores: a game limited by one thread can show 30–50% here.");
         sb.AppendLine("- If the session ended unexpectedly, a 50cal crash report for the same time explains why.");
         sb.AppendLine("- Graphics settings are what the game's config file and the NVIDIA driver profile said when the session started; settings changed in the game's menu during play are not included.");
+        sb.AppendLine("- Hitch causes are rule-based: each lists the numbers it saw in the seconds around the hitch against the minute before. Confidence is heuristic, not a probability. CPU/GPU % of programs is of the whole machine (one busy thread of 16 = ~6%).");
         sb.AppendLine("- Please answer with: what limited performance, the likely cause of stutters/freezes, and concrete steps in order of impact.");
         return sb.ToString();
+    }
+
+    private const int MaxHitchRows = 25;
+
+    private static void AppendHitches(StringBuilder sb, GameSession s)
+    {
+        if (s.Hitches is not { } hr) return;
+        sb.AppendLine("## Hitches and likely causes");
+        if (hr.Episodes == 0)
+        {
+            sb.AppendLine($"- No hitches (no frame ≥ {N(hr.ThresholdMs)} ms, no seconds without frames).");
+            sb.AppendLine();
+            return;
+        }
+        sb.AppendLine($"{hr.Episodes} hitch episode(s): a frame ≥ {N(hr.ThresholdMs)} ms (4× the usual frame time, at least 50 ms) or seconds without frames; neighbouring seconds count as one.");
+        sb.AppendLine($"Most likely cause per hitch: {string.Join(", ", hr.PrimaryCauses.Select(c => $"`{c.Code}` ×{c.Count}"))}.");
+        if (hr.AnyCauses.Count > 0) sb.AppendLine($"Present at all: {string.Join(", ", hr.AnyCauses.Select(c => $"`{c.Code}` ×{c.Count}"))}.");
+        sb.AppendLine();
+        sb.AppendLine("| Min | Worst frame, ms | Length | Causes (confidence): evidence |");
+        sb.AppendLine("|---|---|---|---|");
+        foreach (var e in hr.Events.OrderByDescending(e => e.FrozenSeconds * 1000.0 + (e.WorstFrameMs ?? 0)).Take(MaxHitchRows).OrderBy(e => e.T))
+        {
+            var len = e.FrozenSeconds > 0 ? $"{e.Seconds} s, {e.FrozenSeconds} s frozen" : $"{e.Seconds} s";
+            var causes = string.Join("<br>", e.Causes.Select(c => $"`{c.Code}` ({N(c.Confidence, 2)}): {c.Evidence.Replace("|", "/")}"));
+            sb.AppendLine($"| {N(e.T / 60, 1)} | {N(e.WorstFrameMs)} | {len} | {causes} |");
+        }
+        if (hr.Events.Count > MaxHitchRows || hr.Episodes > hr.Events.Count)
+            sb.AppendLine($"\nShown: the {Math.Min(MaxHitchRows, hr.Events.Count)} worst of {hr.Episodes}.");
+        sb.AppendLine();
+    }
+
+    private static void AppendProcesses(StringBuilder sb, GameSession s)
+    {
+        if (s.GameProcess is { } g)
+        {
+            sb.AppendLine("## The game process");
+            sb.AppendLine($"- CPU: avg {N(g.CpuPercent?.Avg, 1)}%, max {N(g.CpuPercent?.Max, 1)}% of the whole CPU; GPU: avg {N(g.GpuPercent?.Avg, 1)}%");
+            sb.AppendLine($"- Private memory: {N(g.PrivateMbStart)} MB at start → {N(g.PrivateMbEnd)} MB at end (max {N(g.PrivateMb?.Max)} MB); trend {N(g.PrivateGrowthMbPerHour)} MB/h, R² {N(g.PrivateGrowthR2, 2)}");
+            sb.AppendLine($"- Disk/IO reads: avg {N(g.ReadMBps?.Avg, 1)} MB/s, max {N(g.ReadMBps?.Max, 1)} MB/s; hard page faults avg {N(g.HardFaultsPerSec?.Avg)}/s");
+            sb.AppendLine();
+        }
+        if (s.BackgroundProcesses is not { } bg) return;
+        sb.AppendLine("## Background programs during the game");
+        if (bg.Count == 0)
+        {
+            sb.AppendLine("- No other program used noticeable CPU, GPU or disk.");
+            sb.AppendLine();
+            return;
+        }
+        sb.AppendLine("| Program | CPU avg / max, % | GPU avg / max, % | I/O avg / max, MB/s | Memory max, MB | Named in hitches |");
+        sb.AppendLine("|---|---|---|---|---|---|");
+        foreach (var p in bg)
+            sb.AppendLine($"| {p.Name} | {N(p.AvgCpuPercent, 1)} / {N(p.MaxCpuPercent, 1)} | {N(p.AvgGpuPercent, 1)} / {N(p.MaxGpuPercent, 1)} | {N(p.AvgIoMBps, 1)} / {N(p.MaxIoMBps, 1)} | {N(p.MaxPrivateMb)} | {p.Hitches} |");
+        sb.AppendLine();
     }
 
     internal static List<TimelinePoint> Downsample(List<TimelinePoint> points, int max)

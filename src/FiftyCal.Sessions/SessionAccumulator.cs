@@ -1,9 +1,28 @@
 using FiftyCal.Core.Live;
+using FiftyCal.Core.Models;
+using FiftyCal.Core.Processes;
 
 namespace FiftyCal.Sessions;
 
 /// <summary>FPS readings of the game for one tick (from the /fps/{exe}/... readings the FPS tracker adds to each sample).</summary>
-public readonly record struct GameTick(string Game, double? Fps, double? Low1Fps, double? Stutters);
+public readonly record struct GameTick(string Game, double? Fps, double? Low1Fps, double? Stutters, double? FrameTimeMaxMs = null, double? AvgFrameTimeMs = null);
+
+/// <summary>Extra per-second data besides the dashboard snapshot: busiest CPU thread and per-program activity.</summary>
+public sealed record TickContext(double? MaxThreadLoad, ProcessActivitySnapshot? Processes)
+{
+    /// <summary>Busiest CPU core/thread load from the LHM readings ("CPU Core #3", "CPU Core #3 Thread #1", "CPU Core Max").</summary>
+    public static double? MaxThread(IReadOnlyList<SensorReading> readings)
+    {
+        double? max = null;
+        foreach (var r in readings)
+        {
+            if (r.HardwareType != "Cpu" || r.SensorType != "Load" || r.Value is not { } v || !float.IsFinite(v)) continue;
+            if (!r.SensorName.Contains("Core", StringComparison.Ordinal) || r.SensorName.Contains("Total", StringComparison.Ordinal)) continue;
+            if (max is null || v > max) max = v;
+        }
+        return max;
+    }
+}
 
 /// <summary>Collects one game run: per-second ticks from the agent and every frame from the FPS tracker. Not thread-safe.</summary>
 public sealed class SessionAccumulator
@@ -18,6 +37,11 @@ public sealed class SessionAccumulator
     private int _cpuHot, _gpuHot;
     private readonly Agg _cpuClockHot = new(), _cpuClockCool = new(), _cpuClockWarm = new(), _gpuClockHot = new(), _gpuClockCool = new(), _gpuClockWarm = new();
     private double? _vramTotal, _ramTotal;
+    private readonly HitchAnalyzer _hitches;
+    private readonly Dictionary<string, ProcAgg> _procs = new(StringComparer.OrdinalIgnoreCase);
+    private int _procTicks;
+    private readonly List<(double T, double Mb)> _privateTrend = [];
+    private double? _privateFirst, _privateLast;
 
     public SessionAccumulator(string game, DateTimeOffset start, SessionOptions options)
     {
@@ -25,6 +49,7 @@ public sealed class SessionAccumulator
         Start = start;
         End = start;
         _o = options;
+        _hitches = new HitchAnalyzer(start, options) { LogicalCpusHint = Environment.ProcessorCount };
     }
 
     public string Game { get; }
@@ -39,7 +64,7 @@ public sealed class SessionAccumulator
     public string? GpuName { get; private set; }
     public int Ticks => _ticks;
 
-    public void AddTick(DateTimeOffset t, GameTick g, LiveSnapshot hw)
+    public void AddTick(DateTimeOffset t, GameTick g, LiveSnapshot hw, TickContext? ctx = null)
     {
         if (t < Start) return;
         _ticks++;
@@ -118,6 +143,68 @@ public sealed class SessionAccumulator
             _batteryKnown++;
             if (hw.BatteryDischargeW is not null) _batteryTicks++;
         }
+
+        AddProcesses(t, g, hw, ctx, frozen);
+    }
+
+    private void AddProcesses(DateTimeOffset t, GameTick g, LiveSnapshot hw, TickContext? ctx, bool frozen)
+    {
+        if (ctx?.MaxThreadLoad is { } th) Add("thread", (float)th);
+        var snap = ctx?.Processes;
+        var game = snap?.Find(Game);
+        if (snap is not null)
+        {
+            _procTicks++;
+            Add("faults", (float)snap.HardFaultsPerSec);
+            foreach (var p in snap.Processes)
+            {
+                if (ReferenceEquals(p, game) || HitchAnalyzer.IsIgnoredProcess(p.Name)) continue;
+                if (p.CpuPercent < 0.05 && p.IoMBps < 0.01 && p.GpuPercent is null or < 0.1 && !_procs.ContainsKey(p.Name)) continue;
+                if (!_procs.TryGetValue(p.Name, out var a)) _procs[p.Name] = a = new ProcAgg();
+                a.Add(p);
+            }
+        }
+        if (game is not null)
+        {
+            Add("gameCpu", (float)game.CpuPercent);
+            if (game.GpuPercent is { } gg) Add("gameGpu", (float)gg);
+            Add("gamePrivate", (float)game.PrivateMb);
+            Add("gameRead", (float)game.ReadMBps);
+            Add("gameFaults", (float)game.HardFaultsPerSec);
+            _privateFirst ??= game.PrivateMb;
+            _privateLast = game.PrivateMb;
+            var sec = (t - Start).TotalSeconds;
+            if (_privateTrend.Count == 0 || sec - _privateTrend[^1].T >= 10) _privateTrend.Add((sec, game.PrivateMb));
+        }
+
+        var others = snap is null ? [] : snap.Processes
+            .Where(p => !ReferenceEquals(p, game) && !HitchAnalyzer.IsIgnoredProcess(p.Name))
+            .OrderByDescending(p => p.CpuPercent).Take(5)
+            .Concat(snap.Processes.Where(p => !ReferenceEquals(p, game) && !HitchAnalyzer.IsIgnoredProcess(p.Name)).OrderByDescending(p => p.IoMBps).Take(3))
+            .Concat(snap.Processes.Where(p => !ReferenceEquals(p, game) && !HitchAnalyzer.IsIgnoredProcess(p.Name) && p.GpuPercent is > 0).OrderByDescending(p => p.GpuPercent).Take(3))
+            .Distinct().ToList();
+
+        _hitches.Add(new SecondSample
+        {
+            T = t,
+            FrameMaxMs = frozen ? null : g.FrameTimeMaxMs,
+            AvgFrameMs = frozen ? null : g.AvgFrameTimeMs,
+            Frozen = frozen,
+            CpuLoad = hw.CpuLoad,
+            MaxThreadLoad = ctx?.MaxThreadLoad,
+            GpuLoad = hw.GpuLoad,
+            VramPercent = hw.VramUsedMb is { } vu && hw.VramTotalMb is > 0 ? vu / hw.VramTotalMb.Value * 100 : null,
+            RamPercent = hw.RamUsedGb is { } ru && hw.RamTotalGb is > 0 ? ru / hw.RamTotalGb.Value * 100 : null,
+            HardFaultsPerSec = snap?.HardFaultsPerSec,
+            GameCpuPercent = game?.CpuPercent,
+            GameReadMBps = game?.ReadMBps,
+            CpuTemp = hw.CpuTemp,
+            GpuTemp = hw.GpuTemp,
+            CpuClockMhz = hw.CpuClockMhz,
+            GpuClockMhz = hw.GpuClockMhz,
+            OnBattery = hw.BatteryPercent is null ? null : hw.BatteryDischargeW is not null,
+            Others = others,
+        });
     }
 
     private void Add(string key, float? v)
@@ -196,6 +283,8 @@ public sealed class SessionAccumulator
             GpuHotSeconds = _gpuHot,
             GpuClockWhenHotMhz = R0(_gpuClockHot.AvgOrNull),
             GpuClockWhenCoolMhz = R0(Reference(_gpuClockCool, _gpuClockWarm)),
+            CpuMaxThreadLoad = S("thread"),
+            HardFaultsPerSec = S("faults", 0),
             OnBatteryShare = _batteryKnown > 0 ? Math.Round((double)_batteryTicks / _batteryKnown, 2) : null,
         };
 
@@ -214,6 +303,93 @@ public sealed class SessionAccumulator
             Hardware = hw,
             Timeline = _buckets.Where(b => b.Any).Select(b => b.ToPoint()).ToList(),
             Graphics = Graphics,
+            Hitches = endReason == EndReasons.InProgress ? _hitches.Report() : _hitches.Build(),
+            BackgroundProcesses = _procTicks == 0 ? null : BackgroundList(),
+            GameProcess = GameProcessSummary(),
+        };
+    }
+
+    private List<BackgroundProcess> BackgroundList()
+    {
+        var hits = _hitches.ProcessHits;
+        return _procs
+            .Select(kv => kv.Value.ToRecord(kv.Key, _procTicks, hits.GetValueOrDefault(kv.Key)))
+            .Where(p => p.AvgCpuPercent >= 0.5 || p.Hitches > 0 || p.MaxGpuPercent >= 10 || p.AvgIoMBps >= 1)
+            .OrderByDescending(p => p.Hitches).ThenByDescending(p => p.AvgCpuPercent + (p.AvgGpuPercent ?? 0) + p.AvgIoMBps / 5)
+            .Take(10)
+            .ToList();
+    }
+
+    private GameProcessSummary? GameProcessSummary()
+    {
+        if (S("gamePrivate") is not { } priv) return null;
+        var (slope, r2) = Trend(_privateTrend);
+        return new GameProcessSummary
+        {
+            CpuPercent = S("gameCpu"),
+            GpuPercent = S("gameGpu"),
+            PrivateMb = S("gamePrivate", 0),
+            PrivateMbStart = R0(_privateFirst),
+            PrivateMbEnd = R0(_privateLast),
+            PrivateGrowthMbPerHour = slope is { } sl ? Math.Round(sl * 3600) : null,
+            PrivateGrowthR2 = r2 is { } r ? Math.Round(r, 2) : null,
+            ReadMBps = S("gameRead"),
+            HardFaultsPerSec = S("gameFaults"),
+        };
+    }
+
+    /// <summary>Least-squares slope (per second) and R² of the points; null with fewer than 6 points or no spread.</summary>
+    internal static (double? Slope, double? R2) Trend(IReadOnlyList<(double T, double Y)> pts)
+    {
+        if (pts.Count < 6) return (null, null);
+        double n = pts.Count, mx = pts.Average(p => p.T), my = pts.Average(p => p.Y);
+        double sxx = 0, sxy = 0, syy = 0;
+        foreach (var (x, y) in pts)
+        {
+            sxx += (x - mx) * (x - mx);
+            sxy += (x - mx) * (y - my);
+            syy += (y - my) * (y - my);
+        }
+        if (sxx <= 0) return (null, null);
+        var slope = sxy / sxx;
+        var r2 = syy <= 0 ? 0 : sxy * sxy / (sxx * syy);
+        return (slope, r2);
+    }
+
+    private sealed class ProcAgg
+    {
+        private int _n;
+        private double _cpu, _cpuMax, _gpu, _gpuMax, _io, _ioMax, _privMax;
+        private bool _gpuKnown;
+
+        public void Add(ProcessUsage p)
+        {
+            _n++;
+            _cpu += p.CpuPercent;
+            _cpuMax = Math.Max(_cpuMax, p.CpuPercent);
+            if (p.GpuPercent is { } g)
+            {
+                _gpuKnown = true;
+                _gpu += g;
+                _gpuMax = Math.Max(_gpuMax, g);
+            }
+            _io += p.IoMBps;
+            _ioMax = Math.Max(_ioMax, p.IoMBps);
+            _privMax = Math.Max(_privMax, p.PrivateMb);
+        }
+
+        /// <summary>Averages over all seconds with process data (a program absent in a second used nothing then).</summary>
+        public BackgroundProcess ToRecord(string name, int ticks, int hitches) => new()
+        {
+            Name = name,
+            AvgCpuPercent = Math.Round(_cpu / ticks, 1),
+            MaxCpuPercent = Math.Round(_cpuMax, 1),
+            AvgGpuPercent = _gpuKnown ? Math.Round(_gpu / ticks, 1) : null,
+            MaxGpuPercent = _gpuKnown ? Math.Round(_gpuMax, 1) : null,
+            AvgIoMBps = Math.Round(_io / ticks, 2),
+            MaxIoMBps = Math.Round(_ioMax, 1),
+            MaxPrivateMb = Math.Round(_privMax),
+            Hitches = hitches,
         };
     }
 

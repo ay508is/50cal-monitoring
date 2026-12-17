@@ -42,6 +42,9 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
     /// Called once per session on a thread-pool thread; may return null. Set by the agent.
     /// </summary>
     public Func<string, FiftyCal.Core.Games.GameGraphics?>? GraphicsProvider { get; set; }
+    /// <summary>Per-program activity (CPU, GPU, disk, memory, page faults) for hitch causes and the background list. Set by the agent.</summary>
+    public FiftyCal.Core.Processes.IProcessActivitySource? Processes { get; set; }
+
     public GameSession? Current { get { lock (_lock) return _active is null ? null : Finish(_active, EndReasons.InProgress, save: false); } }
 
     /// <summary>Picks a writable folder and turns checkpoints left by a crash into "interrupted" reports.</summary>
@@ -126,13 +129,14 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
     {
         var t = sample.Timestamp.ToUniversalTime();
         var games = ReadGames(sample.Readings);
+        var ctx = new TickContext(TickContext.MaxThread(sample.Readings), Processes?.Latest);
 
         if (_active is { } a)
         {
             var g = games.FirstOrDefault(x => string.Equals(x.Game, a.Game, StringComparison.OrdinalIgnoreCase));
             if (g.Game is not null)
             {
-                a.AddTick(t, g, LiveSnapshotBuilder.Build(sample, null));
+                a.AddTick(t, g, LiveSnapshotBuilder.Build(sample, null), ctx);
                 _lastSeen = t;
             }
             else if (t - _lastSeen > _o.EndAfter)
@@ -148,7 +152,7 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
             _lastSeen = _lastCheckpoint = t;
             // Frames collected before the session started (ETW delay, menus) belong to it; frames of an older run do not.
             if (_frames.TryGetValue(start.Game, out var e) && t - e.Last > _o.EndAfter) _frames.Remove(start.Game);
-            _active.AddTick(t, start, LiveSnapshotBuilder.Build(sample, null));
+            _active.AddTick(t, start, LiveSnapshotBuilder.Build(sample, null), ctx);
             _log.LogInformation("Game sessions: {Game} started", start.Game);
             CaptureGraphics(_active);
         }
@@ -229,6 +233,8 @@ public sealed class GameSessionRecorder : IMetricSink, IFrameObserver, IDisposab
             if (r.Identifier.EndsWith("/fps", StringComparison.Ordinal)) g = g with { Fps = v };
             else if (r.Identifier.EndsWith("/low1", StringComparison.Ordinal)) g = g with { Low1Fps = v };
             else if (r.Identifier.EndsWith("/stutters", StringComparison.Ordinal)) g = g with { Stutters = v };
+            else if (r.Identifier.EndsWith("/frametime-max", StringComparison.Ordinal)) g = g with { FrameTimeMaxMs = v };
+            else if (r.Identifier.EndsWith("/frametime", StringComparison.Ordinal)) g = g with { AvgFrameTimeMs = v };
             if (i >= 0) list[i] = g; else list.Add(g);
         }
         return list;

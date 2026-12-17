@@ -71,6 +71,11 @@ builder.Services.AddSingleton<IFrameStatsSource>(sp => sp.GetRequiredService<Fra
 builder.Services.AddSingleton<IReadingContributor>(sp => sp.GetRequiredService<FrameTracker>());
 builder.Services.AddHostedService<PresentMonRunner>();
 
+// Активность программ раз в секунду (CPU, GPU, диск, память, жёсткие ошибки страниц): причины рывков в игре и фоновые программы.
+builder.Services.AddSingleton<FiftyCal.Core.Processes.ProcessActivityMonitor>();
+builder.Services.AddSingleton<FiftyCal.Core.Processes.IProcessActivitySource>(sp => sp.GetRequiredService<FiftyCal.Core.Processes.ProcessActivityMonitor>());
+builder.Services.AddSingleton<IReadingContributor>(sp => sp.GetRequiredService<FiftyCal.Core.Processes.ProcessActivityMonitor>());
+
 // Предупреждения до сбоя: системные события (WHEA, TDR, диск) для live-канала и лог alerts-*.jsonl.
 builder.Services.AddSingleton<SystemEventFeed>();
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SystemEventFeed>());
@@ -88,6 +93,7 @@ builder.Services.AddSingleton(sp => new GameSessionRecorder(
     sp.GetRequiredService<ILogger<GameSessionRecorder>>())
 {
     GraphicsProvider = sp.GetRequiredService<GameTuningService>().ReadGraphics,
+    Processes = sp.GetRequiredService<FiftyCal.Core.Processes.IProcessActivitySource>(),
 });
 builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<GameSessionRecorder>());
 builder.Services.AddHostedService<GameSessionService>();
