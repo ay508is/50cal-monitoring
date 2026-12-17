@@ -84,3 +84,29 @@
 ## Что дальше
 
 Рецепты для игр на других движках, глобальные настройки AMD (ADLX).
+
+## Совместимость и кэш шейдеров
+
+Карточка на странице игры (`FiftyCal.Games/Compatibility`), только чтение, кроме кнопки очистки кэша.
+
+**Доктор совместимости** (`CompatibilityDoctor`):
+
+- **Библиотеки**: читается таблица импорта exe игры (и `*-Shipping.exe` у Unreal) без запуска. Для каждой DLL из
+  Visual C++ 2010–2022 и DirectX June 2010 (`d3dx9_*`, `xinput1_3`, `xaudio2_7`, `d3dcompiler_43`…) проверяется папка
+  игры и `System32` (64-бит) или `SysWOW64` (32-бит). Нет — `missing-runtime` со списком и разрядностью.
+- **Видеокарта на ноутбуке** (есть встроенная и дискретная): выбор Windows для exe игры
+  (`HKCU\Software\Microsoft\DirectX\UserGpuPreferences`, `GpuPreference=1` = энергосбережение → `gpu-power-saving`);
+  если выбора нет, а в прошлой сессии дискретная видеокарта была загружена в среднем меньше 15% → `gpu-maybe-integrated`.
+- **Что встраивается в игру**: ReShade, ENB, Special K, DXVK и DLL-обёртки (`dxgi.dll`, `d3d11.dll`, `dinput8.dll`…)
+  в папке игры → `injector` (частая причина падений после обновлений и банов в играх с античитом).
+- **Оверлеи**: запущены две и больше программ, рисующих поверх игр (RTSS, Afterburner, Discord, OBS, Overwolf,
+  NVIDIA/AMD overlay, Game Bar…) → `overlays`.
+
+**Доктор кэша шейдеров** (`ShaderCacheDoctor`): размеры `NVIDIA\DXCache`, `GLCache`, `LocalLow\NVIDIA\PerDriverVersion\DXCache`,
+`AMD\DxCache|DxcCache|VkCache`, `Intel\ShaderCache`, `D3DSCache` и `steamapps\shadercache\{appid}` для Steam-игр.
+
+- `shader-cache-full`: кэш NVIDIA ≥ 90% от предела по умолчанию 4 ГБ — драйвер выбрасывает шейдеры и компилирует их снова;
+  совет поднять «Размер кэша шейдеров» до 10 ГБ или «Без ограничений».
+- `shader-rebuild`: в прошлой сессии 5+ рывков с причиной `game-cpu-spike` сразу после смены драйвера или версии игры.
+- Кнопка «Очистить кэш шейдеров» (два нажатия, только при закрытой игре) удаляет файлы кэшей драйвера и Windows;
+  занятые файлы пропускаются, кэш Steam не трогается.

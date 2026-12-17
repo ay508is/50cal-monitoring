@@ -78,6 +78,23 @@ internal static class DemoGames
         var vm = new GamesViewModel(t => toasts?.Add(t), new SessionScanner([sessionsDir ?? Path.Combine(root, "no-sessions")]),
             () => new LibraryScan(games, []), r => Task.FromResult(handler.Handle(r)), () => [new UserProfile(profile, "HKCU")],
             new GameGoals(Path.Combine(root, "games.json")), new ConfigBackups(Path.Combine(root, "config-backups")), _ => running);
+        // Совместимость и кэш шейдеров: правдоподобный ноутбук, без обращения к настоящей системе.
+        var cacheDir = Path.Combine(root, "shader-cache");
+        Directory.CreateDirectory(cacheDir);
+        File.WriteAllBytes(Path.Combine(cacheDir, "a.nvph"), new byte[2048]);
+        vm.Compat = (g, last) =>
+        [
+            new FiftyCal.Games.Compatibility.CompatFinding("runtimes-ok", "ok", FiftyCal.Games.Advisor.Loc.Of("Нужные библиотеки на месте: {0}.", "Visual C++ 2015–2022 x64")),
+            new FiftyCal.Games.Compatibility.CompatFinding("overlays", "info", FiftyCal.Games.Advisor.Loc.Of(
+                "Запущено несколько программ, рисующих поверх игр: {0}. Вместе они иногда конфликтуют (падение при запуске, чёрный экран, статтеры). Если игра ведёт себя странно, закройте их по одной.",
+                "Discord, MSI Afterburner, RivaTuner Statistics Server")),
+        ];
+        vm.ShaderCaches = _ =>
+        [
+            new("NVIDIA DirectX", cacheDir, 3912, 1840, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(-60), true),
+            new("Windows D3D12", cacheDir, 214, 96, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddDays(-30), true),
+        ];
+        vm.ClearCaches = c => c.Sum(x => x.SizeMb);
         return (vm, driver);
     }
 

@@ -168,6 +168,31 @@
 
         <Border Classes="card">
           <StackPanel Spacing="10">
+            <DockPanel>
+              <Button DockPanel.Dock="Right" Classes="secondary" Command="{Binding ClearShaderCacheCommand}" IsEnabled="{Binding CanClearShaderCache}"
+                      Content="{Binding ClearShaderCacheLabel}" VerticalAlignment="Top"
+                      ToolTip.Tip="{l:T 'Удаляет кэш шейдеров драйвера и Windows. Помогает, если игра падает или статтерит после обновления драйвера; кэш соберётся заново.'}" />
+              <StackPanel Spacing="4">
+                <TextBlock Classes="cardTitle" Text="{l:T 'Совместимость и кэш шейдеров'}" />
+                <TextBlock Classes="dim" Text="{Binding ShaderCacheText}" TextWrapping="Wrap" Margin="0,0,12,0" />
+              </StackPanel>
+            </DockPanel>
+            <ItemsControl ItemsSource="{Binding CompatRows}" IsVisible="{Binding HasCompat}">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                  <Grid ColumnDefinitions="Auto,86,*" Margin="0,0,0,8">
+                    <Ellipse Classes="dot" Fill="{Binding Brush}" VerticalAlignment="Top" Margin="0,5,10,0" />
+                    <TextBlock Grid.Column="1" Text="{Binding LevelText}" FontSize="12.5" Foreground="{Binding Brush}" />
+                    <TextBlock Grid.Column="2" Text="{Binding Text}" FontSize="13" TextWrapping="Wrap" Foreground="#D5D9DE" />
+                  </Grid>
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </Border>
+
+        <Border Classes="card">
+          <StackPanel Spacing="10">
             <TextBlock Classes="cardTitle" Text="{l:T 'Что дала смена настроек (A/B)'}" />
             <TextBlock Classes="dim" Text="{Binding BenchmarkNote}" TextWrapping="Wrap" />
             <ItemsControl ItemsSource="{Binding ImpactRows}" IsVisible="{Binding HasImpacts}">

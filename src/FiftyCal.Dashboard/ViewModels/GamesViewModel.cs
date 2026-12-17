@@ -10,6 +10,7 @@ using FiftyCal.Core.Localization;
 using FiftyCal.Dashboard.Controls;
 using FiftyCal.Dashboard.Services;
 using FiftyCal.Games.Advisor;
+using FiftyCal.Games.Compatibility;
 using FiftyCal.Games.Driver;
 using FiftyCal.Games.Library;
 using FiftyCal.Games.Settings;
@@ -209,6 +210,83 @@ public sealed class GamesViewModel : ObservableObject
     public ObservableCollection<ConfigBackupRowViewModel> ConfigBackupRows { get; } = [];
     public ObservableCollection<ImpactRowViewModel> ImpactRows { get; } = [];
     public bool HasImpacts => ImpactRows.Count > 0;
+
+    // ---------- Совместимость и кэш шейдеров ----------
+    /// <summary>Проверки совместимости игры (библиотеки, видеокарта на ноутбуке, моды в папке, оверлеи). Тесты подменяют.</summary>
+    internal Func<InstalledGame, GameSession?, IReadOnlyList<CompatFinding>> Compat { get; set; } = (g, last) => CompatibilityDoctor.Check(new CompatContext
+    {
+        Game = g, LastSession = last, Running = RunningExes(),
+        Gpus = last?.Inventory?.Gpus.Select(x => x.Name).ToList() ?? [],
+    });
+    internal Func<InstalledGame, List<ShaderCacheDir>> ShaderCaches { get; set; } = g =>
+    {
+        var dirs = ShaderCacheDoctor.DriverCacheDirs(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData)).ToList();
+        if (ShaderCacheDoctor.SteamDir(g) is { } steam) dirs.Add(steam);
+        return ShaderCacheDoctor.Scan(dirs);
+    };
+    internal Func<IReadOnlyList<ShaderCacheDir>, double> ClearCaches { get; set; } = ShaderCacheDoctor.Clear;
+    private List<ShaderCacheDir> _caches = [];
+    private bool _confirmClear;
+    private string _shaderCacheText = "";
+
+    public ObservableCollection<SessionFindingViewModel> CompatRows { get; } = [];
+    public bool HasCompat => CompatRows.Count > 0;
+    public string ShaderCacheText { get => _shaderCacheText; private set => Set(ref _shaderCacheText, value); }
+    public bool CanClearShaderCache => _caches.Any(c => c.Clearable && c.Files > 0);
+    public string ClearShaderCacheLabel => _confirmClear ? L.T("Точно очистить? Нажмите ещё раз")
+        : L.F("Очистить кэш шейдеров ({0:0} МБ)", _caches.Where(c => c.Clearable).Sum(c => c.SizeMb));
+    public ICommand ClearShaderCacheCommand => _clearCommand ??= new RelayCommand(ClearShaderCache);
+    private ICommand? _clearCommand;
+
+    private static List<string> RunningExes()
+    {
+        var list = new List<string>();
+        foreach (var p in Process.GetProcesses())
+        {
+            try { list.Add(p.ProcessName + ".exe"); }
+            catch (InvalidOperationException) { }
+            finally { p.Dispose(); }
+        }
+        return list;
+    }
+
+    private async Task LoadDoctorAsync(GameItemViewModel item, int version)
+    {
+        _confirmClear = false;
+        var (compat, caches) = await Task.Run(() =>
+        {
+            try { return (Compat(item.Game, item.LastSession), ShaderCaches(item.Game)); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException) { return ((IReadOnlyList<CompatFinding>)[], new List<ShaderCacheDir>()); }
+        });
+        if (version != _version) return;
+        _caches = caches;
+        CompatRows.Clear();
+        foreach (var f in compat.Concat(ShaderCacheDoctor.Analyze(caches, item.LastSession)).OrderBy(f => f.Severity switch { "warning" => 0, "info" => 1, _ => 2 }))
+            CompatRows.Add(new SessionFindingViewModel(f.Text.Text, new SolidColorBrush(f.Severity switch { "warning" => Palette.Warn, "info" => Palette.Steel, _ => Palette.Ok }),
+                f.Severity switch { "warning" => L.T("Внимание"), "info" => L.T("Инфо"), _ => L.T("Норма") }));
+        ShaderCacheText = caches.Count == 0 ? L.T("Папок кэша шейдеров не найдено.")
+            : string.Join(" · ", caches.Select(c => L.F("{0}: {1}", c.Name, c.SizeMb >= 1024 ? L.F("{0:0.0} ГБ", c.SizeMb / 1024) : L.F("{0:0} МБ", c.SizeMb))));
+        foreach (var n in new[] { nameof(HasCompat), nameof(CanClearShaderCache), nameof(ClearShaderCacheLabel) }) OnPropertyChanged(n);
+    }
+
+    private void ClearShaderCache()
+    {
+        if (_selected is not { } item) return;
+        if (item.Game.ExeName is { } exe && _isRunning(exe))
+        {
+            _toast(L.T("Закройте игру: кэш, который она использует, не удалить."));
+            return;
+        }
+        if (!_confirmClear)
+        {
+            _confirmClear = true;
+            OnPropertyChanged(nameof(ClearShaderCacheLabel));
+            return;
+        }
+        var freed = ClearCaches(_caches);
+        _toast(L.F("Кэш шейдеров очищен: освобождено {0:0} МБ. Первые запуски игр будут с подгрузками, пока шейдеры собираются заново.", freed));
+        _ = LoadDoctorAsync(item, _version);
+    }
     private string _benchmarkNote = "";
     /// <summary>Сколько замеров у игры и как сделать следующий.</summary>
     public string BenchmarkNote { get => _benchmarkNote; private set => Set(ref _benchmarkNote, value); }
@@ -520,6 +598,8 @@ public sealed class GamesViewModel : ObservableObject
         LoadBackups();
         LoadImpacts(item);
         Advise();
+        await LoadDoctorAsync(item, version);
+        if (version != _version) return;
         await ReadDriverAsync(version);
     }
 

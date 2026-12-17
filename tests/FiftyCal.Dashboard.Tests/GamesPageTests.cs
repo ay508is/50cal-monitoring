@@ -30,6 +30,16 @@ public sealed class GamesPageTests : IDisposable
         DemoGames.Pump(() => vm.DriverRows.Count > 0 && vm.HasSettings);
 
         Assert.Contains(vm.SettingRows, r => r.Name == "Тени" && r.Value == "3 (Epic)");
+        // Совместимость и кэш шейдеров: кэш NVIDIA у предела 4 ГБ, очистка в два нажатия.
+        DemoGames.Pump(() => vm.HasCompat);
+        Assert.Equal("Внимание", vm.CompatRows[0].LevelText);
+        Assert.StartsWith("Кэш шейдеров NVIDIA занимает 3.8 ГБ", vm.CompatRows[0].Text);
+        Assert.Contains("NVIDIA DirectX: 3.8 ГБ", vm.ShaderCacheText);
+        Assert.Equal("Очистить кэш шейдеров (4126 МБ)", vm.ClearShaderCacheLabel);
+        vm.ClearShaderCacheCommand.Execute(null);
+        Assert.Equal("Точно очистить? Нажмите ещё раз", vm.ClearShaderCacheLabel);
+        vm.ClearShaderCacheCommand.Execute(null);
+        Assert.Contains(toasts, x => x.StartsWith("Кэш шейдеров очищен: освобождено 4126 МБ"));
         Assert.True(vm.HasConfigFile);
         Assert.Contains("S.T.A.L.K.E.R. 2", vm.DriverProfileText);
         Assert.True(vm.CanRollback);
