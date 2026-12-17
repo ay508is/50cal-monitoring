@@ -67,6 +67,7 @@ public sealed class MainViewModel : ObservableObject
         _engine = new AlertEngine(Alerts);
         _scanner = scanner;
         Sessions = new SessionsViewModel(sessions ?? new SessionScanner(), text => Toast = text);
+        Games = new GamesViewModel(text => Toast = text, Sessions.Scanner);
         _rangeIndex = Math.Max(0, Array.IndexOf(RangeMinutes, settings.ChartMinutes));
 
         Nav =
@@ -77,6 +78,7 @@ public sealed class MainViewModel : ObservableObject
             new("memory", L.T("Память и диски"), "Disk"),
             new("network", L.T("Сеть"), "Network"),
             new("sessions", L.T("Игровые сессии"), "Gamepad"),
+            new("games", L.T("Игры"), "Sliders"),
             new("stress", L.T("Стресс-тест"), "Zap"),
             new("reports", L.T("Сбои"), "Logs"),
             new("settings", L.T("Настройки"), "Settings"),
@@ -160,6 +162,9 @@ public sealed class MainViewModel : ObservableObject
 
     /// <summary>Страница «Игровые сессии».</summary>
     public SessionsViewModel Sessions { get; }
+
+    /// <summary>Страница «Игры»: установленные игры, их настройки графики и профиль драйвера NVIDIA.</summary>
+    public GamesViewModel Games { get; set; }
     public string Version => L.T("версия ") + (typeof(MainViewModel).Assembly.GetName().Version?.ToString(3) ?? "?");
     public IReadOnlyList<NavItem> Nav { get; }
 
@@ -184,13 +189,14 @@ public sealed class MainViewModel : ObservableObject
         set
         {
             if (!Set(ref _page, value)) return;
+            if (value == "games") Games.EnsureScanned();
             var nav = Nav.FirstOrDefault(n => n.Key == value);
             if (nav is not null && nav != _selectedNav)
             {
                 _selectedNav = nav;
                 OnPropertyChanged(nameof(SelectedNav));
             }
-            foreach (var p in new[] { nameof(IsDashboardPage), nameof(IsCpuPage), nameof(IsGpuPage), nameof(IsMemoryPage), nameof(IsNetworkPage), nameof(IsReportsPage), nameof(IsSessionsPage), nameof(IsSettingsPage), nameof(IsStressPage), nameof(PageTitle) })
+            foreach (var p in new[] { nameof(IsDashboardPage), nameof(IsCpuPage), nameof(IsGpuPage), nameof(IsMemoryPage), nameof(IsNetworkPage), nameof(IsReportsPage), nameof(IsSessionsPage), nameof(IsGamesPage), nameof(IsSettingsPage), nameof(IsStressPage), nameof(PageTitle) })
                 OnPropertyChanged(p);
         }
     }
@@ -203,6 +209,7 @@ public sealed class MainViewModel : ObservableObject
     public bool IsNetworkPage => Page == "network";
     public bool IsReportsPage => Page == "reports";
     public bool IsSessionsPage => Page == "sessions";
+    public bool IsGamesPage => Page == "games";
     public bool IsSettingsPage => Page == "settings";
     public bool IsStressPage => Page == "stress";
 

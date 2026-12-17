@@ -57,7 +57,18 @@ public sealed class ReportFormatTests : IDisposable
             ],
             GameSession = new GameSessionRecord("Cyberpunk2077.exe", "20261213-191512_Cyberpunk2077", T0.AddMinutes(-44), T0.AddSeconds(-50), EndReasons.Interrupted,
                 71.4, 48.2, 312, 3, [new FindingRef { Level = "warning", Code = "gpu-hot", Text = "GPU above 85 °C for 9 minutes." }],
-                @"C:\ProgramData\FiftyCal\sessions\Cyberpunk2077\20261213-191512_Cyberpunk2077.json"),
+                @"C:\ProgramData\FiftyCal\sessions\Cyberpunk2077\20261213-191512_Cyberpunk2077.json",
+                new FiftyCal.Core.Games.GameGraphics
+                {
+                    DriverProfile = "Cyberpunk 2077",
+                    DriverSettings =
+                    [
+                        new("Max frame rate", "141 FPS (game profile, set by 50cal)"),
+                        new("DLSS Super Resolution preset override", "Latest (game profile, set by 50cal)"),
+                    ],
+                    TunedAt = T0.AddDays(-1),
+                    Notes = ["Reading REDengine configs is not supported yet"],
+                }),
             LastStressTest = new StressRecord(T0.AddDays(-3).AddHours(-2), "quick", "StableWithWarnings", "Stable with warnings", "Completed",
                 [new FindingRef { Level = "warning", Code = "gpu-throttle", Text = "GPU clock dropped 12% at 87 °C: thermal throttling." }],
                 @"C:\Users\Player\AppData\Local\FiftyCal\stress\stress-20261210-190000\report.json"),

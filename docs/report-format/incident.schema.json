@@ -209,7 +209,21 @@
         "stutters": { "type": "integer" },
         "freeze_seconds": { "type": "integer" },
         "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
-        "report": { "type": "string" }
+        "report": { "type": "string" },
+        "graphics": {
+          "type": "object",
+          "description": "Graphics settings when the session started: the game's own config (Unreal ini, Unity PlayerPrefs) and the NVIDIA driver profile of its exe.",
+          "additionalProperties": false,
+          "properties": {
+            "engine": { "type": "string" },
+            "config_file": { "type": "string" },
+            "settings": { "type": "array", "items": { "$ref": "#/$defs/name_value" } },
+            "driver_profile": { "type": "string" },
+            "driver_settings": { "type": "array", "items": { "$ref": "#/$defs/name_value" } },
+            "tuned_at": { "$ref": "#/$defs/time" },
+            "notes": { "type": "array", "items": { "type": "string" } }
+          }
+        }
       }
     },
     "last_stress_test": {
@@ -302,6 +316,12 @@
   },
   "$defs": {
     "time": { "type": "string", "format": "date-time" },
+    "name_value": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "value"],
+      "properties": { "name": { "type": "string" }, "value": { "type": "string" } }
+    },
     "evidence_id": { "type": "string", "pattern": "^E[0-9]+$" },
     "incident_type": {
       "enum": ["bsod", "unexpected_shutdown", "system_freeze", "hw_error", "gpu_tdr", "app_crash", "app_hang", "monitor_stopped", "planned_shutdown", "user_marked", "unknown"]

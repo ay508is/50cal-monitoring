@@ -66,6 +66,8 @@ internal static class DemoData
         };
         // Стресс-тест: заключения и настройки тоже во временной папке.
         vm.Stress = new StressViewModel(vm, Path.Combine(reportsDir, "stress"));
+        // Игры: выдуманная библиотека и профили драйвера в памяти, а не реальный ПК, на котором идут тесты.
+        vm.Games = DemoGames.Create(Path.Combine(reportsDir, "games-demo"), sessions).Vm;
         var rnd = new Random(50);
         var start = Now - TimeSpan.FromSeconds(seconds);
         for (var i = 0; i < seconds; i++)

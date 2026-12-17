@@ -23,7 +23,8 @@ public sealed record AlertRecord(DateTimeOffset Time, string Rule, string Level,
 
 public sealed record GameSessionRecord(
     string Game, string Id, DateTimeOffset Start, DateTimeOffset? End, string? EndReason,
-    double? AvgFps, double? Low1Fps, long? Stutters, int? FreezeSeconds, IReadOnlyList<FindingRef> Findings, string Path);
+    double? AvgFps, double? Low1Fps, long? Stutters, int? FreezeSeconds, IReadOnlyList<FindingRef> Findings, string Path,
+    FiftyCal.Core.Games.GameGraphics? Graphics = null);
 
 public sealed record StressRecord(
     DateTimeOffset Started, string Plan, string Verdict, string? VerdictTitle, string? StopReason, IReadOnlyList<FindingRef> Findings, string Path);
@@ -140,8 +141,11 @@ public static class ReportContextLoader
             if (r.TryGetProperty("findings", out var fs) && fs.ValueKind == JsonValueKind.Array)
                 foreach (var x in fs.EnumerateArray())
                     findings.Add(new FindingRef { Level = Str(x, "severity") ?? "info", Code = Str(x, "code") ?? "", Text = Str(x, "text") ?? "" });
+            FiftyCal.Core.Games.GameGraphics? graphics = null;
+            if (r.TryGetProperty("graphics", out var g) && g.ValueKind == JsonValueKind.Object)
+                graphics = g.Deserialize<FiftyCal.Core.Games.GameGraphics>(new JsonSerializerOptions(JsonSerializerDefaults.Web));
             return new GameSessionRecord(Str(r, "game") ?? "", Str(r, "id") ?? Path.GetFileNameWithoutExtension(file), start, end, reason,
-                avg, low, stutters, freeze, findings, file);
+                avg, low, stutters, freeze, findings, file, graphics);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or InvalidOperationException or FormatException)
         {

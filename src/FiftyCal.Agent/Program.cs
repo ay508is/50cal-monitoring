@@ -79,9 +79,16 @@ builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<AlertLogS
 
 // Отчёт на каждый запуск игры: средний FPS, 1% low, статтеры, пики температур, сравнение с прошлыми запусками.
 builder.Services.Configure<SessionOptions>(builder.Configuration.GetSection(SessionOptions.SectionName));
+// Страница «Игры»: профили драйвера NVIDIA (запись только через службу, у неё есть права администратора)
+// и настройки графики игры в отчёте каждой сессии.
+builder.Services.AddSingleton<GameTuningService>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<GameTuningService>());
 builder.Services.AddSingleton(sp => new GameSessionRecorder(
     sp.GetRequiredService<IOptions<SessionOptions>>().Value,
-    sp.GetRequiredService<ILogger<GameSessionRecorder>>()));
+    sp.GetRequiredService<ILogger<GameSessionRecorder>>())
+{
+    GraphicsProvider = sp.GetRequiredService<GameTuningService>().ReadGraphics,
+});
 builder.Services.AddSingleton<IMetricSink>(sp => sp.GetRequiredService<GameSessionRecorder>());
 builder.Services.AddHostedService<GameSessionService>();
 

@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using FiftyCal.Core.Games;
 
 namespace FiftyCal.Sessions;
 
@@ -30,6 +31,8 @@ public sealed record GameSession
     public List<TimelinePoint> Timeline { get; init; } = [];
     public SessionComparison? Comparison { get; init; }
     public List<SessionFinding> Findings { get; init; } = [];
+    /// <summary>Graphics settings when the session started: game config + NVIDIA driver profile. Null in old reports.</summary>
+    public GameGraphics? Graphics { get; init; }
 
     [JsonIgnore] public bool IsInProgress => EndReason == EndReasons.InProgress;
     [JsonIgnore] public bool EndedBadly => EndReason == EndReasons.Interrupted;

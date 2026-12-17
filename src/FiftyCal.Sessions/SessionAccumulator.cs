@@ -28,6 +28,9 @@ public sealed class SessionAccumulator
     }
 
     public string Game { get; }
+
+    /// <summary>Filled in the background soon after the start (reading configs and the driver takes a moment).</summary>
+    public volatile FiftyCal.Core.Games.GameGraphics? Graphics;
     public DateTimeOffset Start { get; }
     public DateTimeOffset End { get; private set; }
     public string Id => Start.UtcDateTime.ToString("yyyyMMdd-HHmmss") + "-" + SessionStore.SafeName(Game);
@@ -210,6 +213,7 @@ public sealed class SessionAccumulator
             Frames = frames,
             Hardware = hw,
             Timeline = _buckets.Where(b => b.Any).Select(b => b.ToPoint()).ToList(),
+            Graphics = Graphics,
         };
     }
 

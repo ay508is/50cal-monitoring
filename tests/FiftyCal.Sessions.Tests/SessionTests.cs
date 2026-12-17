@@ -283,4 +283,52 @@ public sealed class SessionTests : IDisposable
     {
         try { Directory.Delete(_dir, true); } catch (IOException) { }
     }
+
+    [Fact]
+    public void Graphics_settings_go_into_the_report_and_changes_between_runs_are_a_finding()
+    {
+        var rec = Recorder();
+        var shadows = "3 (Epic)";
+        rec.GraphicsProvider = game => new FiftyCal.Core.Games.GameGraphics
+        {
+            Engine = "Unreal Engine", ConfigFile = @"%USERPROFILE%\AppData\Local\G\Saved\Config\Windows\GameUserSettings.ini",
+            Settings = [new("Shadows", shadows)], DriverProfile = "50cal - Game",
+            DriverSettings = [new("Max frame rate", "141 FPS (game profile, set by 50cal)")],
+        };
+        var saved = new List<(GameSession S, string Md)>();
+        rec.SessionSaved += (s, md) => saved.Add((s, md));
+
+        Play(rec, "Game.exe", 3, 60);
+        SpinWait.SpinUntil(() => rec.Current?.Graphics is not null, 2000); // read on the thread pool
+        Play(rec, "Game.exe", 90, 60);
+        Idle(rec, 25);
+        shadows = "1 (Medium)";
+        Play(rec, "Game.exe", 3, 60);
+        SpinWait.SpinUntil(() => rec.Current?.Graphics?.Settings[0].Value == "1 (Medium)", 2000);
+        Play(rec, "Game.exe", 90, 60);
+        rec.Stop();
+
+        Assert.Equal(2, saved.Count);
+        Assert.Equal("3 (Epic)", saved[0].S.Graphics!.Settings[0].Value);
+        var md = File.ReadAllText(saved[0].Md);
+        Assert.Contains("## Graphics settings at session start", md);
+        Assert.Contains("| Shadows | 3 (Epic) |", md);
+        Assert.Contains("Driver: Max frame rate = 141 FPS", md);
+        var changed = saved[1].S.Findings.Single(f => f.Code == "graphics-settings-changed");
+        Assert.Contains("Shadows: 3 (Epic) → 1 (Medium)", changed.Text);
+        Assert.Contains("Shadows: 3 (Epic) → 1 (Medium)", changed.TextRu);
+        Assert.DoesNotContain(saved[0].S.Findings, f => f.Code == "graphics-settings-changed");
+        // Round trip through the json file keeps the settings (the black box reads them from there).
+        Assert.Equal("50cal - Game", SessionStore.Scan([_dir]).OrderBy(x => x.Start).First().Graphics!.DriverProfile);
+    }
+
+    [Fact]
+    public void Graphics_changes_ignore_where_a_driver_value_comes_from()
+    {
+        var a = new FiftyCal.Core.Games.GameGraphics { DriverSettings = [new("Max frame rate", "141 FPS (game profile, set by 50cal)")] };
+        var b = new FiftyCal.Core.Games.GameGraphics { DriverSettings = [new("Max frame rate", "141 FPS (game profile)"), new("Vertical sync", "Fast (global)")] };
+        Assert.Equal(["Driver: Vertical sync: default → Fast"], SessionAnalyzer.GraphicsChanges(a, b));
+        Assert.Equal(["Driver: Vertical sync: Fast → default"], SessionAnalyzer.GraphicsChanges(b, a));
+        Assert.Empty(SessionAnalyzer.GraphicsChanges(null, b));
+    }
 }

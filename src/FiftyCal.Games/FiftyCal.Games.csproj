@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    Игры на ПК и их графика: поиск установленных игр по лаунчерам (Steam, Epic, GOG, Ubisoft, EA, Battle.net, HoYoPlay, Xbox),
+    чтение настроек графики из конфигов игр (Unreal ini, Unity PlayerPrefs) и профили драйвера NVIDIA (NVAPI DRS):
+    чтение, запись с резервной копией и откат. Только файлы настроек пользователя и официальный API драйвера:
+    никаких инъекций в процесс игры и правок в папке установки, поэтому анти-читы это не задевает.
+    Обычный net8.0: логика тестируется где угодно, реестр и NVAPI работают только на Windows.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <RootNamespace>FiftyCal.Games</RootNamespace>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\FiftyCal.Core\FiftyCal.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="FiftyCal.Games.Tests" />
+  </ItemGroup>
+
+</Project>

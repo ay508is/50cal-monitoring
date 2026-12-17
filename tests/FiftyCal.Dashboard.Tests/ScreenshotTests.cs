@@ -31,12 +31,22 @@ public sealed class ScreenshotTests : IDisposable
     [InlineData("reports", 1440, 940)]
     [InlineData("sessions", 1440, 940)]
     [InlineData("sessions", 1440, 1500)]
+    [InlineData("games", 1440, 1700)]
     [InlineData("settings", 1440, 940)]
     [InlineData("settings", 1440, 1900)]
     public void Renders_page(string page, int width, int height)
     {
         var vm = DemoData.CreateViewModel(_reports);
         vm.Page = page;
+        if (page == "games")
+        {
+            // Поиск и загрузка настроек идут в фоне: ждём их и выбираем игру на Unreal с конфигом и профилем драйвера.
+            DemoGames.Pump(() => vm.Games.HasSelection);
+            vm.Games.Selected = vm.Games.Items.First(i => i.Name.StartsWith("S.T.A.L.K.E.R."));
+            DemoGames.Pump(() => vm.Games.DriverRows.Count > 0 && vm.Games.HasSettings);
+            var power = vm.Games.DriverRows.First(r => r.Def.Id == FiftyCal.Games.Driver.DriverSettingCatalog.PowerMode);
+            power.Selected = power.Options.First(o => o.Value == 1);
+        }
         var window = new MainWindow(vm) { Width = width, Height = height };
         window.Show();
         Dispatcher.UIThread.RunJobs();

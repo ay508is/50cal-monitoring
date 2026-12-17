@@ -18,7 +18,46 @@ public static class SessionAnalyzer
             .ToList();
         var cmp = prev.Count == 0 ? null : Compare(s, prev);
         s = s with { Comparison = cmp };
-        return s with { Findings = Findings(s, o) };
+        var findings = Findings(s, o);
+        if (prev.Count > 0 && GraphicsChanges(prev[0].Graphics, s.Graphics) is { Count: > 0 } changes)
+        {
+            var text = string.Join("; ", changes.Take(8));
+            findings.Add(new SessionFinding
+            {
+                Severity = "info", Code = "graphics-settings-changed",
+                Text = $"Graphics settings changed since the previous run ({prev[0].Id}): {text}. Compare FPS and 1% low with that run to see the effect.",
+                TextRu = L.Format(L.Russian, "С прошлого запуска изменились настройки графики: {0}. Сравните FPS и 1% low с прошлым запуском.", text),
+                TextUk = L.Format(L.Ukrainian, "С прошлого запуска изменились настройки графики: {0}. Сравните FPS и 1% low с прошлым запуском.", text),
+            });
+        }
+        return s with { Findings = findings };
+    }
+
+    /// <summary>"Shadows: 3 (Epic) → 1 (Medium)" for every setting that differs between two runs.</summary>
+    internal static List<string> GraphicsChanges(FiftyCal.Core.Games.GameGraphics? before, FiftyCal.Core.Games.GameGraphics? now)
+    {
+        var list = new List<string>();
+        if (before is null || now is null) return list;
+        static Dictionary<string, string> Map(FiftyCal.Core.Games.GameGraphics g) =>
+            g.Settings.Concat(g.DriverSettings.Select(d => d with { Name = "Driver: " + d.Name, Value = StripSource(d.Value) }))
+                .GroupBy(x => x.Name).ToDictionary(x => x.Key, x => x.Last().Value);
+        var a = Map(before);
+        var b = Map(now);
+        foreach (var (k, v) in b)
+        {
+            if (!a.TryGetValue(k, out var old)) { if (k.StartsWith("Driver: ", StringComparison.Ordinal)) list.Add($"{k}: default → {v}"); }
+            else if (old != v) list.Add($"{k}: {old} → {v}");
+        }
+        foreach (var (k, v) in a)
+            if (!b.ContainsKey(k) && k.StartsWith("Driver: ", StringComparison.Ordinal)) list.Add($"{k}: {v} → default");
+        return list;
+    }
+
+    /// <summary>Driver values carry "(game profile, set by 50cal)": compare the values only.</summary>
+    private static string StripSource(string v)
+    {
+        var i = v.LastIndexOf(" (", StringComparison.Ordinal);
+        return i > 0 ? v[..i] : v;
     }
 
     private static SessionComparison Compare(GameSession s, List<GameSession> prev)

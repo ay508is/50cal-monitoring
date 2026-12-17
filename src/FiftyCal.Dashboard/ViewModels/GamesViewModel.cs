@@ -1,0 +1,434 @@
+using System.Collections.ObjectModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.Text;
+using System.Windows.Input;
+using Avalonia.Media;
+using FiftyCal.Core.Games;
+using FiftyCal.Core.Localization;
+using FiftyCal.Dashboard.Controls;
+using FiftyCal.Dashboard.Services;
+using FiftyCal.Games.Driver;
+using FiftyCal.Games.Library;
+using FiftyCal.Games.Settings;
+using FiftyCal.Sessions;
+
+namespace FiftyCal.Dashboard.ViewModels;
+
+/// <summary>Строка списка игр.</summary>
+public sealed class GameItemViewModel(InstalledGame game, GameSession? last)
+{
+    public InstalledGame Game { get; } = game;
+    public GameSession? LastSession { get; } = last;
+    public string Name => Game.Name;
+    public string Subtitle => Game.Engine is { } e ? $"{Game.Launcher} · {e}" : Game.Launcher;
+    public string FpsText => LastSession?.Frames.AvgFps is { } f ? $"{f:0} FPS" : "";
+    public bool Played => LastSession is not null;
+}
+
+/// <summary>Настройка из конфига игры (только чтение).</summary>
+public sealed record GameSettingRow(string Name, string Value);
+
+public sealed record DriverOptionViewModel(uint Value, string Label)
+{
+    public override string ToString() => Label;
+}
+
+/// <summary>Настройка профиля драйвера: выпадающий список значений.</summary>
+public sealed class DriverSettingRowViewModel : ObservableObject
+{
+    private DriverOptionViewModel? _selected;
+
+    public DriverSettingRowViewModel(DriverSettingDef def, DriverSettingState state)
+    {
+        Def = def;
+        State = state;
+        Options = def.Options.Select(o => new DriverOptionViewModel(o.Value, L.T(o.Ru))).ToList();
+        // Значение, которого нет в списке (например, лимит 87 FPS из NVIDIA App), показываем как есть.
+        if (Options.All(o => o.Value != state.Value))
+            Options.Insert(0, new DriverOptionViewModel(state.Value, def.Id == DriverSettingCatalog.FrameRateLimit ? $"{state.Value} FPS" : $"0x{state.Value:X}"));
+        _selected = Options.First(o => o.Value == state.Value);
+    }
+
+    public DriverSettingDef Def { get; }
+    public DriverSettingState State { get; }
+    public string Title => L.T(Def.Ru);
+    public string Hint => L.T(Def.HintRu);
+    public bool Hidden => Def.Hidden;
+    public List<DriverOptionViewModel> Options { get; }
+
+    public DriverOptionViewModel? Selected
+    {
+        get => _selected;
+        set
+        {
+            if (value is null || !Set(ref _selected, value)) return;
+            OnPropertyChanged(nameof(IsModified));
+            OnPropertyChanged(nameof(SourceText));
+        }
+    }
+
+    public bool IsModified => _selected is not null && _selected.Value != State.Value;
+
+    public string SourceText => IsModified ? L.T("будет изменено")
+        : State.ChangedBy50cal ? L.T("изменено 50cal")
+        : State.Source switch { "profile" => L.T("профиль игры"), "global" => L.T("глобальная настройка"), _ => L.T("по умолчанию") };
+
+    public IBrush SourceBrush => new SolidColorBrush(IsModified || State.ChangedBy50cal ? Palette.Accent : Palette.TextDim);
+}
+
+/// <summary>
+/// Страница «Игры»: установленные игры со всех лаунчеров, настройки графики из конфига игры (Unreal, Unity) и профиль
+/// драйвера NVIDIA. Профиль меняет служба (нужны права администратора), каждое изменение можно откатить.
+/// </summary>
+public sealed class GamesViewModel : ObservableObject
+{
+    private readonly Func<LibraryScan> _scan;
+    private readonly Func<TuningRequest, Task<TuningResponse>> _send;
+    private readonly Func<IReadOnlyList<UserProfile>> _users;
+    private readonly SessionScanner _sessions;
+    private readonly Action<string> _toast;
+    private List<GameItemViewModel> _all = [];
+    private GameItemViewModel? _selected;
+    private string _filter = "", _status = "", _driverStatus = "", _configNote = "", _lastRunText = "";
+    private bool _scanning, _scanned, _busy, _driverAvailable;
+    private DriverProfileState? _driverState;
+    private GameGraphics? _graphics;
+    private int _version;
+
+    public GamesViewModel(Action<string> toast, SessionScanner? sessions = null, Func<LibraryScan>? scan = null,
+        Func<TuningRequest, Task<TuningResponse>>? send = null, Func<IReadOnlyList<UserProfile>>? users = null)
+    {
+        _toast = toast;
+        _sessions = sessions ?? new SessionScanner();
+        _scan = scan ?? (() => GameLibrary.Scan());
+        _send = send ?? (r => TuningClient.SendAsync(r));
+        _users = users ?? (() => [UserProfile.Current]);
+
+        ScanCommand = new RelayCommand(() => _ = ScanAsync());
+        ApplyCommand = new RelayCommand(() => _ = ApplyAsync());
+        RollbackCommand = new RelayCommand(() => _ = RollbackAsync());
+        ResetChoicesCommand = new RelayCommand(() =>
+        {
+            foreach (var r in DriverRows) r.Selected = r.Options.First(o => o.Value == r.State.Value);
+            OnPropertyChanged(nameof(HasPendingChanges));
+        });
+        OpenFolderCommand = new RelayCommand(() =>
+        {
+            if (_selected is not null && !Shell.Open(_selected.Game.InstallDir)) _toast(L.T("Папка игры не найдена"));
+        });
+        OpenConfigCommand = new RelayCommand(() =>
+        {
+            if (ConfigPath is { } p && !Shell.Reveal(p)) _toast(L.T("Файл настроек не найден"));
+        });
+        CopyCommand = new RelayCommand(async () =>
+        {
+            if (_selected is null || CopyToClipboard is null) return;
+            await CopyToClipboard(Markdown());
+            _toast(L.T("Настройки игры скопированы: вставьте их в чат с ИИ"));
+        });
+    }
+
+    public Func<string, Task>? CopyToClipboard { get; set; }
+
+    public ICommand ScanCommand { get; }
+    public ICommand ApplyCommand { get; }
+    public ICommand RollbackCommand { get; }
+    public ICommand ResetChoicesCommand { get; }
+    public ICommand OpenFolderCommand { get; }
+    public ICommand OpenConfigCommand { get; }
+    public ICommand CopyCommand { get; }
+
+    public ObservableCollection<GameItemViewModel> Items { get; } = [];
+    public ObservableCollection<GameSettingRow> SettingRows { get; } = [];
+    public ObservableCollection<DriverSettingRowViewModel> DriverRows { get; } = [];
+
+    public bool IsScanning { get => _scanning; private set { if (Set(ref _scanning, value)) OnPropertyChanged(nameof(HasNoGames)); } }
+    public bool IsBusy { get => _busy; private set => Set(ref _busy, value); }
+    public string Status { get => _status; private set => Set(ref _status, value); }
+    public bool HasGames => _all.Count > 0;
+    public bool HasNoGames => _all.Count == 0 && !_scanning;
+
+    public string Filter
+    {
+        get => _filter;
+        set
+        {
+            if (Set(ref _filter, value ?? "")) Rebuild();
+        }
+    }
+
+    public GameItemViewModel? Selected
+    {
+        get => _selected;
+        set
+        {
+            if (!Set(ref _selected, value)) return;
+            OnPropertyChanged(nameof(HasSelection));
+            OnPropertyChanged(nameof(Title));
+            OnPropertyChanged(nameof(Details));
+            OnPropertyChanged(nameof(GameRunningWarning));
+            _ = LoadDetailsAsync();
+        }
+    }
+
+    public bool HasSelection => _selected is not null;
+    public string Title => _selected?.Name ?? "";
+    public string Details => _selected is null ? "" : string.Join(" · ", new[]
+    {
+        _selected.Game.Launcher, _selected.Game.Engine ?? L.T("движок не определён"), _selected.Game.ExeName ?? L.T("exe не найден"),
+    });
+    public string InstallDir => _selected?.Game.InstallDir ?? "";
+
+    public string LastRunText { get => _lastRunText; private set => Set(ref _lastRunText, value); }
+    public bool HasLastRun => LastRunText.Length > 0;
+
+    /// <summary>Пока игра запущена, драйвер не перечитывает её профиль.</summary>
+    public string GameRunningWarning
+    {
+        get
+        {
+            if (_selected?.Game.ExeName is not { } exe) return "";
+            try
+            {
+                var procs = Process.GetProcessesByName(Path.GetFileNameWithoutExtension(exe));
+                var running = procs.Length > 0;
+                foreach (var p in procs) p.Dispose();
+                return running ? L.T("Игра запущена: изменения драйвера вступят в силу при следующем запуске игры.") : "";
+            }
+            catch (InvalidOperationException) { return ""; }
+        }
+    }
+
+    public string ConfigNote { get => _configNote; private set => Set(ref _configNote, value); }
+    public bool HasSettings => SettingRows.Count > 0;
+    public string? ConfigPath { get; private set; }
+    public bool HasConfigFile => ConfigPath is not null && File.Exists(ConfigPath);
+
+    public bool DriverAvailable { get => _driverAvailable; private set => Set(ref _driverAvailable, value); }
+    public string DriverStatus { get => _driverStatus; private set => Set(ref _driverStatus, value); }
+    public string DriverProfileText => _driverState is null ? ""
+        : _driverState.ProfileName is { } p
+            ? (_driverState.ProfilePredefined ? L.F("Профиль NVIDIA «{0}»", p) : L.F("Пользовательский профиль «{0}»", p))
+            : L.T("Своего профиля нет: действуют глобальные настройки. При первом изменении будет создан профиль «50cal - имя игры».");
+    public bool CanRollback => _driverState?.CanRollback == true;
+    public string LastChangeText => _driverState?.LastChange is { } t ? L.F("Последнее изменение 50cal: {0:dd.MM.yyyy HH:mm}", t.ToLocalTime()) : "";
+    public bool HasPendingChanges => DriverRows.Any(r => r.IsModified);
+
+    /// <summary>Первое открытие страницы запускает поиск игр.</summary>
+    public void EnsureScanned()
+    {
+        if (!_scanned && !_scanning) _ = ScanAsync();
+    }
+
+    public async Task ScanAsync()
+    {
+        if (IsScanning) return;
+        IsScanning = true;
+        Status = L.T("Ищем игры...");
+        try
+        {
+            var (scan, sessions) = await Task.Run(() => (_scan(), SafeSessions()));
+            var lastByExe = sessions.Where(s => !s.IsInProgress).GroupBy(s => s.Game, StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key, g => g.OrderByDescending(s => s.Start).First(), StringComparer.OrdinalIgnoreCase);
+            _all = scan.Games.Select(g => new GameItemViewModel(g, g.ExeName is { } e && lastByExe.TryGetValue(e, out var s) ? s : null))
+                .OrderByDescending(g => g.LastSession?.Start ?? DateTimeOffset.MinValue).ThenBy(g => g.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+            _scanned = true;
+            var launchers = scan.Games.GroupBy(g => g.Launcher).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}");
+            Status = _all.Count == 0 ? L.T("Игры не найдены") : L.F("Найдено игр: {0} ({1})", _all.Count, string.Join(", ", launchers));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or InvalidOperationException)
+        {
+            Status = L.T("Не удалось найти игры: ") + e.Message;
+        }
+        finally
+        {
+            IsScanning = false;
+        }
+        Rebuild();
+        OnPropertyChanged(nameof(HasGames));
+        OnPropertyChanged(nameof(HasNoGames));
+        if (_selected is null && Items.Count > 0) Selected = Items[0];
+    }
+
+    private List<GameSession> SafeSessions()
+    {
+        try { return _sessions.Scan(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return []; }
+    }
+
+    private void Rebuild()
+    {
+        Items.Clear();
+        // Без точек и пробелов: «stalker» находит «S.T.A.L.K.E.R. 2».
+        var f = Compact(_filter);
+        foreach (var g in _all.Where(g => f.Length == 0 || Compact(g.Name).Contains(f, StringComparison.Ordinal)))
+            Items.Add(g);
+    }
+
+    private static string Compact(string s) => new(s.Where(char.IsLetterOrDigit).Select(char.ToLowerInvariant).ToArray());
+
+    private async Task LoadDetailsAsync()
+    {
+        var version = ++_version;
+        SettingRows.Clear();
+        DriverRows.Clear();
+        _driverState = null;
+        _graphics = null;
+        ConfigPath = null;
+        ConfigNote = DriverStatus = LastRunText = "";
+        RaiseDetails();
+        if (_selected is not { } item) return;
+
+        if (item.LastSession is { } s)
+            LastRunText = L.F("Последний запуск {0:dd.MM HH:mm}: {1:0} FPS, 1% low {2:0}", s.Start.ToLocalTime(), s.Frames.AvgFps ?? 0, s.Frames.Low1Fps ?? 0);
+        OnPropertyChanged(nameof(HasLastRun));
+
+        var users = _users();
+        var graphics = await Task.Run(() => GraphicsSettingsReader.Read(item.Game.MainExe, item.Game.Engine, users));
+        if (version != _version) return;
+        _graphics = graphics;
+        foreach (var r in graphics.Settings) SettingRows.Add(new GameSettingRow(SettingTitle(r.Name), r.Value));
+        ConfigPath = graphics.ConfigFile is { } cf && cf.StartsWith("%USERPROFILE%", StringComparison.Ordinal) && users.Count > 0
+            ? users[0].ProfileDir + cf["%USERPROFILE%".Length..] : graphics.ConfigFile;
+        ConfigNote = graphics.Settings.Count > 0 ? ""
+            : graphics.Engine switch
+            {
+                EngineDetector.Unreal => L.T("Файл настроек Unreal пока не найден: игра создаёт его при первом выходе из неё."),
+                EngineDetector.Unity => L.T("Настройки Unity этой игры пока не найдены в реестре."),
+                null => L.T("Движок не определён: настройки самой игры не читаются, но профиль драйвера работает для любой игры."),
+                _ => L.F("Чтение настроек движка {0} пока не поддерживается. Профиль драйвера работает для любой игры.", graphics.Engine),
+            };
+        RaiseDetails();
+        await ReadDriverAsync(version);
+    }
+
+    private async Task ReadDriverAsync(int version)
+    {
+        if (_selected?.Game.MainExe is not { } exe)
+        {
+            DriverAvailable = false;
+            DriverStatus = L.T("Не найден exe игры: профиль драйвера привязывается к нему.");
+            return;
+        }
+        IsBusy = true;
+        var response = await _send(new TuningRequest { Op = TuningProtocol.Read, Exe = exe });
+        IsBusy = false;
+        if (version != _version) return;
+        ShowDriver(response);
+    }
+
+    private void ShowDriver(TuningResponse response)
+    {
+        DriverRows.Clear();
+        _driverState = response.State;
+        DriverAvailable = response is { Ok: true, State: not null };
+        DriverStatus = response.Ok ? "" : ErrorText(response);
+        if (response.State is { } state)
+            foreach (var st in state.Settings)
+                if (DriverSettingCatalog.Find(st.Id) is { } def)
+                {
+                    var row = new DriverSettingRowViewModel(def, st);
+                    row.PropertyChanged += (_, e) => { if (e.PropertyName == nameof(DriverSettingRowViewModel.IsModified)) OnPropertyChanged(nameof(HasPendingChanges)); };
+                    DriverRows.Add(row);
+                }
+        RaiseDetails();
+    }
+
+    /// <summary>Названия настроек в отчётах английские (для ИИ); в окне — на языке интерфейса.</summary>
+    internal static string SettingTitle(string en) => en switch
+    {
+        "Resolution width" => L.T("Ширина разрешения"),
+        "Resolution height" => L.T("Высота разрешения"),
+        "Window mode" => L.T("Режим окна"),
+        "Frame rate limit" => L.T("Ограничение FPS в игре"),
+        "Dynamic resolution" => L.T("Динамическое разрешение"),
+        "Resolution scale, %" => L.T("Масштаб разрешения, %"),
+        "View distance" => L.T("Дальность прорисовки"),
+        "Shadows" => L.T("Тени"),
+        "Global illumination" => L.T("Глобальное освещение"),
+        "Reflections" => L.T("Отражения"),
+        "Post-processing" => L.T("Постобработка"),
+        "Textures" => L.T("Текстуры"),
+        "Effects" => L.T("Эффекты"),
+        "Foliage" => L.T("Растительность"),
+        "Shading" => L.T("Затенение"),
+        "Anti-aliasing" => L.T("Сглаживание"),
+        "Quality level index" => L.T("Уровень качества (номер)"),
+        _ => en,
+    };
+
+    internal static string ErrorText(TuningResponse r) => r.ErrorCode switch
+    {
+        "no-nvidia" => L.T("Профили драйвера доступны только с видеокартой NVIDIA и её драйвером."),
+        "service-unavailable" => L.T("Служба «FiftyCal Monitor» недоступна: профили драйвера меняются через неё (нужны права администратора)."),
+        "invalid" => L.T("Служба отклонила запрос: ") + r.Error,
+        _ => L.T("Драйвер не принял изменения: ") + r.Error,
+    };
+
+    /// <summary>Что уйдёт в службу: id → значение; null = убрать своё значение профиля (вернуть значение NVIDIA/глобальное).</summary>
+    internal Dictionary<string, uint?> PendingSettings()
+    {
+        var d = new Dictionary<string, uint?>();
+        foreach (var r in DriverRows.Where(r => r.IsModified && r.Selected is not null))
+        {
+            var v = r.Selected!.Value;
+            d[r.Def.Id.ToString(CultureInfo.InvariantCulture)] = v == r.Def.Default && r.State.Source == "profile" && !r.State.ChangedBy50cal ? null : v;
+        }
+        return d;
+    }
+
+    public async Task ApplyAsync()
+    {
+        if (_selected?.Game.MainExe is not { } exe || !HasPendingChanges || IsBusy) return;
+        var version = _version;
+        IsBusy = true;
+        var response = await _send(new TuningRequest { Op = TuningProtocol.Apply, Exe = exe, Game = _selected.Name, Settings = PendingSettings() });
+        IsBusy = false;
+        if (version != _version) return;
+        _toast(response.Ok ? L.F("Профиль драйвера сохранён: изменено настроек {0}. Вернуть как было можно кнопкой «Откатить».", response.Changed) : ErrorText(response));
+        if (response.Ok || response.State is not null) ShowDriver(response);
+    }
+
+    public async Task RollbackAsync()
+    {
+        if (_selected?.Game.MainExe is not { } exe || IsBusy) return;
+        var version = _version;
+        IsBusy = true;
+        var response = await _send(new TuningRequest { Op = TuningProtocol.Rollback, Exe = exe });
+        IsBusy = false;
+        if (version != _version) return;
+        _toast(response.Ok ? L.F("Настройки драйвера возвращены как было ({0}).", response.Changed) : ErrorText(response));
+        if (response.Ok) ShowDriver(response);
+    }
+
+    /// <summary>Markdown для ИИ: игра, конфиг, профиль драйвера и последний запуск.</summary>
+    internal string Markdown()
+    {
+        var sb = new StringBuilder();
+        var g = _selected!.Game;
+        sb.AppendLine($"# 50cal game settings: {g.Name}");
+        sb.AppendLine();
+        sb.AppendLine("> Generated by 50cal-monitoring. Give this to an AI assistant and ask: \"Which graphics and driver settings should I change for better FPS and fewer stutters on my PC, and why?\"");
+        sb.AppendLine();
+        sb.AppendLine($"- **Launcher:** {g.Launcher}");
+        sb.AppendLine($"- **Exe:** {g.ExeName ?? "?"}");
+        if (_selected.LastSession is { } s)
+            sb.AppendLine($"- **Last run:** {s.Start.UtcDateTime:yyyy-MM-dd HH:mm} UTC, {s.DurationSeconds / 60:0} min, average {s.Frames.AvgFps:0} FPS, 1% low {s.Frames.Low1Fps:0} FPS; GPU {s.GpuName ?? "?"}, CPU {s.CpuName ?? "?"}");
+        sb.AppendLine();
+        var graphics = (_graphics ?? new GameGraphics()) with { };
+        if (_driverState is { } st)
+        {
+            var (profile, settings) = DriverTuner.Describe(st);
+            graphics = graphics with { DriverProfile = profile, DriverSettings = settings, TunedAt = st.LastChange };
+        }
+        GameGraphicsMarkdown.Append(sb, graphics, "## Graphics settings now");
+        return sb.ToString();
+    }
+
+    private void RaiseDetails()
+    {
+        foreach (var p in new[] { nameof(HasSettings), nameof(HasConfigFile), nameof(DriverProfileText), nameof(CanRollback), nameof(LastChangeText), nameof(HasPendingChanges), nameof(InstallDir) })
+            OnPropertyChanged(p);
+    }
+}

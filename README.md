@@ -23,6 +23,7 @@ Lightweight background monitoring for gaming PCs and laptops. A Windows service 
 | **BSOD analysis** | Reads minidumps and names the stop code and the faulting driver. |
 | **Early warnings** | CPU/GPU overheating, throttling, RAM/VRAM running out, WHEA hardware errors, disk problems. Shown as a Windows notification, a line over the game and a banner in Bullet Monitor. |
 | **Game sessions** | One report per game run: average FPS, 1% / 0.1% low, stutters, freezes, temperatures, throttling, and a comparison with previous runs. |
+| **Games** | Finds installed games (Steam, Epic, GOG, Ubisoft, EA, Battle.net, HoYoPlay, Xbox), shows their graphics settings (Unreal, Unity) and changes the NVIDIA driver profile of a game, including settings hidden in NVIDIA App. Every change can be rolled back. See [docs/games.md](docs/games.md). |
 | **Stress test** | CPU, RAM and GPU stability check with every result verified, auto-stop on overheating, and a verdict for AI. |
 | **Overlay** | FPS, frame time and CPU/GPU/RAM load and temperatures over the game. Ctrl+Shift+O shows or hides it. |
 | **Auto-update** | Installs new releases silently when no game is running. Each release is signed and checked before install. |
@@ -90,6 +91,7 @@ Windows 10 1809+ or Windows 11, 64-bit.
 | **Разбор BSOD** | Читает minidump и называет stop-код и виновный драйвер. |
 | **Предупреждения до сбоя** | Перегрев CPU/GPU, троттлинг, нехватка RAM/VRAM, аппаратные ошибки WHEA, проблемы с диском. Приходят уведомлением Windows, строкой поверх игры и плашкой в Bullet Monitor. |
 | **Игровые сессии** | Отчёт на каждый запуск игры: средний FPS, 1% / 0.1% low, статтеры, зависания, температуры, троттлинг и сравнение с прошлыми запусками. |
+| **Игры** | Находит установленные игры (Steam, Epic, GOG, Ubisoft, EA, Battle.net, HoYoPlay, Xbox), показывает их настройки графики (Unreal, Unity) и меняет профиль драйвера NVIDIA для игры, включая скрытые в NVIDIA App параметры. Любое изменение можно откатить. Подробнее: [docs/games.md](docs/games.md). |
 | **Стресс-тест** | Проверка стабильности CPU, RAM и GPU с проверкой каждого результата, авто-стопом при перегреве и заключением для ИИ. |
 | **Оверлей** | FPS, время кадра, загрузка и температуры CPU/GPU/RAM поверх игры. Ctrl+Shift+O показывает или скрывает его. |
 | **Автообновление** | Тихо ставит новые релизы, когда не идёт игра. Каждый релиз подписан и проверяется перед установкой. |
